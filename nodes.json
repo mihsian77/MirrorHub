@@ -1,7 +1,7 @@
 {
   "version": "1.0",
-  "updated_at": "2026-11-28T23:37:41Z",
-  "total_nodes": 1040,
+  "updated_at": "2026-11-29T06:01:21Z",
+  "total_nodes": 1041,
   "categories": {
     "universal_proxy": {
       "description": "通用前缀式代理，URL前加域名，支持release/archive/blob/raw/clone",
@@ -13413,6 +13413,19 @@
           "id": "img-yourdomain-com",
           "name": "Img",
           "url": "https://img.yourdomain.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "sora-chatgpt-com",
+          "name": "Sora",
+          "url": "https://sora.chatgpt.com",
           "supports": [
             "release",
             "archive",
