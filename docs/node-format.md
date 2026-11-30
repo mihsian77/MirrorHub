@@ -49,6 +49,8 @@
 | `latency_ms` | 最近一次测速延迟（毫秒） |
 | `avg_latency_ms` | 最近10次平均延迟 |
 | `consecutive_failures` | 连续失败次数 |
+| `content_failures` | 内容校验连续失败次数（落地页/软 404 计数，到阈值走快速退役） |
+| `capabilities` | 巡检实测支持的能力：`raw`/`release`/`clone`/`api` |
 | `last_check` | 最后检查时间 |
 | `first_failed_at` | 首次失败时间 |
 | `history` | 最近10次延迟记录 |
@@ -56,11 +58,14 @@
 ## 状态流转
 
 ```
-unverified ──测速成功──→ online
-online ──连续3次失败──→ unstable
+unverified ──测速成功且内容校验通过──→ online
+online ──连续3次网络失败──→ unstable
 unstable ──测速成功──→ online
-unstable ──连续28次失败(7天)──→ dead（移入 graveyard.json）
+任意状态 ──内容校验连续2轮不通过──→ dead（移入 graveyard.json）
+unstable ──网络类连续失败多轮──→ dead（移入 graveyard.json）
 ```
+
+`supports` 是节点自报的能力，`capabilities` 是巡检实测出来的，两者不一致时以 `capabilities` 为准。
 
 ## pending.json 待验证节点
 
