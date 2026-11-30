@@ -96,6 +96,8 @@ def main():
 
 最全 GitHub 加速节点维护仓库。自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
 
+> 🌐 网页版（贴链接直接生成加速地址 + 节点状态看板）：https://mihsian77.github.io/MirrorHub/
+
 > 📊 数据自动更新于 **{checked_at}**，每 6 小时刷新一次。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。
 
 ## 核心特性
