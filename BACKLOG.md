@@ -42,5 +42,14 @@
 - [ ] 接入文档缺失：URL 模板格式（节点/{url}）没写进 README，消费端只能翻代码猜
 - [ ] 路线 A 网页端（链接生成器+状态看板）：等存量清理落地后再开工，避免看板展示大部分假节点
 
+## 第二批完成（2026-11-30，多领域接入适配）
+- [x] 内容校验改精确比对（raw 逐字 + 长度上界；release 校验 checksums 行格式），堵住"落地页夹带 Hello World!"的假阳性（d12d062）
+- [x] 已校验节点补测 clone / api，写入 status.json 的 capabilities（d12d062）
+- [x] 新增 mirrors.json 能力矩阵 + contract 模板，CI 加生成步骤，validate 覆盖计数与未知能力（d5b3f37）
+- [x] 接入文档按能力矩阵重写：README 生成器、docs/integration.md、docs/node-format.md、examples/python（45741a1）
+
+## 本轮新记的疑点
+- active-nodes 榜单前 20 条延迟 60-130ms，被怀疑是落地页伪装；实测对照发现 CI runner 在境外，真代理回源也在百毫秒级，沙箱出口 502 属本地网络限制，不构成"节点已死"的证据。精确校验上线后由下一轮巡检定性。
+
 ## 观察点
 - 即时巡检已触发（存量清理第 1 轮），12 小时内两轮后 active-nodes 应只剩内容校验通过节点；届时核对实际清理效果
