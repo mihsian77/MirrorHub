@@ -40,7 +40,7 @@
 - [ ] 下游契约：active-nodes.json 新增字段向后兼容，但 EmuHub-CN（Accelerator.kt 消费端）解析容错未同步验证；BUILTIN_NODES 兜底名单建议复核（gh.con.sh 待核）
 - [ ] 发现渠道单一化：import_from_mirrorcn 只收带延迟数据的条目，同步源质量下降时库存会萎缩
 - [ ] 接入文档缺失：URL 模板格式（节点/{url}）没写进 README，消费端只能翻代码猜
-- [ ] 路线 A 网页端（链接生成器+状态看板）：等存量清理落地后再开工，避免看板展示大部分假节点
+- [x] 路线 A 网页端（链接生成器 + 状态看板）：index.html 单文件，读 mirrors.json，随仓库 Pages 发布
 
 ## 第二批完成（2026-11-30，多领域接入适配）
 - [x] 内容校验改精确比对（raw 逐字 + 长度上界；release 校验 checksums 行格式），堵住"落地页夹带 Hello World!"的假阳性（d12d062）
