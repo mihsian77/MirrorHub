@@ -17,9 +17,13 @@ NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
 OUTPUT_FILE = os.path.join(HERE, "..", "test-results.json")
 
-# 测试用的小文件（octocat/Hello-World 的 README，只有几字节）
+# 测试样本：必须逐字校验内容，只认 HTTP 200 会把落地页/软 404 当成可用节点
 TEST_RAW_URL = "https://raw.githubusercontent.com/octocat/Hello-World/master/README"
-TEST_RELEASE_URL = "https://github.com/octocat/Hello-World/releases/download/v1.0.0/README.md"
+RAW_MARKER = "Hello World!"
+TEST_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt"
+RELEASE_MARKER = "gh_2.0.0_linux_amd64.tar.gz"
+CLONE_MARKER = "service=git-upload-pack"
+VERIFY_BYTES = 2048  # 只需覆盖样本文件开头，读太多会被慢速站点拖到超时
 
 # 带宽测速样本（Linux 仓库稳定大文件，经代理下载累计字节测 MB/s）
 BANDWIDTH_SAMPLES = [
@@ -39,70 +43,88 @@ ctx.verify_mode = ssl.CERT_NONE
 
 
 def build_test_urls(node: dict, category: str) -> list:
-    """根据节点类型构建测试 URL 列表（通用代理返回 raw+release 两个）"""
+    """返回 [(测试 URL, 期望内容标记)] 列表。
+
+    标记为 None 表示该形态没法做内容校验（如网页镜像），只能凭 HTTP 状态判定，
+    这类结果一律标记 verified=False，不进入对外榜单。
+    """
     url = node["url"]
     template = node.get("url_template")
 
     if category == "cdn_raw":
         if template:
-            return [template.format(node_url=url, owner="octocat", repo="Hello-World", ref="master", path="README")]
-        return [f"https://{url}/gh/octocat/Hello-World@master/README"]
+            return [(template.format(node_url=url, owner="octocat", repo="Hello-World",
+                                     ref="master", path="README"), RAW_MARKER)]
+        return [(f"{url}/gh/octocat/Hello-World@master/README", RAW_MARKER)]
 
     if category == "clone_specialized":
         if template:
             base = template.format(node_url=url, owner="octocat", repo="Hello-World")
-            return [base.replace(".git", ".git/info/refs?service=git-upload-pack")]
-        return [f"{url}/github.com/octocat/Hello-World.git/info/refs?service=git-upload-pack"]
+            return [(base.replace(".git", ".git/info/refs?service=git-upload-pack"), CLONE_MARKER)]
+        return [(f"{url}/github.com/octocat/Hello-World.git/info/refs?service=git-upload-pack", CLONE_MARKER)]
 
     if category == "web_mirror":
-        return [url]
+        return [(url, None)]
 
-    # 通用代理：同时测 raw 和 release，只要一个成功就算在线
-    urls = []
+    # 通用代理：raw 优先、release 兜底，两者都做内容校验
     if template:
         if "{github_url}" in template:
-            urls.append(template.format(node_url=url, github_url=TEST_RAW_URL))
-            urls.append(template.format(node_url=url, github_url=TEST_RELEASE_URL))
-        elif "{path}" in template:
-            urls.append(template.format(node_url=url, path="octocat/Hello-World/master/README"))
-        else:
-            urls.append(f"{url}/{TEST_RAW_URL}")
-            urls.append(f"{url}/{TEST_RELEASE_URL}")
-    else:
-        urls.append(f"{url}/{TEST_RAW_URL}")
-        urls.append(f"{url}/{TEST_RELEASE_URL}")
-    return urls
+            return [
+                (template.format(node_url=url, github_url=TEST_RAW_URL), RAW_MARKER),
+                (template.format(node_url=url, github_url=TEST_RELEASE_URL), RELEASE_MARKER),
+            ]
+        if "{path}" in template:
+            return [(template.format(node_url=url, path="octocat/Hello-World/master/README"), RAW_MARKER)]
+    return [
+        (f"{url}/{TEST_RAW_URL}", RAW_MARKER),
+        (f"{url}/{TEST_RELEASE_URL}", RELEASE_MARKER),
+    ]
 
 
-def _try_url(test_url: str) -> tuple:
-    """尝试请求一个 URL，返回 (success, latency_ms, http_status, error)"""
+def _try_url(test_url: str, marker: str = None) -> tuple:
+    """请求一个 URL 并校验响应内容。
+
+    返回 (ok, latency_ms, http_status, error, verified, reason)
+    只有 HTTP 正常且响应体包含 marker 才算 verified=True。
+    """
+    start = time.time()
     try:
         req = urllib.request.Request(test_url, headers={
             "User-Agent": "MirrorHub-HealthCheck/1.0",
             "Accept": "*/*"
         })
-        start = time.time()
         resp = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
+        body = resp.read(VERIFY_BYTES)
         elapsed = (time.time() - start) * 1000
-        resp.read(1024)
+        status = resp.status
         resp.close()
-        if resp.status in (200, 301, 302, 304, 307, 308):
-            return (True, round(elapsed), resp.status, None)
-        return (False, round(elapsed), resp.status, f"HTTP {resp.status}")
     except urllib.error.HTTPError as e:
-        elapsed = (time.time() - start) * 1000 if 'start' in dir() else None
-        if e.code in (301, 302, 304, 307, 308):
-            return (True, round(elapsed) if elapsed else None, e.code, None)
-        return (False, round(elapsed) if elapsed else None, e.code, f"HTTP {e.code}")
+        return (False, round((time.time() - start) * 1000), e.code, f"HTTP {e.code}", False, "http_error")
     except Exception as e:
-        return (False, None, None, str(e)[:100])
+        return (False, None, None, str(e)[:100], False, "net_error")
+
+    if status not in (200, 206):
+        return (False, round(elapsed), status, f"HTTP {status}", False, "http_error")
+
+    if marker is None:
+        # 无法校验内容的形态：HTTP 通了也不算 verified
+        return (True, round(elapsed), status, None, False, "no_marker")
+
+    text = body.decode("utf-8", errors="ignore")
+    if marker in text:
+        return (True, round(elapsed), status, None, True, "verified")
+
+    head = text[:300].lower()
+    if "<html" in head or "<!doctype" in head or "<svg" in head:
+        return (False, round(elapsed), status, "内容不是目标文件(返回 HTML/图片)", False, "html_landing")
+    return (False, round(elapsed), status, "内容与目标文件不符", False, "content_mismatch")
 
 
-def measure_bandwidth(proxy_url: str, category: str) -> float:
+def measure_bandwidth(proxy_url: str, category: str, template: str = None) -> float:
     """经代理下载样本文件测带宽，返回 MB/s。
 
     顺序下载样本直到累计 512KB 或文件读尽，计时算吞吐。
-    只有通用代理/CDN 形态支持 raw 路径下载；网页镜像/Clone 专用跳过。
+    有 url_template 的节点按模板拼接，避免 jsDelivr 这类需要固定路径格式的节点测不出。
     """
     if category in ("web_mirror", "clone_specialized"):
         return None
@@ -113,7 +135,12 @@ def measure_bandwidth(proxy_url: str, category: str) -> float:
     for sample in BANDWIDTH_SAMPLES:
         if total_bytes >= BANDWIDTH_MAX_BYTES:
             break
-        test_url = f"{proxy_url.rstrip('/')}/{sample}"
+        if template and "{github_url}" in template:
+            test_url = template.format(node_url=proxy_url, github_url=sample)
+        elif template:
+            break
+        else:
+            test_url = f"{proxy_url.rstrip('/')}/{sample}"
         try:
             req = urllib.request.Request(test_url, headers={
                 "User-Agent": "MirrorHub-HealthCheck/1.0",
@@ -137,44 +164,54 @@ def measure_bandwidth(proxy_url: str, category: str) -> float:
 
 
 def test_node(node_id: str, node: dict, category: str) -> dict:
-    """测试单个节点，尝试多个 URL，取最快的成功结果"""
-    test_urls = build_test_urls(node, category)
+    """测试单个节点：任一测试 URL 内容校验通过即判 online 且 verified"""
+    pairs = build_test_urls(node, category)
     result = {
         "id": node_id,
         "category": category,
-        "test_url": test_urls[0],
-        "test_urls": test_urls,
+        "test_url": pairs[0][0],
+        "test_urls": [u for u, _ in pairs],
         "status": "unknown",
+        "verified": False,
         "latency_ms": None,
         "http_status": None,
         "error": None,
+        "fail_reason": None,
         "succeeded_url": None,
         "bandwidth_mbps": None,
     }
 
     best_latency = None
     last_error = None
+    last_reason = None
 
-    for test_url in test_urls:
-        success, latency, http_status, error = _try_url(test_url)
-        if success:
-            if best_latency is None or (latency and latency < best_latency):
+    for test_url, marker in pairs:
+        ok, latency, http_status, error, verified, reason = _try_url(test_url, marker)
+        if ok:
+            if best_latency is None or (latency is not None and latency < best_latency):
                 best_latency = latency
                 result["latency_ms"] = latency
                 result["http_status"] = http_status
                 result["test_url"] = test_url
                 result["succeeded_url"] = test_url
+                result["verified"] = verified
+                result["fail_reason"] = None
             result["status"] = "online"
             result["error"] = None
         else:
-            last_error = error
+            last_error = f"{error} [{reason}]" if error else reason
+            last_reason = reason
 
     if result["status"] != "online":
         result["status"] = "offline"
         result["error"] = last_error
+        result["fail_reason"] = last_reason
+        result["verified"] = False
     else:
         # 在线节点追加带宽测速
-        result["bandwidth_mbps"] = measure_bandwidth(node["url"], category)
+        result["bandwidth_mbps"] = measure_bandwidth(
+            node["url"], category, node.get("url_template")
+        )
 
     return result
 
@@ -205,13 +242,19 @@ def main():
         for future in as_completed(futures):
             result = future.result()
             results.append(result)
-            status_icon = "✅" if result["status"] == "online" else "⚠️" if result["status"] == "unstable" else "❌"
+            if result["status"] == "online" and result["verified"]:
+                icon = "✅"
+            elif result["status"] == "online":
+                icon = "⚠️"  # 通了但没校验通过（网页镜像类）
+            else:
+                icon = "❌"
             latency = f"{result['latency_ms']}ms" if result['latency_ms'] else "timeout"
-            print(f"  {status_icon} {result['id']}: {latency}")
+            print(f"  {icon} {result['id']}: {latency}")
 
     # 统计
     online = sum(1 for r in results if r["status"] == "online")
-    unstable = sum(1 for r in results if r["status"] == "unstable")
+    verified = sum(1 for r in results if r["status"] == "online" and r["verified"])
+    rejected = sum(1 for r in results if r.get("fail_reason") in ("html_landing", "content_mismatch"))
     offline = sum(1 for r in results if r["status"] == "offline")
 
     output = {
@@ -219,7 +262,8 @@ def main():
         "summary": {
             "total": len(results),
             "online": online,
-            "unstable": unstable,
+            "verified": verified,
+            "rejected_content": rejected,
             "offline": offline
         },
         "results": results
@@ -228,7 +272,8 @@ def main():
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2)
 
-    print(f"\n测速完成：✅ {online} 在线，⚠️ {unstable} 不稳定，❌ {offline} 离线")
+    print(f"\n测速完成：✅ 通过校验 {verified}，⚠️ 仅 HTTP 通 {online - verified}，"
+          f"🚫 内容不符被拒 {rejected}，❌ 离线 {offline}")
     print(f"结果已保存到 {OUTPUT_FILE}")
 
 
