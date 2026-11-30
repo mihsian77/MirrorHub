@@ -1,44 +1,34 @@
 # BACKLOG（MirrorHub）
 
-## 疑点回写（2026-11-30 综合审查）
-> 只列问题不动方案，等级：P0 数据可用性 / P1 崩溃与一致性 / P2 冗余。
+> 审查口径：只列问题不动方案；完成项划掉并标 commit。
 
-- [ ] P0-1 test_nodes.py 测速只判 HTTP 200、不校验响应内容，soft-404 全过（实测 microsoftedge 返回 HTML 落地页仍判 online）
-- [ ] P0-2 active-nodes.json Top20 被假节点污染（20 个中仅 v6.gh-proxy.org 疑似真实），消费者（EmuHub-CN）拉取后下载全链失败
-- [ ] P0-3 extract_domains_generic 泛提取失控 + 黑名单只精确匹配，nodes.json 膨胀至 1046 条、pending 积压 4375 条
-- [ ] P1-1 generate_active_nodes.py:74-76 在线节点 <3 时 active[1]/active[2] IndexError 崩溃
-- [ ] P1-2 update_status.py:84 history 含 None 时 sum() TypeError，状态更新整体中断
-- [ ] P1-3 workflow `push --force-with-lease || push --force` 盲推兜底 + amend 机制压缩历史 + cleanup_workflow_runs 删历史运行记录
-- [ ] P1-4 README 文案「不稳定=连续失败 1-2 次」与代码（1-28 次全标 unstable）矛盾，且硬编码数字
-- [ ] P2-1 test_nodes.py:214 unstable 统计恒 0（死代码）；update_status.py summary offline 恒 0（死代码）
-- [ ] P2-2 sync_nodes.py 429 重试块 ~25 行与主块逐字重复
-- [ ] P2-3 unverified→online 计入 changes「recovered」，飞书推送噪音
-- [ ] P2-4 avg_latency_ms 用截断前 history 计算（off-by-one）
-- [ ] P2-5 cdn_raw 带宽测速 URL 拼接格式错（jsDelivr 需 /gh/ 前缀），带宽恒测不出
-- [ ] P2-6 pending 新节点默认声明 supports 全五项未验证；generate_node_id 点/连字符归一存在 id 碰撞可能
-- [ ] P2-7 五文件非原子写入，中途崩溃留半状态
+## 已修（2026-11-30，分支 fix/verify-content）
+- [x] P0-1 测速只判 HTTP 200、不校验内容 → 改为内容校验（43cc038）
+- [x] P0-2 active-nodes 被假节点污染 → 只输出 verified 节点、按真实延迟排序（43cc038）
+- [x] P1-2 latency None 时 sum() 崩溃 → history 只在有数值时追加（43cc038）
+- [x] P1-4 README「连续失败 1-2 次」与代码矛盾 → 文案改实际口径（43cc038）
+- [x] P2-2 sync 429 重试整段重复 → 抽公共函数（52bcc85）
+- [x] P2-4 avg_latency 用截断前 history → 改用截断后序列（43cc038）
+- [x] P2-5 cdn_raw 带宽测速格式错 → 支持 url_template（43cc038）
+- [x] P2-6 内容证伪的节点要等 28 轮 → 连续 2 轮即退役（43cc038）
+- [x] 自动发现噪声（pages.dev/AI 站）→ 只保留代理特征域名（52bcc85）
+- [x] validate 不校验对外清单 → 新增 active-nodes 校验（52bcc85）
+- [x] 运行记录只留本次 → 保留最近 20 条（52bcc85）
+- [x] release 测试地址 octocat v1.0.0 已 404 → 换 cli/cli 校验文件（43cc038）
 
-## 实测复核（2026-11-30 第二轮，逐条 curl）
-- active-nodes.json Top20 逐条实测：真代理 1/20（仅 v6.gh-proxy.org，实测 1141ms vs 榜单 81ms）。19 条返回 HTML 落地页 / 404 / 502。
-- [ ] P0-4 `TEST_RELEASE_URL`（octocat/Hello-World v1.0.0 README.md）直连 GitHub 实测 404，`_try_url` 对 404 判失败；叠加 test_node「raw/release 任一成功即 online」→ release 通道从未被验证，「supports release」是空承诺（EmuHub 下载的恰是 release 资产）。
-- [ ] P0-5 消费端缺陷（EmuHub-CN）：`effectiveNodes = remoteNodes ?: BUILTIN_NODES` 为全量替换，远程 20 假节点顶掉 6 个内置真节点；`MAX_ATTEMPTS=6` → 单次下载 6 次全给假站，真站轮不到，最后直连兜底（国内必挂）。
-- 内置节点实测对照（raw / release 真资产）：gh-proxy.org ✅✅｜gh-proxy.com ✅✅｜ghfast.top ✅✅｜gh.idayer.com ✅✅｜gh.ddlc.top ✅✅｜ghproxy.net ✅ / ❌tunnel｜gh-proxy.net ❌502｜gh.con.sh ⚠️"Suspent due to abuse"。
+## 定性修正
+- [已废] 原 P1-3「workflow 强推/amend 压历史」：那是 10-09 本地旧快照的判断，**
+  远端 main 早已是合并 + 不强推**，该条不成立；仅运行记录清理策略有问题（已修）。
 
-## 生态调研补记（Go 类项目，非节点清单）
-- namegenliang/gh-proxy Go，2025-06-18 建（release/archive 加速，已停更）
-- WJQSERVER-STUDIO/ghproxy Go，740★（ghproxy-go 同作者 3★）
-- sky22333/hubproxy Go，3027★（多合一加速，含 GitHub）
-- idiomeo/gitsod Go，2025-07 建（clone/Release 加速）
-- Blue-Mink/moo Go，2026-09 建（fnOS 应用中心，含 GitHub 加速）
-
-## 全量实测结果（2026-11-30，1046 节点全扫）
-- 真代理（返回 "Hello World!"）**69/1046 = 6.6%**，假/不通 977。数据存 `../mirrorhub-fullscan.json`
-- active-nodes.json Top20 实测真代理 **1/20**（仅 v6.gh-proxy.org）——但池子里有 69 个可用入口，归并同族约 59 个不同入口
-- 机理：真代理需回源 600–3300ms，假站 HTML 落地页 40–80ms；`active.sort(latency)` + `[:20]` 把真代理全挤出榜单
-  → 修正 P0-1 结论：不是"库里全是假的"，是"真的验证不出来、也排不上去"；测速缺内容校验是根因，排序+截断是放大器
-- EmuHub-CN 侧确认：`Accelerator.kt:113` 拉 active-nodes.json，AUTO 取延迟最低 → 落到假站 → 靠 BUILTIN_NODES 6 个内置节点兜底（实测 4 真：gh-proxy.org / gh-proxy.com / ghfast.top / gh.idayer.com）
+## 待办
+- [ ] P0-3 泛域名提取失控（nodes 1046 / pending 4375）：已加特征过滤，存量仍需一轮清理
+- [ ] P1-1 generate_active_nodes 在线节点 <3 时越界 → 已修打印，但 MAX_NODES 截断逻辑保留
+- [ ] P2-1 test_nodes 的 unstable 打印分支（死代码）→ 已随内容校验重写，确认无残留
+- [ ] P2-7 五文件非原子写入
+- [ ] P3 generate_node_id 点/连字符归一可能碰撞
+- [ ] 存量数据清理：69 条可用 vs 977 条不可用，等 CI 跑 2 轮后的实际清理效果
 
 ## 未核实
-- [ ] generate_readme.py 未读（README 数字口径来源未核）
-- [ ] tmp-clean 分支内容未查；本地工作区(02affb3, 10-09) 与远端(460a919, 11-29) 已分叉，动 git 前先同步
-- [ ] 上述延迟为云沙箱侧测得，国内真实速度需在目标网络复测
+- generate_readme 已读，README 数字均为动态生成，无硬编码
+- 本地分支与远端 main 已对齐（fix/verify-content 基于 460a919）
+- 沙箱网络与 GitHub Actions runner 出口不同，延迟排序需以 CI 结果为准
