@@ -6,6 +6,9 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from domain_utils import apex
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
@@ -121,7 +124,20 @@ def main():
                 warnings.append(f"active-nodes 节点 {nid} 当前状态不是 online")
         if active.get("total_online") != len(active_nodes):
             errors.append(f"active-nodes total_online({active.get('total_online')}) 与实际条目({len(active_nodes)})不一致")
-        print(f"  对外节点数: {len(active_nodes)}，全部已校验: {all(n.get('verified') for n in active_nodes)}")
+
+        # 榜单分散性：前排必须覆盖不同注册域，不能同一个域名家族连占两条
+        apexes = [apex(n.get("domain", "")) for n in active_nodes]
+        distinct = len(set(apexes))
+        if active.get("distinct_domains") != distinct:
+            errors.append(f"active-nodes distinct_domains({active.get('distinct_domains')}) 与实际注册域数({distinct})不一致")
+        head = apexes[:min(len(apexes), distinct)]
+        if len(set(head)) != len(head):
+            dup = [a for a in set(head) if head.count(a) > 1]
+            errors.append(f"active-nodes 前排注册域重复（分散策略未生效）: {dup}")
+        for n in active_nodes:
+            if n.get("apex") and n["apex"] != apex(n.get("domain", "")):
+                errors.append(f"active-nodes 节点 {n.get('id','?')} 的 apex 字段与域名不符")
+        print(f"  对外节点数: {len(active_nodes)}，注册域 {distinct} 个，全部已校验: {all(n.get('verified') for n in active_nodes)}")
     except FileNotFoundError:
         warnings.append("active-nodes.json 不存在，跳过校验")
     except Exception as e:
