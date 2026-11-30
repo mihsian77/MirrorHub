@@ -70,8 +70,8 @@ def main():
 
     active.sort(key=lambda x: x["latency_ms"])
     total_verified = len(active)
-    distinct_apexes = len({n["apex"] for n in active})
     active = spread_by_apex(active, MAX_NODES, key=lambda n: n["domain"])
+    distinct_apexes = len({n["apex"] for n in active})  # 描述输出列表，不含未入选节点
 
     output = {
         "source": "MirrorHub",
@@ -95,7 +95,7 @@ def main():
         json.dump(output, f, ensure_ascii=False, indent=2)
 
     print(f"✅ active-nodes.json 已生成")
-    print(f"  校验通过节点: {total_verified} 个（{distinct_apexes} 个注册域），输出前 {len(active)} 个")
+    print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个（覆盖 {distinct_apexes} 个注册域）")
     print(f"  更新时间: {output['updated_at']}")
     if active:
         top = ", ".join(f"{n['domain']}({n['latency_ms']}ms)" for n in active[:3])
