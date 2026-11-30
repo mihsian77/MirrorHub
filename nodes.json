@@ -1,7 +1,7 @@
 {
   "version": "1.0",
-  "updated_at": "2026-11-29T23:58:02Z",
-  "total_nodes": 1046,
+  "updated_at": "2026-11-30T06:34:25Z",
+  "total_nodes": 1048,
   "categories": {
     "universal_proxy": {
       "description": "通用前缀式代理，URL前加域名，支持release/archive/blob/raw/clone",
@@ -13491,6 +13491,32 @@
           "id": "packages-ubuntu-com",
           "name": "Packages",
           "url": "https://packages.ubuntu.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "zhida-zhihu-com",
+          "name": "Zhida",
+          "url": "https://zhida.zhihu.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "myapp-com",
+          "name": "Myapp",
+          "url": "https://myapp.com",
           "supports": [
             "release",
             "archive",
