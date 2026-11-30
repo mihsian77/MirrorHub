@@ -10,6 +10,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
+ACTIVE_FILE = os.path.join(HERE, "..", "active-nodes.json")
+STATUS_FILE = os.path.join(HERE, "..", "status.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
@@ -96,6 +98,33 @@ def main():
         print(f"  待验证节点数: {len(pending.get('nodes', []))}")
     except Exception as e:
         errors.append(f"pending.json 解析失败: {e}")
+
+    # 3b. 校验 active-nodes.json：对外接口只允许校验通过的节点
+    print("校验 active-nodes.json...")
+    try:
+        active = load_json(ACTIVE_FILE)
+        statuses = load_json(STATUS_FILE).get("nodes", {})
+        node_urls = {}
+        if config:
+            for c in config["categories"].values():
+                for n in c["nodes"]:
+                    node_urls[n["id"]] = n["url"]
+        active_nodes = active.get("nodes", [])
+        for n in active_nodes:
+            nid = n.get("id", "?")
+            if not n.get("verified"):
+                errors.append(f"active-nodes 含未通过内容校验的节点: {nid}")
+            if nid not in node_urls:
+                errors.append(f"active-nodes 节点 {nid} 不在 nodes.json 中")
+            elif statuses.get(nid, {}).get("status") != "online":
+                warnings.append(f"active-nodes 节点 {nid} 当前状态不是 online")
+        if active.get("total_online") != len(active_nodes):
+            errors.append(f"active-nodes total_online({active.get('total_online')}) 与实际条目({len(active_nodes)})不一致")
+        print(f"  对外节点数: {len(active_nodes)}，全部已校验: {all(n.get('verified') for n in active_nodes)}")
+    except FileNotFoundError:
+        warnings.append("active-nodes.json 不存在，跳过校验")
+    except Exception as e:
+        errors.append(f"active-nodes.json 解析失败: {e}")
 
     # 输出结果
     print(f"\n{'='*40}")

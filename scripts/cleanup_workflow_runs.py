@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""清理旧的 GitHub Actions 工作流运行记录，只保留本次运行
+"""清理旧的 GitHub Actions 工作流运行记录，保留最近若干次便于回溯
 用法: python3 cleanup_workflow_runs.py <repo> <token> <current_run_id>
 """
 import sys
 import os
 import urllib.request
 import json
+
+KEEP_RUNS = 20  # 除本次外，额外保留最近 20 条运行记录
 
 
 def api_request(url, token, method="GET"):
@@ -43,15 +45,18 @@ def main():
     print(f"总运行记录: {len(runs)} 条")
 
     deleted = 0
+    kept = 0
     for run in runs:
         rid = run["id"]
-        if rid != current_run_id:
-            del_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}"
-            api_request(del_url, token, method="DELETE")
-            print(f"  ✅ 删除: {rid} ({run['status']})")
-            deleted += 1
+        if rid == current_run_id or kept < KEEP_RUNS:
+            kept += 1
+            continue
+        del_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}"
+        api_request(del_url, token, method="DELETE")
+        print(f"  ✅ 删除: {rid} ({run['status']})")
+        deleted += 1
 
-    print(f"\n清理完成: 删除 {deleted} 条旧记录，保留本次运行")
+    print(f"\n清理完成: 删除 {deleted} 条旧记录，保留最近 {KEEP_RUNS} 条 + 本次运行")
 
 
 if __name__ == "__main__":
