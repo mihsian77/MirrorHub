@@ -6,7 +6,7 @@
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
-  "updated_at": "2026-11-29T23:58:02Z",
+  "updated_at": "2026-11-30T06:34:25Z",
   "total_online": 20,
   "nodes": [
     {
@@ -14,15 +14,15 @@
       "name": "Opencode",
       "domain": "opencode.ai",
       "category": "universal_proxy",
-      "latency_ms": 41,
-      "bandwidth_mbps": 0.1
+      "latency_ms": 40,
+      "bandwidth_mbps": 0.2
     },
     {
       "id": "blitzos-com",
       "name": "Blitzos",
       "domain": "blitzos.com",
       "category": "universal_proxy",
-      "latency_ms": 61,
+      "latency_ms": 60,
       "bandwidth_mbps": null
     },
     {
@@ -30,40 +30,72 @@
       "name": "Microsoftedge",
       "domain": "microsoftedge.microsoft.com",
       "category": "universal_proxy",
-      "latency_ms": 63,
-      "bandwidth_mbps": 0.29
-    },
-    {
-      "id": "linkedin-com",
-      "name": "Linkedin",
-      "domain": "linkedin.com",
-      "category": "universal_proxy",
-      "latency_ms": 66,
-      "bandwidth_mbps": 0.27
+      "latency_ms": 62,
+      "bandwidth_mbps": 1.0
     },
     {
       "id": "app-snowflake-com",
       "name": "App",
       "domain": "app.snowflake.com",
       "category": "universal_proxy",
-      "latency_ms": 66,
-      "bandwidth_mbps": 0.72
+      "latency_ms": 62,
+      "bandwidth_mbps": 3.88
+    },
+    {
+      "id": "linkedin-com",
+      "name": "Linkedin",
+      "domain": "linkedin.com",
+      "category": "universal_proxy",
+      "latency_ms": 65,
+      "bandwidth_mbps": 0.45
     },
     {
       "id": "duck-ai",
       "name": "Duck",
       "domain": "duck.ai",
       "category": "universal_proxy",
-      "latency_ms": 70,
-      "bandwidth_mbps": 0.22
+      "latency_ms": 67,
+      "bandwidth_mbps": 1.91
     },
     {
       "id": "crypto-funding-arbitrage-pages-dev",
       "name": "Crypto-funding-arbitrage",
       "domain": "crypto-funding-arbitrage.pages.dev",
       "category": "universal_proxy",
+      "latency_ms": 71,
+      "bandwidth_mbps": 4.01
+    },
+    {
+      "id": "preemptive-com",
+      "name": "Preemptive",
+      "domain": "preemptive.com",
+      "category": "universal_proxy",
+      "latency_ms": 71,
+      "bandwidth_mbps": 1.23
+    },
+    {
+      "id": "xjtu-nyxf-study-material-pages-dev",
+      "name": "Xjtu-nyxf-study-material",
+      "domain": "xjtu-nyxf-study-material.pages.dev",
+      "category": "universal_proxy",
+      "latency_ms": 72,
+      "bandwidth_mbps": 0.29
+    },
+    {
+      "id": "vibeholding-pages-dev",
+      "name": "Vibeholding",
+      "domain": "vibeholding.pages.dev",
+      "category": "universal_proxy",
       "latency_ms": 73,
-      "bandwidth_mbps": 2.26
+      "bandwidth_mbps": null
+    },
+    {
+      "id": "docs-tibco-com",
+      "name": "Docs",
+      "domain": "docs.tibco.com",
+      "category": "universal_proxy",
+      "latency_ms": 73,
+      "bandwidth_mbps": 0.23
     },
     {
       "id": "creatify-ai",
@@ -74,51 +106,19 @@
       "bandwidth_mbps": null
     },
     {
-      "id": "vibeholding-pages-dev",
-      "name": "Vibeholding",
-      "domain": "vibeholding.pages.dev",
+      "id": "wordpaper-pages-dev",
+      "name": "Wordpaper",
+      "domain": "wordpaper.pages.dev",
       "category": "universal_proxy",
-      "latency_ms": 76,
-      "bandwidth_mbps": null
-    },
-    {
-      "id": "xjtu-nyxf-study-material-pages-dev",
-      "name": "Xjtu-nyxf-study-material",
-      "domain": "xjtu-nyxf-study-material.pages.dev",
-      "category": "universal_proxy",
-      "latency_ms": 76,
-      "bandwidth_mbps": 0.19
+      "latency_ms": 75,
+      "bandwidth_mbps": 1.74
     },
     {
       "id": "zen-ai-pentest-pages-dev",
       "name": "Zen-ai-pentest",
       "domain": "zen-ai-pentest.pages.dev",
       "category": "universal_proxy",
-      "latency_ms": 76,
-      "bandwidth_mbps": null
-    },
-    {
-      "id": "docs-tibco-com",
-      "name": "Docs",
-      "domain": "docs.tibco.com",
-      "category": "universal_proxy",
-      "latency_ms": 76,
-      "bandwidth_mbps": 0.04
-    },
-    {
-      "id": "wordpaper-pages-dev",
-      "name": "Wordpaper",
-      "domain": "wordpaper.pages.dev",
-      "category": "universal_proxy",
-      "latency_ms": 77,
-      "bandwidth_mbps": 0.74
-    },
-    {
-      "id": "bee-vs-hornets-pages-dev",
-      "name": "Bee-vs-hornets",
-      "domain": "bee-vs-hornets.pages.dev",
-      "category": "universal_proxy",
-      "latency_ms": 79,
+      "latency_ms": 75,
       "bandwidth_mbps": null
     },
     {
@@ -126,23 +126,31 @@
       "name": "Spicychat",
       "domain": "spicychat.ai",
       "category": "universal_proxy",
-      "latency_ms": 79,
-      "bandwidth_mbps": 0.11
+      "latency_ms": 75,
+      "bandwidth_mbps": 0.21
+    },
+    {
+      "id": "bee-vs-hornets-pages-dev",
+      "name": "Bee-vs-hornets",
+      "domain": "bee-vs-hornets.pages.dev",
+      "category": "universal_proxy",
+      "latency_ms": 76,
+      "bandwidth_mbps": null
     },
     {
       "id": "dilo-d14-pages-dev",
       "name": "Dilo-d14",
       "domain": "dilo-d14.pages.dev",
       "category": "universal_proxy",
-      "latency_ms": 80,
-      "bandwidth_mbps": 0.23
+      "latency_ms": 77,
+      "bandwidth_mbps": 0.32
     },
     {
       "id": "freegrid-web-pages-dev",
       "name": "Freegrid-web",
       "domain": "freegrid-web.pages.dev",
       "category": "universal_proxy",
-      "latency_ms": 80,
+      "latency_ms": 77,
       "bandwidth_mbps": null
     },
     {
@@ -150,24 +158,16 @@
       "name": "Huly-mcp",
       "domain": "huly-mcp.dearlordylord.com",
       "category": "universal_proxy",
-      "latency_ms": 81,
-      "bandwidth_mbps": 0.24
+      "latency_ms": 78,
+      "bandwidth_mbps": 0.35
     },
     {
       "id": "v6-gh-proxy-org",
       "name": "V6",
       "domain": "v6.gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 81,
-      "bandwidth_mbps": 2.95
-    },
-    {
-      "id": "resume-5lv-pages-dev",
-      "name": "Resume-5lv",
-      "domain": "resume-5lv.pages.dev",
-      "category": "universal_proxy",
-      "latency_ms": 83,
-      "bandwidth_mbps": 0.33
+      "latency_ms": 79,
+      "bandwidth_mbps": 5.05
     }
   ]
 }
