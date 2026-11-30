@@ -274,6 +274,16 @@
     return tpl.replace(/\{(\w+)\}/g, (_, k) => (v[k] !== undefined ? v[k] : ''));
   }
 
+  // 注册域：cdn.gh-proxy.org -> gh-proxy.org。同注册域的子域共用一套后端，
+  // 候选里各取一条，别让一个域名家族把前 8 条占满。
+  const TWO_LEVEL = ['com.cn','net.cn','org.cn','gov.cn','edu.cn','co.uk','org.uk','ac.uk',
+                     'com.hk','com.tw','com.sg','com.au','com.br','com.ru','co.jp','co.kr','co.nz','co.za'];
+  function apexOf(host){
+    const l = (host||'').toLowerCase().split(':')[0].split('.');
+    if(l.length >= 3 && TWO_LEVEL.includes(l.slice(-2).join('.'))) return l.slice(-3).join('.');
+    return l.length >= 2 ? l.slice(-2).join('.') : (host||'');
+  }
+
   function buildCandidates(info){
     if(!data) return [];
     const contract = data.contract || {};
@@ -281,13 +291,28 @@
     if(!tpl) return [];
     const nodes = (data.nodes||[]).filter(n => (n.capabilities||[]).includes(info.cap));
     nodes.sort((a,b) => (a.latency_ms||99999) - (b.latency_ms||99999));
-    const out = [];
+
+    const groups = new Map();
     for(const n of nodes){
-      const url = fillTemplate(tpl, Object.assign({node:n.url}, info));
-      if(url) out.push({url, latency:n.latency_ms, domain:n.domain});
-      if(out.length >= 8) break;
+      const a = apexOf(n.domain);
+      if(!groups.has(a)) groups.set(a, []);
+      groups.get(a).push(n);
     }
-    return out;
+    const LIMIT = 8;
+    const picked = [];
+    for(let depth = 0; picked.length < LIMIT; depth++){
+      let progressed = false;
+      for(const [, list] of groups){
+        if(depth >= list.length) continue;
+        const n = list[depth];
+        const url = fillTemplate(tpl, Object.assign({node:n.url}, info));
+        if(url) picked.push({url, latency:n.latency_ms, domain:n.domain});
+        progressed = true;
+        if(picked.length >= LIMIT) break;
+      }
+      if(!progressed) break;
+    }
+    return picked;
   }
 
   function renderOutput(info, list){

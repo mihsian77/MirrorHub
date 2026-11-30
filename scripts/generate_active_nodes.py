@@ -5,6 +5,10 @@
 """
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from domain_utils import apex, spread_by_apex
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -56,6 +60,7 @@ def main():
             "id": n["id"],
             "name": n["name"],
             "domain": domain,
+            "apex": apex(domain),
             "category": cat,
             "latency_ms": lat,
             "bandwidth_mbps": e.get("bandwidth_mbps"),
@@ -65,7 +70,8 @@ def main():
 
     active.sort(key=lambda x: x["latency_ms"])
     total_verified = len(active)
-    active = active[:MAX_NODES]
+    distinct_apexes = len({n["apex"] for n in active})
+    active = spread_by_apex(active, MAX_NODES, key=lambda n: n["domain"])
 
     output = {
         "source": "MirrorHub",
@@ -77,8 +83,10 @@ def main():
         "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
+        "selection_policy": "按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
         "contract": URL_CONTRACT,
         "total_verified": total_verified,
+        "distinct_domains": distinct_apexes,
         "total_online": len(active),
         "nodes": active
     }
@@ -87,7 +95,7 @@ def main():
         json.dump(output, f, ensure_ascii=False, indent=2)
 
     print(f"✅ active-nodes.json 已生成")
-    print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个")
+    print(f"  校验通过节点: {total_verified} 个（{distinct_apexes} 个注册域），输出前 {len(active)} 个")
     print(f"  更新时间: {output['updated_at']}")
     if active:
         top = ", ".join(f"{n['domain']}({n['latency_ms']}ms)" for n in active[:3])
