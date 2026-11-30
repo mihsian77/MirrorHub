@@ -38,6 +38,9 @@ jobs:
       - name: 4b. 生成 active-nodes.json（供外部项目接入）
         run: python3 scripts/generate_active_nodes.py
 
+      - name: 4c. 生成 mirrors.json（能力矩阵，供多形态客户端接入）
+        run: python3 scripts/generate_mirrors.py
+
       - name: 5. 校验配置
         run: python3 scripts/validate.py
 

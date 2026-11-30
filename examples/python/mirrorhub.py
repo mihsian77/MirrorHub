@@ -1,102 +1,104 @@
 #!/usr/bin/env python3
 """MirrorHub Python 接入示例
-用法：复制本文件到项目中，调用 get_fastest_download_url()
+用法：复制本文件到项目中，调用 get_fastest_url()
+
+数据源是 mirrors.json：只有通过内容校验的节点，且带 capabilities（能力为巡检实测，不是节点自报）
 """
 import json
 import time
 import urllib.request
 from typing import Optional
 
-NODES_URL = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/nodes.json"
-STATUS_URL = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/status.json"
-CACHE_TTL = 3600  # 1小时
+MIRRORS_URL = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+CACHE_TTL = 1800  # 半小时
 
-_nodes_cache = None
-_status_cache = None
+_cache = None
 _last_fetch = 0
 
+DEFAULT_CONTRACT = {
+    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
+    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
+    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
+    "api": "{node}/https://api.github.com/{path}",
+}
 
-def _fetch_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "MirrorHub-Client/1.0"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
-
-def _ensure_cache():
-    global _nodes_cache, _status_cache, _last_fetch
-    if time.time() - _last_fetch < CACHE_TTL and _nodes_cache is not None:
+def _refresh():
+    """拉取镜像清单，失败时沿用旧缓存"""
+    global _cache, _last_fetch
+    if _cache is not None and time.time() - _last_fetch < CACHE_TTL:
         return
     try:
-        nodes_config = _fetch_json(NODES_URL)
-        status_config = _fetch_json(STATUS_URL)
-        # 展平所有节点
-        all_nodes = {}
-        for cat_data in nodes_config.get("categories", {}).values():
-            for node in cat_data.get("nodes", []):
-                all_nodes[node["id"]] = node
-        _nodes_cache = all_nodes
-        _status_cache = status_config.get("nodes", {})
-        _last_fetch = time.time()
+        req = urllib.request.Request(MIRRORS_URL, headers={"User-Agent": "MirrorHub-Client/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            _cache = json.loads(resp.read().decode("utf-8"))
+            _last_fetch = time.time()
     except Exception:
-        # 拉取失败时使用旧缓存
         pass
 
 
-def get_fastest_download_url(github_url: str, traffic_type: str = "release") -> Optional[str]:
-    """获取最快的可用下载 URL，无可用节点时返回 None（调用方用直连）"""
-    _ensure_cache()
-    if not _nodes_cache or not _status_cache:
+def get_candidates(capability: str = "release", limit: int = 3) -> list:
+    """按能力取候选节点，已按延迟排序"""
+    _refresh()
+    if not _cache:
+        return []
+    nodes = [n for n in _cache.get("nodes", []) if capability in n.get("capabilities", [])]
+    nodes.sort(key=lambda n: n.get("latency_ms") or 99999)
+    return nodes[:limit]
+
+
+def build_url(node: dict, capability: str, **kwargs) -> Optional[str]:
+    """按 contract 模板拼加速地址"""
+    contract = (_cache or {}).get("contract") or DEFAULT_CONTRACT
+    template = contract.get(capability)
+    if not template:
+        return None
+    if capability == "clone":
+        # clone 的模板是整条 git 命令，拼出可直接执行的一行
+        return template.format(node=node["url"], owner=kwargs.get("owner", ""),
+                               repo=kwargs.get("repo", ""))
+    fill = {"node": node["url"]}
+    fill.update({k: v for k, v in kwargs.items() if k != "node"})
+    try:
+        return template.format(**fill)
+    except KeyError:
         return None
 
-    # 过滤在线且支持该流量类型的节点，按平均延迟排序
-    candidates = []
-    for nid, node in _nodes_cache.items():
-        status = _status_cache.get(nid, {})
-        if status.get("status") == "online" and traffic_type in node.get("supports", []):
-            latency = status.get("avg_latency_ms") or status.get("latency_ms") or 99999
-            candidates.append((latency, node))
 
-    candidates.sort(key=lambda x: x[0])
+def get_fastest_url(owner: str, repo: str, capability: str = "release", **kwargs) -> Optional[str]:
+    """拿最快的可用加速地址，没有则返回 None（调用方走直连）
 
-    # 拼接 URL（取最快的）
-    for _, node in candidates[:3]:
-        template = node.get("url_template") or "{node_url}/{github_url}"
-        return (template
-                .replace("{node_url}", node["url"])
-                .replace("{github_url}", github_url))
-
+    release -> 需要 tag / file
+    raw     -> 需要 ref / path
+    api     -> 需要 path
+    clone   -> 返回可执行的 git clone 命令
+    """
+    for node in get_candidates(capability):
+        url = build_url(node, capability, owner=owner, repo=repo, **kwargs)
+        if url:
+            return url
     return None
 
 
-def get_online_nodes(traffic_type: str = "release") -> list:
-    """获取所有在线节点列表（按延迟排序）"""
-    _ensure_cache()
-    if not _nodes_cache or not _status_cache:
-        return []
-
-    result = []
-    for nid, node in _nodes_cache.items():
-        status = _status_cache.get(nid, {})
-        if status.get("status") == "online" and traffic_type in node.get("supports", []):
-            result.append({
-                "id": nid,
-                "name": node["name"],
-                "url": node["url"],
-                "latency_ms": status.get("avg_latency_ms") or status.get("latency_ms"),
-            })
-    result.sort(key=lambda x: x["latency_ms"] or 99999)
-    return result
+def get_attribution() -> Optional[dict]:
+    """来源声明，按条款要在 UI 里显示"""
+    _refresh()
+    if not _cache:
+        return None
+    return {
+        "text": "节点由 MirrorHub 提供",
+        "url": _cache.get("source_url", "https://github.com/mihsian77/MirrorHub"),
+        "license": _cache.get("license", "MIT"),
+    }
 
 
 if __name__ == "__main__":
-    # 使用示例
-    url = "https://github.com/octocat/Hello-World/releases/download/v1.0.0/README.md"
-    accelerated = get_fastest_download_url(url)
-    if accelerated:
-        print(f"加速 URL: {accelerated}")
-    else:
-        print("无可用加速节点，使用直连")
+    url = get_fastest_url("cli", "cli", "release", tag="v2.0.0", file="gh_2.0.0_checksums.txt")
+    print(f"release 加速: {url}" if url else "无可用的 release 节点，走直连")
 
-    print("\n在线节点（release 下载）:")
-    for n in get_online_nodes("release")[:10]:
-        print(f"  {n['latency_ms']:>6}ms  {n['name']:<20} {n['url']}")
+    url = get_fastest_url("octocat", "Hello-World", "raw", ref="master", path="README")
+    print(f"raw 加速:     {url}" if url else "无可用的 raw 节点，走直连")
+
+    print("\n候选节点（release）：")
+    for n in get_candidates("release", limit=10):
+        print(f"  {n['latency_ms']:>6}ms  {n['domain']:<24} {n['capabilities']}")
