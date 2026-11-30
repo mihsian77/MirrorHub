@@ -11,6 +11,7 @@ NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
 ACTIVE_FILE = os.path.join(HERE, "..", "active-nodes.json")
+MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
@@ -101,14 +102,14 @@ def main():
 
     # 3b. 校验 active-nodes.json：对外接口只允许校验通过的节点
     print("校验 active-nodes.json...")
+    node_urls = {}
+    if config:
+        for c in config["categories"].values():
+            for n in c["nodes"]:
+                node_urls[n["id"]] = n["url"]
     try:
         active = load_json(ACTIVE_FILE)
         statuses = load_json(STATUS_FILE).get("nodes", {})
-        node_urls = {}
-        if config:
-            for c in config["categories"].values():
-                for n in c["nodes"]:
-                    node_urls[n["id"]] = n["url"]
         active_nodes = active.get("nodes", [])
         for n in active_nodes:
             nid = n.get("id", "?")
@@ -125,6 +126,33 @@ def main():
         warnings.append("active-nodes.json 不存在，跳过校验")
     except Exception as e:
         errors.append(f"active-nodes.json 解析失败: {e}")
+
+    # 3c. 校验 mirrors.json：能力矩阵必须与状态一致，且不能混入未校验节点
+    print("校验 mirrors.json...")
+    try:
+        mirrors = load_json(MIRRORS_FILE)
+        statuses = load_json(STATUS_FILE).get("nodes", {})
+        m_nodes = mirrors.get("nodes", [])
+        if mirrors.get("count") != len(m_nodes):
+            errors.append(f"mirrors count({mirrors.get('count')}) 与实际条目({len(m_nodes)})不一致")
+        ids = set()
+        for n in m_nodes:
+            nid = n.get("id", "?")
+            if nid in ids:
+                errors.append(f"mirrors 重复节点: {nid}")
+            ids.add(nid)
+            if not n.get("capabilities"):
+                warnings.append(f"mirrors 节点 {nid} 没有任何能力标签")
+            for cap in n.get("capabilities", []):
+                if cap not in mirrors.get("contract", {}):
+                    errors.append(f"mirrors 节点 {nid} 出现未知能力: {cap}")
+            if nid in node_urls and statuses.get(nid, {}).get("status") != "online":
+                warnings.append(f"mirrors 节点 {nid} 当前状态不是 online")
+        print(f"  能力矩阵节点数: {len(m_nodes)}，能力分布: {mirrors.get('by_capability')}")
+    except FileNotFoundError:
+        warnings.append("mirrors.json 不存在，跳过校验")
+    except Exception as e:
+        errors.append(f"mirrors.json 解析失败: {e}")
 
     # 输出结果
     print(f"\n{'='*40}")

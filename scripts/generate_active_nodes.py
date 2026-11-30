@@ -13,6 +13,14 @@ OUTPUT_FILE = os.path.join(HERE, "..", "active-nodes.json")
 
 MAX_NODES = 20  # 最多返回 20 个最快的在线节点
 
+# 各能力对应的 URL 拼法，下游照着拼即可，不用翻代码猜
+URL_CONTRACT = {
+    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
+    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
+    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
+    "api": "{node}/https://api.github.com/{path}",
+}
+
 
 def load_json(path, default=None):
     if os.path.exists(path):
@@ -51,6 +59,7 @@ def main():
             "category": cat,
             "latency_ms": lat,
             "bandwidth_mbps": e.get("bandwidth_mbps"),
+            "capabilities": e.get("capabilities") or [],
             "verified": True
         })
 
@@ -68,6 +77,7 @@ def main():
         "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
+        "contract": URL_CONTRACT,
         "total_verified": total_verified,
         "total_online": len(active),
         "nodes": active
