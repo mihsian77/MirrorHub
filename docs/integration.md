@@ -19,7 +19,7 @@ MirrorHub 节点数据采用 **MIT 协议**开源，欢迎自由接入使用，�
 
 ### 推荐：active-nodes.json（一键接入）
 
-只包含在线节点的完整信息，已按延迟排序，最多 20 个，每 6 小时自动更新。**大多数项目只需拉取这一个文件。**
+只包含通过内容校验的在线节点，按真实延迟排序，条数上限见返回体里的 `total_online`，每轮巡检自动更新。**只做下载、不区分能力的项目拉这一个就够了。**
 
 ```
 https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
@@ -38,14 +38,48 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
   "updated_at": "2026-10-07T03:07:24Z",
   "total_online": 20,
   "nodes": [
-    {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy", "latency_ms": 250}
+    {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy",
+     "latency_ms": 250, "bandwidth_mbps": null, "capabilities": ["raw", "release", "clone"], "verified": true}
   ]
 }
 ```
 
+### 按能力挑节点：mirrors.json（多形态客户端用）
+
+`active-nodes.json` 只给最快的几条；如果客户端需要按能力区分（下载器只要 release、浏览器扩展只要 raw、命令行工具只要 clone），拉 `mirrors.json`：
+
+```
+https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
+```
+
+```json
+{
+  "schema_version": "1",
+  "updated_at": "...",
+  "contract": {
+    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
+    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
+    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
+    "api": "{node}/https://api.github.com/{path}"
+  },
+  "count": 86,
+  "by_capability": {"raw": 80, "release": 61, "clone": 74, "api": 9},
+  "nodes": [
+    {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com",
+     "category": "universal_proxy", "latency_ms": 900,
+     "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"]}
+  ]
+}
+```
+
+`capabilities` 是在巡检里实测出来的，不是节点自己声明：raw / release / clone / api 四类分别用固定样本打过一次。**拿到列表后按自己需要的那个能力过滤，别假设 universal_proxy 一定全支持。**
+
 ### 完整数据（高级用法）
 
 ```
+# 能力矩阵：校验通过的节点 + 各自支持哪几类 URL 形态
+https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
+
 # 全部节点列表（含离线/不稳定，手动+自动维护）
 https://raw.githubusercontent.com/mihsian77/MirrorHub/main/nodes.json
 
@@ -59,7 +93,7 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/pending.json
 https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 ```
 
-建议缓存 active-nodes.json 6小时，status.json 1小时，避免频繁请求。
+建议缓存 active-nodes.json / mirrors.json 一个巡检周期以上，status.json 同理，避免频繁请求。
 
 ## 2. 节点分类
 
@@ -70,15 +104,18 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 | `clone_specialized` | 仅 git clone | `https://{domain}/github.com/{owner}/{repo}.git` |
 | `cdn_raw` | 仅 raw/blob 小文件，不支持 release | `https://{domain}/gh/{owner}/{repo}@{ref}/{path}` |
 
-## 3. 选节点逻辑（使用 active-nodes.json）
+## 3. 选节点逻辑
 
 ```
-1. 拉取 active-nodes.json
+1. 拉取 active-nodes.json（只要下载）或 mirrors.json（要按能力区分）
 2. 检查 attribution_required，在 UI 中显示 attribution_text
-3. nodes 数组已按 latency_ms 升序排列，直接取前 3-5 个作为候选
-4. 下载时依次尝试，失败自动切换下一个
-5. 全部失败时回退到直连 GitHub
+3. nodes 数组已按 latency_ms 升序排列，按需要取前若干个作为候选
+4. 需要特定能力时先按 capabilities 过滤，再排序取候选
+5. 下载时依次尝试，失败自动切换下一个
+6. 全部失败时回退到直连 GitHub
 ```
+
+失败切换的判定不要只看 HTTP 状态码：镜像站返回落地页、软 404 也是 200。至少要确认响应体是目标文件（大小合理、内容开头符合预期），否则换下一个。
 
 ## 4. 拼接下载 URL 示例
 
@@ -126,7 +163,7 @@ if config.get("attribution_required"):
 
 - 公益节点可能随时失效，务必实现失败自动切换
 - CDN Raw 节点不支持大文件（>50MB）和 release 附件
-- 网页镜像节点可能不支持 API 调用
+- 网页镜像节点可能不支持 API 调用，`capabilities` 为空的节点只能当网页浏览用
 - 建议本地缓存节点列表，不要每次下载都重新拉取
 - 新节点先在 pending.json 中，测速成功后自动进入 nodes.json
 - **请务必在 UI 中保留 MirrorHub 来源声明**
