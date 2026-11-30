@@ -101,6 +101,7 @@ def main():
 ## 核心特性
 
 - **{config['total_nodes']} 个节点**，{len(cat_counts)} 大分类，榜单内节点均通过内容校验
+- **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
 - **自动清理**：内容校验连续不通过的站点快速退役，网络类失败需连续失败多轮才归档
@@ -127,16 +128,19 @@ def main():
 ### 1. 拉取配置
 
 ```
-节点列表:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/nodes.json
+随手能用:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
+按能力挑:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
+全量清单:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/nodes.json
 健康状态:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/status.json
 ```
 
 ### 2. 选节点
 
 ```
-1. 从 status.json 过滤 status == "online" 的节点
-2. 按 avg_latency_ms 升序排序
-3. 取前 3 个作为候选，下载时依次尝试，失败自动切换
+1. 拉 active-nodes.json（任意下载场景）或 mirrors.json（要区分能力）
+2. 只看 verified 为真的条目，按 latency_ms 升序取候选
+3. 需要特定形态（release / raw / clone / api）先按 capabilities 过滤
+4. 依次尝试，失败切换到下一个；全挂回退直连 GitHub
 ```
 
 ### 3. 拼接 URL
@@ -151,6 +155,8 @@ https://cdn.jsdelivr.net/gh/owner/repo@main/file.json
 # Git Clone
 git clone https://gitclone.com/github.com/owner/repo.git
 ```
+
+`mirrors.json` 里的 `contract` 字段就是这几种形态的模板，直接照着拼。
 
 详细接入规范见 [docs/integration.md](docs/integration.md)。
 
@@ -167,11 +173,12 @@ git clone https://gitclone.com/github.com/owner/repo.git
 ```
 每 6 小时（GitHub Actions）:
   1. 同步节点 ← 从来源仓库拉取 + Code Search 发现新域名
-  2. 测速所有节点（含待验证的）← 并发15，同时测 raw+release，超时10s
+  2. 测速所有节点（含待验证的）← 并发测 raw+release，比对返回内容；校验通过的再补测 clone / api
   3. 更新状态:
      - 新节点测速成功 → 自动加入 nodes.json
      - 连续失败 → 标记 unstable，接入项目自动过滤
-     - 连续 7 天失败 → 移入 graveyard（彻底失效）
+     - 内容校验连错两轮 → 直接退役进 graveyard（落地页伪装不必等网络超时）
+     - 网络类连续失败多轮 → 移入 graveyard
      - 不稳定节点测速成功 → 恢复 online
   4. 自动重新生成本 README（节点排行实时更新）
   5. 按平均延迟排序

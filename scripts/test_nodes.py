@@ -4,6 +4,7 @@
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -17,13 +18,25 @@ NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
 OUTPUT_FILE = os.path.join(HERE, "..", "test-results.json")
 
-# 测试样本：必须逐字校验内容，只认 HTTP 200 会把落地页/软 404 当成可用节点
+# 测试样本：必须校验内容，只认 HTTP 200 会把落地页/软 404 当成可用节点。
+# raw 样本是个十几字节的小文件，足够逐字比对，也顺带卡住"响应体里夹带这句英文"的落地页。
 TEST_RAW_URL = "https://raw.githubusercontent.com/octocat/Hello-World/master/README"
-RAW_MARKER = "Hello World!"
 TEST_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt"
-RELEASE_MARKER = "gh_2.0.0_linux_amd64.tar.gz"
-CLONE_MARKER = "service=git-upload-pack"
+TEST_API_URL = "https://api.github.com/rate_limit"
 VERIFY_BYTES = 2048  # 只需覆盖样本文件开头，读太多会被慢速站点拖到超时
+
+# 校验规则（结构化，不再用裸子串）
+RAW_EXPECT = {"kind": "exact", "text": "Hello World!", "max_len": 64}
+RELEASE_EXPECT = {"kind": "checksums",
+                 "require": ["gh_2.0.0_linux_amd64.tar.gz"],
+                 "min_hash_lines": 2, "max_len": 65536}
+CLONE_EXPECT = {"kind": "gitrefs", "max_len": 262144}
+API_EXPECT = {"kind": "json", "require": ["\"rate\"", "\"resources\""], "max_len": 16384}
+
+CAP_RAW = "raw"
+CAP_RELEASE = "release"
+CAP_CLONE = "clone"
+CAP_API = "api"
 
 # 带宽测速样本（Linux 仓库稳定大文件，经代理下载累计字节测 MB/s）
 BANDWIDTH_SAMPLES = [
@@ -43,9 +56,9 @@ ctx.verify_mode = ssl.CERT_NONE
 
 
 def build_test_urls(node: dict, category: str) -> list:
-    """返回 [(测试 URL, 期望内容标记)] 列表。
+    """返回 [(测试 URL, 校验规则, 能力标签)] 列表。
 
-    标记为 None 表示该形态没法做内容校验（如网页镜像），只能凭 HTTP 状态判定，
+    校验规则为 None 表示该形态没法做内容校验（如网页镜像），只能凭 HTTP 状态判定，
     这类结果一律标记 verified=False，不进入对外榜单。
     """
     url = node["url"]
@@ -54,38 +67,84 @@ def build_test_urls(node: dict, category: str) -> list:
     if category == "cdn_raw":
         if template:
             return [(template.format(node_url=url, owner="octocat", repo="Hello-World",
-                                     ref="master", path="README"), RAW_MARKER)]
-        return [(f"{url}/gh/octocat/Hello-World@master/README", RAW_MARKER)]
+                                     ref="master", path="README"), RAW_EXPECT, CAP_RAW)]
+        return [(f"{url}/gh/octocat/Hello-World@master/README", RAW_EXPECT, CAP_RAW)]
 
     if category == "clone_specialized":
         if template:
             base = template.format(node_url=url, owner="octocat", repo="Hello-World")
-            return [(base.replace(".git", ".git/info/refs?service=git-upload-pack"), CLONE_MARKER)]
-        return [(f"{url}/github.com/octocat/Hello-World.git/info/refs?service=git-upload-pack", CLONE_MARKER)]
+            return [(base.replace(".git", ".git/info/refs?service=git-upload-pack"), CLONE_EXPECT, CAP_CLONE)]
+        return [(f"{url}/github.com/octocat/Hello-World.git/info/refs?service=git-upload-pack", CLONE_EXPECT, CAP_CLONE)]
 
     if category == "web_mirror":
-        return [(url, None)]
+        return [(url, None, None)]
 
     # 通用代理：raw 优先、release 兜底，两者都做内容校验
     if template:
         if "{github_url}" in template:
             return [
-                (template.format(node_url=url, github_url=TEST_RAW_URL), RAW_MARKER),
-                (template.format(node_url=url, github_url=TEST_RELEASE_URL), RELEASE_MARKER),
+                (template.format(node_url=url, github_url=TEST_RAW_URL), RAW_EXPECT, CAP_RAW),
+                (template.format(node_url=url, github_url=TEST_RELEASE_URL), RELEASE_EXPECT, CAP_RELEASE),
             ]
         if "{path}" in template:
-            return [(template.format(node_url=url, path="octocat/Hello-World/master/README"), RAW_MARKER)]
+            return [(template.format(node_url=url, path="octocat/Hello-World/master/README"), RAW_EXPECT, CAP_RAW)]
     return [
-        (f"{url}/{TEST_RAW_URL}", RAW_MARKER),
-        (f"{url}/{TEST_RELEASE_URL}", RELEASE_MARKER),
+        (f"{url}/{TEST_RAW_URL}", RAW_EXPECT, CAP_RAW),
+        (f"{url}/{TEST_RELEASE_URL}", RELEASE_EXPECT, CAP_RELEASE),
     ]
 
 
-def _try_url(test_url: str, marker: str = None) -> tuple:
-    """请求一个 URL 并校验响应内容。
+def _is_html(text: str) -> bool:
+    head = text[:300].lstrip().lower()
+    return head.startswith("<!doctype") or head.startswith("<html") or "<html" in head or "<svg" in head
+
+
+def _verify(body: bytes, expect: dict) -> tuple:
+    """按规则校验响应体，返回 (ok, reason)。
+
+    exact    : 样本是十几字节的已知文件，去掉首尾空白后必须完全相等，且长度有上界
+    checksums: checksums 文件必须有多行 `sha256 文件名`，并含目标文件名
+    gitrefs  : 必须是 git smart-http 的 info/refs 广告，不是网页
+    json     : 必须是 JSON 对象且含关键字段
+    """
+    if len(body) > expect.get("max_len", 65536):
+        return False, "content_mismatch"
+    text = body.decode("utf-8", errors="ignore")
+    kind = expect["kind"]
+
+    if kind == "exact":
+        return (True, None) if text.strip() == expect["text"] else (False, "content_mismatch")
+
+    if kind == "gitrefs":
+        head = text[:64]
+        if "service=git-upload-pack" in head and not _is_html(text):
+            return True, None
+        return False, "html_landing" if _is_html(text) else "content_mismatch"
+
+    if _is_html(text):
+        return False, "html_landing"
+
+    if kind == "checksums":
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        hash_lines = [ln for ln in lines if re.match(r"^[0-9a-fA-F]{64}\s+\S+", ln)]
+        miss = [m for m in expect.get("require", []) if m not in text]
+        if len(hash_lines) >= expect.get("min_hash_lines", 1) and not miss:
+            return True, None
+        return False, "content_mismatch"
+
+    if kind == "json":
+        if text.lstrip().startswith("{") and all(k in text for k in expect.get("require", [])):
+            return True, None
+        return False, "content_mismatch"
+
+    return False, "content_mismatch"
+
+
+def _try_url(test_url: str, expect: dict = None) -> tuple:
+    """请求一个 URL 并按规则校验响应内容。
 
     返回 (ok, latency_ms, http_status, error, verified, reason)
-    只有 HTTP 正常且响应体包含 marker 才算 verified=True。
+    只有 HTTP 正常且内容校验通过才算 verified=True。
     """
     start = time.time()
     try:
@@ -94,7 +153,7 @@ def _try_url(test_url: str, marker: str = None) -> tuple:
             "Accept": "*/*"
         })
         resp = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
-        body = resp.read(VERIFY_BYTES)
+        body = resp.read(expect.get("max_len", VERIFY_BYTES) if expect else VERIFY_BYTES)
         elapsed = (time.time() - start) * 1000
         status = resp.status
         resp.close()
@@ -106,18 +165,43 @@ def _try_url(test_url: str, marker: str = None) -> tuple:
     if status not in (200, 206):
         return (False, round(elapsed), status, f"HTTP {status}", False, "http_error")
 
-    if marker is None:
+    if expect is None:
         # 无法校验内容的形态：HTTP 通了也不算 verified
         return (True, round(elapsed), status, None, False, "no_marker")
 
-    text = body.decode("utf-8", errors="ignore")
-    if marker in text:
+    ok, reason = _verify(body, expect)
+    if ok:
         return (True, round(elapsed), status, None, True, "verified")
+    text = body.decode("utf-8", errors="ignore")
+    err = "内容不是目标文件(返回 HTML/图片)" if reason == "html_landing" else "内容与目标文件不符"
+    return (False, round(elapsed), status, err, False, reason)
 
-    head = text[:300].lower()
-    if "<html" in head or "<!doctype" in head or "<svg" in head:
-        return (False, round(elapsed), status, "内容不是目标文件(返回 HTML/图片)", False, "html_landing")
-    return (False, round(elapsed), status, "内容与目标文件不符", False, "content_mismatch")
+
+def _probe_capabilities(node: dict) -> list:
+    """对已通过校验的节点，补测 clone / api 两类能力。
+
+    只在 verified 节点上跑，数量有限，不会拖慢整体。
+    """
+    url = node["url"]
+    template = node.get("url_template")
+    if template and "{github_url}" not in template:
+        return []  # 固定路径模板的节点撑不起通用 URL 形态
+    caps = []
+    if template:
+        clone_url = template.format(node_url=url, github_url="https://github.com/octocat/Hello-World.git")
+        clone_url = clone_url.rstrip("/") + "/info/refs?service=git-upload-pack"
+        api_url = template.format(node_url=url, github_url=TEST_API_URL)
+    else:
+        clone_url = f"{url}/https://github.com/octocat/Hello-World.git/info/refs?service=git-upload-pack"
+        api_url = f"{url}/{TEST_API_URL}"
+    for cap, u, exp in ((CAP_CLONE, clone_url, CLONE_EXPECT), (CAP_API, api_url, API_EXPECT)):
+        try:
+            ok, _, _, _, verified, _ = _try_url(u, exp)
+            if ok and verified:
+                caps.append(cap)
+        except Exception:
+            pass
+    return caps
 
 
 def measure_bandwidth(proxy_url: str, category: str, template: str = None) -> float:
@@ -170,7 +254,8 @@ def test_node(node_id: str, node: dict, category: str) -> dict:
         "id": node_id,
         "category": category,
         "test_url": pairs[0][0],
-        "test_urls": [u for u, _ in pairs],
+        "test_urls": [u for u, _, _ in pairs],
+        "capabilities": [],
         "status": "unknown",
         "verified": False,
         "latency_ms": None,
@@ -185,8 +270,8 @@ def test_node(node_id: str, node: dict, category: str) -> dict:
     last_error = None
     last_reason = None
 
-    for test_url, marker in pairs:
-        ok, latency, http_status, error, verified, reason = _try_url(test_url, marker)
+    for test_url, expect, cap in pairs:
+        ok, latency, http_status, error, verified, reason = _try_url(test_url, expect)
         if ok:
             if best_latency is None or (latency is not None and latency < best_latency):
                 best_latency = latency
@@ -198,6 +283,8 @@ def test_node(node_id: str, node: dict, category: str) -> dict:
                 result["fail_reason"] = None
             result["status"] = "online"
             result["error"] = None
+            if verified and cap and cap not in result["capabilities"]:
+                result["capabilities"].append(cap)
         else:
             last_error = f"{error} [{reason}]" if error else reason
             last_reason = reason
@@ -208,6 +295,10 @@ def test_node(node_id: str, node: dict, category: str) -> dict:
         result["fail_reason"] = last_reason
         result["verified"] = False
     else:
+        # 已校验节点补测 clone / api，给下游一份能力矩阵
+        for cap in _probe_capabilities(node):
+            if cap not in result["capabilities"]:
+                result["capabilities"].append(cap)
         # 在线节点追加带宽测速
         result["bandwidth_mbps"] = measure_bandwidth(
             node["url"], category, node.get("url_template")
