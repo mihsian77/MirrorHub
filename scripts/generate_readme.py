@@ -72,7 +72,7 @@ def main():
         unstable_section = f"""
 ### ⚠️ 不稳定节点（{len(unstable)} 个）
 
-连续失败 1-2 次，暂时不可用，后续测速成功将自动恢复。
+最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
 | 节点 | 连续失败 |
 |------|---------|
@@ -96,14 +96,14 @@ def main():
 
 最全 GitHub 加速节点维护仓库。自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
 
-> 📊 数据自动更新于 **{checked_at}**，每 6 小时刷新一次。当前 ✅ **{summary.get('online', 0)}** 在线 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。
+> 📊 数据自动更新于 **{checked_at}**，每 6 小时刷新一次。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。
 
 ## 核心特性
 
-- **{config['total_nodes']} 个节点**，{len(cat_counts)} 大分类，全部经过测速验证
-- **自动发现**：从来源仓库同步 + GitHub Code Search 探索，新节点自动加入待验证
-- **自动测速**：每 6 小时全量测速，同时测 raw + release 双 URL，避免误判
-- **自动清理**：连续失效的节点自动移入历史档案
+- **{config['total_nodes']} 个节点**，{len(cat_counts)} 大分类，榜单内节点均通过内容校验
+- **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
+- **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
+- **自动清理**：内容校验连续不通过的站点快速退役，网络类失败需连续失败多轮才归档
 - **自动排序**：按平均延迟排序，接入项目直接选最快的
 - **飞书推送**：节点状态变化时推送通知（需配置 webhook）
 - **语言无关**：纯 JSON 配置，Kotlin/Python/Shell 等任意语言可接入
