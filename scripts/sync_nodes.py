@@ -104,6 +104,34 @@ def extract_domains_generic(text: str) -> set:
     return domains
 
 
+def _collect_domains_from_repos(items: list) -> set:
+    """从仓库搜索结果里抓 README 域名（自动发现通道共用）"""
+    domains = set()
+    for repo in items:
+        full = repo.get("full_name", "")
+        branch = repo.get("default_branch", "main")
+        if not full:
+            continue
+        found = set()
+        for b in {branch, "main", "master"}:
+            try:
+                rreq = urllib.request.Request(
+                    f"https://raw.githubusercontent.com/{full}/{b}/README.md",
+                    headers={"User-Agent": "MirrorHub-Sync/1.0"},
+                )
+                with urllib.request.urlopen(rreq, timeout=15) as rresp:
+                    text = rresp.read().decode("utf-8", errors="ignore")
+                found = extract_domains_generic(text)
+                if found:
+                    break
+            except Exception:
+                continue
+        if found:
+            print(f"    → {full}: +{len(found)} 域名")
+            domains |= found
+    return domains
+
+
 def code_search_domains(sources_cfg: dict) -> set:
     """自动发现：GitHub repo search 搜代理相关项目 → 抓 README 提取新节点。
 
@@ -137,29 +165,7 @@ def code_search_domains(sources_cfg: dict) -> set:
                 data = json.load(resp)
             items = data.get("items", [])
             print(f"  「{kw}」: {len(items)} 个仓库")
-            for repo in items:
-                full = repo.get("full_name", "")
-                branch = repo.get("default_branch", "main")
-                if not full:
-                    continue
-                found = set()
-                for b in {branch, "main", "master"}:
-                    try:
-                        rreq = urllib.request.Request(
-                            f"https://raw.githubusercontent.com/{full}/{b}/README.md",
-                            headers={"User-Agent": "MirrorHub-Sync/1.0"},
-                        )
-                        with urllib.request.urlopen(rreq, timeout=15) as rresp:
-                            text = rresp.read().decode("utf-8", errors="ignore")
-                        found = extract_domains_generic(text)
-                        if found:
-                            break
-                    except Exception:
-                        continue
-                if found:
-                    print(f"    → {full}: +{len(found)} 域名")
-                    domains |= found
-            time.sleep(2)  # repo search 30 req/min，留余量
+            domains |= _collect_domains_from_repos(items)
         except urllib.error.HTTPError as e:
             if e.code == 429:
                 print(f"  ❌「{kw}」: 429 限流，等待 60s 重试一次")
@@ -167,35 +173,22 @@ def code_search_domains(sources_cfg: dict) -> set:
                 try:
                     with urllib.request.urlopen(req, timeout=20) as resp:
                         data = json.load(resp)
-                    for repo in data.get("items", []):
-                        full = repo.get("full_name", "")
-                        branch = repo.get("default_branch", "main")
-                        found = set()
-                        for b in {branch, "main", "master"}:
-                            try:
-                                rreq = urllib.request.Request(
-                                    f"https://raw.githubusercontent.com/{full}/{b}/README.md",
-                                    headers={"User-Agent": "MirrorHub-Sync/1.0"},
-                                )
-                                with urllib.request.urlopen(rreq, timeout=15) as rresp:
-                                    text = rresp.read().decode("utf-8", errors="ignore")
-                                found = extract_domains_generic(text)
-                                if found:
-                                    break
-                            except Exception:
-                                continue
-                        if found:
-                            print(f"    → {full}: +{len(found)} 域名")
-                            domains |= found
+                    domains |= _collect_domains_from_repos(data.get("items", []))
                 except Exception as e2:
                     print(f"  ❌「{kw}」重试失败: {e2}")
             else:
                 print(f"  ❌「{kw}」: {e}")
-            time.sleep(2)
         except Exception as e:
             print(f"  ❌「{kw}」: {e}")
-            time.sleep(2)
-    return domains
+        time.sleep(2)  # repo search 30 req/min，留余量
+
+    # 自动发现噪声大：只保留带代理/托管特征词的域名，其余交给人工来源清单
+    hint = ("gh", "proxy", "mirror", "git", "hub")
+    filtered = {d for d in domains if any(h in d for h in hint)}
+    dropped = len(domains) - len(filtered)
+    if dropped:
+        print(f"  ⏭ 自动发现过滤：丢弃 {dropped} 个无明显代理特征的域名")
+    return filtered
 
 
 def generate_node_id(domain: str) -> str:

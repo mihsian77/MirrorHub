@@ -31,24 +31,31 @@ def main():
         for n in cat["nodes"]:
             all_nodes[n["id"]] = (cat_name, n)
 
-    # 过滤在线节点，按延迟排序
+    # 只输出内容校验通过的在线节点，按延迟排序
     active = []
+    seen_domains = set()
     for nid, e in status["nodes"].items():
-        if e["status"] == "online" and nid in all_nodes:
-            cat, n = all_nodes[nid]
-            lat = e.get("avg_latency_ms") or e.get("latency_ms") or 99999
-            # 从 url 提取 domain
-            domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
-            active.append({
-                "id": n["id"],
-                "name": n["name"],
-                "domain": domain,
-                "category": cat,
-                "latency_ms": lat,
-                "bandwidth_mbps": e.get("bandwidth_mbps")
-            })
+        if e["status"] != "online" or not e.get("verified") or nid not in all_nodes:
+            continue
+        cat, n = all_nodes[nid]
+        lat = e.get("avg_latency_ms") or e.get("latency_ms") or 99999
+        # 从 url 提取 domain
+        domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
+        if domain in seen_domains:
+            continue
+        seen_domains.add(domain)
+        active.append({
+            "id": n["id"],
+            "name": n["name"],
+            "domain": domain,
+            "category": cat,
+            "latency_ms": lat,
+            "bandwidth_mbps": e.get("bandwidth_mbps"),
+            "verified": True
+        })
 
     active.sort(key=lambda x: x["latency_ms"])
+    total_verified = len(active)
     active = active[:MAX_NODES]
 
     output = {
@@ -60,6 +67,8 @@ def main():
         "attribution_url": "https://github.com/mihsian77/MirrorHub",
         "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
         "updated_at": status.get("checked_at", "未知"),
+        "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
+        "total_verified": total_verified,
         "total_online": len(active),
         "nodes": active
     }
@@ -68,12 +77,11 @@ def main():
         json.dump(output, f, ensure_ascii=False, indent=2)
 
     print(f"✅ active-nodes.json 已生成")
-    print(f"  在线节点: {len(active)} 个")
+    print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个")
     print(f"  更新时间: {output['updated_at']}")
     if active:
-        print(f"  Top 3: {active[0]['domain']}({active[0]['latency_ms']}ms), "
-              f"{active[1]['domain']}({active[1]['latency_ms']}ms), "
-              f"{active[2]['domain']}({active[2]['latency_ms']}ms)")
+        top = ", ".join(f"{n['domain']}({n['latency_ms']}ms)" for n in active[:3])
+        print(f"  Top 3: {top}")
 
 
 if __name__ == "__main__":
