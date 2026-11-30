@@ -80,6 +80,7 @@ def main():
                 latency = result.get("latency_ms")
                 entry["latency_ms"] = latency
                 entry["bandwidth_mbps"] = result.get("bandwidth_mbps")
+                entry["capabilities"] = result.get("capabilities") or []
                 entry["consecutive_failures"] = 0
                 entry["first_failed_at"] = None
                 # 计算平均延迟（最近10次）；延迟缺失时不入历史，避免 sum(None) 崩溃
@@ -160,6 +161,7 @@ def main():
                 "latency_ms": result["latency_ms"],
                 "avg_latency_ms": result["latency_ms"],
                 "bandwidth_mbps": result.get("bandwidth_mbps"),
+                "capabilities": result.get("capabilities") or [],
                 "consecutive_failures": 0,
                 "content_failures": 0,
                 "last_check": now_str,
