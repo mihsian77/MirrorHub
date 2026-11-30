@@ -19,6 +19,8 @@ CHANGES_FILE = os.path.join(HERE, "..", "changes.json")
 UNSTABLE_THRESHOLD = 3
 # 连续失败 N 天标记为 dead（每6小时测一次，7天=28次）
 DEAD_THRESHOLD = 28
+# 内容校验失败（返回 HTML 落地页/软 404）属于证伪，不必等满 7 天，连续 2 次即可退役
+CONTENT_REJECT_THRESHOLD = 2
 
 
 def load_json(path, default=None):
@@ -58,6 +60,7 @@ def main():
             if nid not in status["nodes"]:
                 status["nodes"][nid] = {
                     "status": "unverified",
+                    "verified": False,
                     "latency_ms": None,
                     "avg_latency_ms": None,
                     "consecutive_failures": 0,
@@ -70,20 +73,23 @@ def main():
             entry["last_check"] = now_str
 
             if result and result["status"] == "online":
-                # 成功
+                # 成功：只有内容校验通过才算可信在线
                 old_status = entry["status"]
                 entry["status"] = "online"
-                entry["latency_ms"] = result["latency_ms"]
+                entry["verified"] = bool(result.get("verified"))
+                latency = result.get("latency_ms")
+                entry["latency_ms"] = latency
                 entry["bandwidth_mbps"] = result.get("bandwidth_mbps")
                 entry["consecutive_failures"] = 0
                 entry["first_failed_at"] = None
-                # 计算平均延迟（最近10次）
+                # 计算平均延迟（最近10次）；延迟缺失时不入历史，避免 sum(None) 崩溃
                 history = entry.get("history", [])
-                history.append(result["latency_ms"])
+                if isinstance(latency, (int, float)):
+                    history.append(latency)
                 entry["history"] = history[-10:]
-                entry["avg_latency_ms"] = round(sum(history) / len(history))
-                if old_status in ("unstable", "offline", "unverified"):
-                    changes.append({"id": nid, "type": "recovered", "from": old_status, "to": "online", "latency": result["latency_ms"]})
+                entry["avg_latency_ms"] = round(sum(entry["history"]) / len(entry["history"])) if entry["history"] else None
+                if old_status in ("unstable", "offline"):
+                    changes.append({"id": nid, "type": "recovered", "from": old_status, "to": "online", "latency": latency})
             else:
                 # 失败
                 entry["consecutive_failures"] = entry.get("consecutive_failures", 0) + 1
@@ -91,10 +97,19 @@ def main():
                     entry["first_failed_at"] = now_str
                 old_status = entry["status"]
 
-                if entry["consecutive_failures"] >= DEAD_THRESHOLD:
+                # 内容校验失败 = 站点被证伪（不是网络抖动），走快速退役路径
+                if result and result.get("fail_reason") in ("html_landing", "content_mismatch"):
+                    entry["content_failures"] = entry.get("content_failures", 0) + 1
+                else:
+                    entry["content_failures"] = 0
+
+                if entry["consecutive_failures"] >= DEAD_THRESHOLD \
+                        or entry.get("content_failures", 0) >= CONTENT_REJECT_THRESHOLD:
                     entry["status"] = "dead"
                     dead_nodes.append((nid, node, cat_name))
-                    changes.append({"id": nid, "type": "dead", "from": old_status, "to": "dead", "failures": entry["consecutive_failures"]})
+                    changes.append({"id": nid, "type": "dead", "from": old_status, "to": "dead",
+                                    "failures": entry["consecutive_failures"],
+                                    "reason": "内容校验不通过" if entry.get("content_failures", 0) >= CONTENT_REJECT_THRESHOLD else "连续测速失败"})
                 elif entry["consecutive_failures"] >= UNSTABLE_THRESHOLD:
                     entry["status"] = "unstable"
                     if old_status == "online":
@@ -121,12 +136,16 @@ def main():
         graveyard["updated_at"] = now_str
         nodes_config["total_nodes"] = sum(len(c["nodes"]) for c in nodes_config["categories"].values())
 
-    # 3. 处理 pending 节点：测速成功自动加入 nodes.json
+    # 3. 处理 pending 节点：测速且校验通过才加入 nodes.json
+    existing_ids = {n["id"] for c in nodes_config["categories"].values() for n in c["nodes"]}
     new_pending = []
     for node in pending["nodes"]:
         nid = node["id"]
         result = result_map.get(nid)
-        if result and result["status"] == "online":
+        if result and result["status"] == "online" and result.get("verified"):
+            if nid in existing_ids:
+                # 同 id 已在正式列表，不再重复写入覆盖状态
+                continue
             # 加入正式列表
             cat = node.get("category", "universal_proxy")
             if cat not in nodes_config["categories"]:
@@ -134,12 +153,15 @@ def main():
             node.pop("category", None)
             node.pop("added_at", None)
             nodes_config["categories"][cat]["nodes"].append(node)
+            existing_ids.add(nid)
             status["nodes"][nid] = {
                 "status": "online",
+                "verified": True,
                 "latency_ms": result["latency_ms"],
                 "avg_latency_ms": result["latency_ms"],
                 "bandwidth_mbps": result.get("bandwidth_mbps"),
                 "consecutive_failures": 0,
+                "content_failures": 0,
                 "last_check": now_str,
                 "first_failed_at": None,
                 "history": [result["latency_ms"]]
@@ -153,7 +175,8 @@ def main():
 
     # 4. 按延迟排序 status（生成排序后的列表）
     sorted_online = sorted(
-        [(nid, e) for nid, e in status["nodes"].items() if e["status"] == "online" and e.get("avg_latency_ms")],
+        [(nid, e) for nid, e in status["nodes"].items()
+         if e["status"] == "online" and e.get("verified") and e.get("avg_latency_ms")],
         key=lambda x: x[1]["avg_latency_ms"]
     )
     status["sorted_by_latency"] = [nid for nid, _ in sorted_online]
@@ -163,6 +186,7 @@ def main():
     status["summary"] = {
         "total": len(status["nodes"]),
         "online": all_statuses.count("online"),
+        "verified": sum(1 for e in status["nodes"].values() if e["status"] == "online" and e.get("verified")),
         "unstable": all_statuses.count("unstable"),
         "offline": all_statuses.count("offline"),
         "dead": all_statuses.count("dead"),
