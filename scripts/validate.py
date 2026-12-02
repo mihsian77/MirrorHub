@@ -16,6 +16,7 @@ PENDING_FILE = os.path.join(HERE, "..", "pending.json")
 ACTIVE_FILE = os.path.join(HERE, "..", "active-nodes.json")
 MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
+GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
@@ -169,6 +170,36 @@ def main():
         warnings.append("mirrors.json 不存在，跳过校验")
     except Exception as e:
         errors.append(f"mirrors.json 解析失败: {e}")
+
+    # 3d. 校验 status.json 状态语义：verified 只在 online 时成立
+    print("校验 status.json...")
+    try:
+        statuses = load_json(STATUS_FILE).get("nodes", {})
+        stale = [nid for nid, e in statuses.items() if e.get("verified") and e.get("status") != "online"]
+        if stale:
+            errors.append(f"status 里 verified=true 但状态不是 online: {stale[:5]}（共 {len(stale)} 个）")
+        no_ts = sum(1 for e in statuses.values() if e.get("verified") and not e.get("verified_at"))
+        if no_ts:
+            warnings.append(f"status 里 {no_ts} 条 verified 缺 verified_at（旧数据，下一轮巡检补齐）")
+        print(f"  状态记录: {len(statuses)} 条，语义矛盾: {len(stale)} 条")
+    except FileNotFoundError:
+        warnings.append("status.json 不存在，跳过校验")
+    except Exception as e:
+        errors.append(f"status.json 解析失败: {e}")
+
+    # 3e. 校验 graveyard：同一域名反复退役不应产生重复记录
+    print("校验 graveyard.json...")
+    try:
+        g_nodes = load_json(GRAVEYARD_FILE).get("nodes", [])
+        g_ids = [n.get("id") for n in g_nodes]
+        g_dups = sorted({i for i in g_ids if g_ids.count(i) > 1})
+        if g_dups:
+            errors.append(f"graveyard 存在重复 id: {g_dups[:5]}（共 {len(g_dups)} 个）")
+        print(f"  已退役记录: {len(g_nodes)} 条，重复: {len(g_dups)} 条")
+    except FileNotFoundError:
+        warnings.append("graveyard.json 不存在，跳过校验")
+    except Exception as e:
+        errors.append(f"graveyard.json 解析失败: {e}")
 
     # 输出结果
     print(f"\n{'='*40}")
