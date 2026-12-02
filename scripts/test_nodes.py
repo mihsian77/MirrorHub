@@ -5,7 +5,6 @@
 import json
 import os
 import re
-import sys
 import time
 import urllib.request
 import urllib.error
@@ -172,7 +171,6 @@ def _try_url(test_url: str, expect: dict = None) -> tuple:
     ok, reason = _verify(body, expect)
     if ok:
         return (True, round(elapsed), status, None, True, "verified")
-    text = body.decode("utf-8", errors="ignore")
     err = "内容不是目标文件(返回 HTML/图片)" if reason == "html_landing" else "内容与目标文件不符"
     return (False, round(elapsed), status, err, False, reason)
 

@@ -5,29 +5,19 @@
   mirrors.json 是全量校验通过节点 + 每个节点支持哪些能力（raw / release / clone / api），
   供不同形态的客户端（桌面下载器、浏览器扩展、App）按自己需要的能力挑节点。
 """
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from jsonio import load_json, save_json
+from contract import SCHEMA_VERSION, URL_CONTRACT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 OUTPUT_FILE = os.path.join(HERE, "..", "mirrors.json")
 
-SCHEMA_VERSION = "1"
 
-URL_CONTRACT = {
-    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
-    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
-    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
-    "api": "{node}/https://api.github.com/{path}",
-}
-
-
-def load_json(path, default=None):
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return default if default is not None else {}
 
 
 def main():
@@ -82,11 +72,10 @@ def main():
         "nodes": nodes,
     }
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    save_json(OUTPUT_FILE, output)
 
     print(f"✅ mirrors.json 已生成：{len(nodes)} 个节点")
-    print(f"  按能力: " + ", ".join(f"{k}={v}" for k, v in by_cap.items()))
+    print("  按能力: " + ", ".join(f"{k}={v}" for k, v in by_cap.items()))
 
 
 if __name__ == "__main__":

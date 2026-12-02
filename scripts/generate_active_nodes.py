@@ -3,12 +3,13 @@
 只包含在线节点的完整信息（id, name, domain, category, latency_ms），按延迟升序排列。
 供其他项目（如 EmuHub-CN）远程拉取，一次请求即可获得可用节点列表。
 """
-import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex, spread_by_apex
+from jsonio import load_json, save_json
+from contract import SCHEMA_VERSION, URL_CONTRACT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -17,20 +18,7 @@ OUTPUT_FILE = os.path.join(HERE, "..", "active-nodes.json")
 
 MAX_NODES = 20  # 最多返回 20 个最快的在线节点
 
-# 各能力对应的 URL 拼法，下游照着拼即可，不用翻代码猜
-URL_CONTRACT = {
-    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
-    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
-    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
-    "api": "{node}/https://api.github.com/{path}",
-}
 
-
-def load_json(path, default=None):
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return default if default is not None else {}
 
 
 def main():
@@ -84,6 +72,7 @@ def main():
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
         "selection_policy": "按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
+        "schema_version": SCHEMA_VERSION,
         "contract": URL_CONTRACT,
         "total_verified": total_verified,
         "distinct_domains": distinct_apexes,
@@ -91,10 +80,9 @@ def main():
         "nodes": active
     }
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    save_json(OUTPUT_FILE, output)
 
-    print(f"✅ active-nodes.json 已生成")
+    print("✅ active-nodes.json 已生成")
     print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个（覆盖 {distinct_apexes} 个注册域）")
     print(f"  更新时间: {output['updated_at']}")
     if active:
