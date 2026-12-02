@@ -25,7 +25,7 @@
   队列收敛，本轮归档 4045 条待验证超期记录（pending 剩 ~339）
 - [x] P1-1 generate_active_nodes 在线节点不足时越界 → 复核 `active[:3]`/`spread_by_apex` 空列表均安全，无残留
 - [x] P2-1 test_nodes 的 unstable 打印分支（死代码）→ grep 无 `unstable` 残留
-- [ ] P2-7 五文件非原子写入
+- [x] P2-7 五文件非原子写入 → 统一走 `jsonio.save_json`（临时文件 + os.replace）
 - [ ] P3 generate_node_id 点/连字符归一可能碰撞
 - [x] 存量数据清理：内容校验上线并跑满多轮后，现状 252 正式节点 / 87 verified / 891 已退役（数据截至本轮巡检）
 
@@ -79,6 +79,15 @@
 - [x] sync 不再回填近期退役域名：`recently_dead_domains()` 按 DEAD_BLOCK_DAYS=30 过滤，
   pending 淘汰多少就不会被下一轮同步原样加回来
 - [x] validate 增加两项语义校验：`verified=true` 必须对应 `online`、graveyard 不得有重复 id
+
+## 本轮完成（2026-12-02，代码层收敛）
+- [x] 契约单点化：`scripts/contract.py` 持有 `URL_CONTRACT` 与 `SCHEMA_VERSION`，
+  `generate_active_nodes.py`、`generate_mirrors.py` 从这里取；`validate.py` 新增
+  「docs/integration.md 模板必须与 contract.py 一致」校验，改模板漏文档会直接报错
+- [x] JSON 读写收敛：`scripts/jsonio.py` 提供 `load_json` / `load_json_strict` / `save_json`，
+  原子写（同目录临时文件 + fsync + os.replace），替掉 8 处重复实现
+- [x] `active-nodes.json` 补 `schema_version`，与 `mirrors.json` 同源（都在 contract.py）
+- [x] 清死代码：未用 import、`update_status` 里没用的 `prev`、`test_nodes` 里没用的 `text`、无占位符 f-string
 
 ## 观察点
 - 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）

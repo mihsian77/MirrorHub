@@ -3,7 +3,6 @@
 用法: python3 cleanup_workflow_runs.py <repo> <token> <current_run_id>
 """
 import sys
-import os
 import urllib.request
 import json
 
