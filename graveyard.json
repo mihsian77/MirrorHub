@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-02T03:04:45Z",
+  "updated_at": "2026-12-02T03:09:56Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -83694,6 +83694,40 @@
       "source": "auto_sync",
       "removed_at": "2026-12-02T03:04:45Z",
       "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "github-chenc-dev",
+      "name": "Github",
+      "url": "https://github.chenc.dev",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-02T03:09:56Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-11-21T23:01:51Z"
+    },
+    {
+      "id": "wukong-com",
+      "name": "Wukong",
+      "url": "https://wukong.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-02T03:09:56Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-11-30T06:34:25Z"
     }
   ]
 }
