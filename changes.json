@@ -1,4 +1,35 @@
 {
-  "generated_at": "2026-12-02T01:28:10Z",
-  "changes": []
+  "generated_at": "2026-12-02T03:04:45Z",
+  "changes": [
+    {
+      "id": "git-669966-xyz",
+      "type": "recovered",
+      "from": "unstable",
+      "to": "online",
+      "latency": 1338
+    },
+    {
+      "id": "classpoint-io",
+      "type": "dead",
+      "from": "unstable",
+      "to": "dead",
+      "failures": 28,
+      "reason": "连续测速失败"
+    },
+    {
+      "id": "pkulaw-com",
+      "type": "dead",
+      "from": "unstable",
+      "to": "dead",
+      "failures": 8,
+      "reason": "内容校验不通过"
+    },
+    {
+      "id": "gitclone-com",
+      "type": "recovered",
+      "from": "unstable",
+      "to": "online",
+      "latency": 3506
+    }
+  ]
 }
