@@ -3,7 +3,7 @@
   "source": "MirrorHub",
   "source_url": "https://github.com/mihsian77/MirrorHub",
   "license": "MIT",
-  "updated_at": "2026-12-02T03:09:56Z",
+  "updated_at": "2026-12-02T06:16:49Z",
   "verified_policy": "仅收录通过内容校验的节点：实际拉取 GitHub 上的已知文件并与预期内容比对，返回落地页、软 404 或内容不符的一律不收录。",
   "usage_policy": "欢迎接入使用，请在产品 UI 中保留来源声明；二次分发需遵守 MIT 协议。",
   "contract": {
@@ -12,23 +12,38 @@
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
-  "count": 84,
+  "count": 81,
   "by_capability": {
-    "raw": 82,
-    "release": 58,
-    "clone": 54,
-    "api": 25
+    "raw": 80,
+    "release": 74,
+    "clone": 72,
+    "api": 24
   },
   "nodes": [
+    {
+      "id": "cdn-gh-proxy-org",
+      "url": "https://cdn.gh-proxy.org",
+      "domain": "cdn.gh-proxy.org",
+      "category": "universal_proxy",
+      "latency_ms": 75,
+      "bandwidth_mbps": 2.95,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
     {
       "id": "v6-gh-proxy-org",
       "url": "https://v6.gh-proxy.org",
       "domain": "v6.gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 80,
-      "bandwidth_mbps": 1.54,
+      "latency_ms": 79,
+      "bandwidth_mbps": 3.31,
       "capabilities": [
         "api",
+        "clone",
         "raw",
         "release"
       ]
@@ -45,14 +60,15 @@
       ]
     },
     {
-      "id": "cdn-gh-proxy-org",
-      "url": "https://cdn.gh-proxy.org",
-      "domain": "cdn.gh-proxy.org",
+      "id": "v4-gh-proxy-org",
+      "url": "https://v4.gh-proxy.org",
+      "domain": "v4.gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 88,
-      "bandwidth_mbps": 3.31,
+      "latency_ms": 90,
+      "bandwidth_mbps": 3.07,
       "capabilities": [
         "api",
+        "clone",
         "raw",
         "release"
       ]
@@ -69,39 +85,14 @@
       ]
     },
     {
-      "id": "v4-gh-proxy-org",
-      "url": "https://v4.gh-proxy.org",
-      "domain": "v4.gh-proxy.org",
+      "id": "edgeone-gh-proxy-org",
+      "url": "https://edgeone.gh-proxy.org",
+      "domain": "edgeone.gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 103,
-      "bandwidth_mbps": 6.09,
+      "latency_ms": 114,
+      "bandwidth_mbps": 3.11,
       "capabilities": [
         "api",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-zzrbk-xyz",
-      "url": "https://github.zzrbk.xyz",
-      "domain": "github.zzrbk.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 116,
-      "bandwidth_mbps": 1.45,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "git-820828-xyz",
-      "url": "https://git.820828.xyz",
-      "domain": "git.820828.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 119,
-      "bandwidth_mbps": 1.54,
-      "capabilities": [
         "clone",
         "raw",
         "release"
@@ -112,21 +103,22 @@
       "url": "https://github.880824.xyz",
       "domain": "github.880824.xyz",
       "category": "universal_proxy",
-      "latency_ms": 120,
-      "bandwidth_mbps": 1.17,
+      "latency_ms": 117,
+      "bandwidth_mbps": 2.15,
       "capabilities": [
-        "raw"
+        "clone",
+        "raw",
+        "release"
       ]
     },
     {
-      "id": "edgeone-gh-proxy-org",
-      "url": "https://edgeone.gh-proxy.org",
-      "domain": "edgeone.gh-proxy.org",
+      "id": "github-zzrbk-xyz",
+      "url": "https://github.zzrbk.xyz",
+      "domain": "github.zzrbk.xyz",
       "category": "universal_proxy",
-      "latency_ms": 120,
-      "bandwidth_mbps": 5.39,
+      "latency_ms": 121,
+      "bandwidth_mbps": 2.09,
       "capabilities": [
-        "api",
         "clone",
         "raw",
         "release"
@@ -137,22 +129,26 @@
       "url": "https://ghp.keleyaa.com",
       "domain": "ghp.keleyaa.com",
       "category": "universal_proxy",
-      "latency_ms": 122,
-      "bandwidth_mbps": 1.43,
+      "latency_ms": 121,
+      "bandwidth_mbps": 2.98,
       "capabilities": [
         "api",
-        "raw"
+        "clone",
+        "raw",
+        "release"
       ]
     },
     {
-      "id": "gh-404cafe-fun",
-      "url": "https://gh.404cafe.fun",
-      "domain": "gh.404cafe.fun",
+      "id": "git-820828-xyz",
+      "url": "https://git.820828.xyz",
+      "domain": "git.820828.xyz",
       "category": "universal_proxy",
-      "latency_ms": 124,
-      "bandwidth_mbps": 1.42,
+      "latency_ms": 122,
+      "bandwidth_mbps": 2.32,
       "capabilities": [
-        "raw"
+        "clone",
+        "raw",
+        "release"
       ]
     },
     {
@@ -161,7 +157,7 @@
       "domain": "github.788787.xyz",
       "category": "universal_proxy",
       "latency_ms": 126,
-      "bandwidth_mbps": 1.44,
+      "bandwidth_mbps": 2.46,
       "capabilities": [
         "clone",
         "raw",
@@ -169,198 +165,12 @@
       ]
     },
     {
-      "id": "gh-996986-xyz",
-      "url": "https://gh.996986.xyz",
-      "domain": "gh.996986.xyz",
+      "id": "gh-404cafe-fun",
+      "url": "https://gh.404cafe.fun",
+      "domain": "gh.404cafe.fun",
       "category": "universal_proxy",
-      "latency_ms": 127,
-      "bandwidth_mbps": 1.47,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "proxy-baguoyuyan-com",
-      "url": "https://proxy.baguoyuyan.com",
-      "domain": "proxy.baguoyuyan.com",
-      "category": "universal_proxy",
-      "latency_ms": 129,
-      "bandwidth_mbps": 1.34,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "git-951959483-xyz",
-      "url": "https://git.951959483.xyz",
-      "domain": "git.951959483.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 131,
-      "bandwidth_mbps": 1.5,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "hub-ddayh-com",
-      "url": "https://hub.ddayh.com",
-      "domain": "hub.ddayh.com",
-      "category": "universal_proxy",
-      "latency_ms": 131,
-      "bandwidth_mbps": 1.78,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "ghproxy-imciel-com",
-      "url": "https://ghproxy.imciel.com",
-      "domain": "ghproxy.imciel.com",
-      "category": "universal_proxy",
-      "latency_ms": 132,
-      "bandwidth_mbps": 1.38,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-ihnic-com",
-      "url": "https://github.ihnic.com",
-      "domain": "github.ihnic.com",
-      "category": "universal_proxy",
-      "latency_ms": 133,
-      "bandwidth_mbps": 1.21,
-      "capabilities": [
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "gp-871201-xyz",
-      "url": "https://gp.871201.xyz",
-      "domain": "gp.871201.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 134,
-      "bandwidth_mbps": 1.31,
-      "capabilities": [
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "gh-198962-xyz",
-      "url": "https://gh.198962.xyz",
-      "domain": "gh.198962.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 135,
-      "bandwidth_mbps": 1.23,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "gh-proxy-com",
-      "url": "https://gh-proxy.com",
-      "domain": "gh-proxy.com",
-      "category": "universal_proxy",
-      "latency_ms": 137,
-      "bandwidth_mbps": 1.64,
-      "capabilities": [
-        "api",
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-monlor-com",
-      "url": "https://gh.monlor.com",
-      "domain": "gh.monlor.com",
-      "category": "universal_proxy",
-      "latency_ms": 139,
-      "bandwidth_mbps": 1.43,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-boringhex-top",
-      "url": "https://github.boringhex.top",
-      "domain": "github.boringhex.top",
-      "category": "universal_proxy",
-      "latency_ms": 140,
-      "bandwidth_mbps": 1.45,
-      "capabilities": [
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-shiina-rimo-cafe",
-      "url": "https://gh.shiina-rimo.cafe",
-      "domain": "gh.shiina-rimo.cafe",
-      "category": "universal_proxy",
-      "latency_ms": 141,
-      "bandwidth_mbps": 1.24,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-proxy-org",
-      "url": "https://gh-proxy.org",
-      "domain": "gh-proxy.org",
-      "category": "universal_proxy",
-      "latency_ms": 142,
-      "bandwidth_mbps": 1.62,
-      "capabilities": [
-        "api",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "tvv-tw",
-      "url": "https://tvv.tw",
-      "domain": "tvv.tw",
-      "category": "universal_proxy",
-      "latency_ms": 144,
-      "bandwidth_mbps": 1.42,
-      "capabilities": [
-        "api",
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "edgeone-gh-proxy-com",
-      "url": "https://edgeone.gh-proxy.com",
-      "domain": "edgeone.gh-proxy.com",
-      "category": "universal_proxy",
-      "latency_ms": 148,
-      "bandwidth_mbps": 2.96,
-      "capabilities": [
-        "api",
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "ghproxy-xzhouqd-com",
-      "url": "https://ghproxy.xzhouqd.com",
-      "domain": "ghproxy.xzhouqd.com",
-      "category": "universal_proxy",
-      "latency_ms": 150,
-      "bandwidth_mbps": 0.81,
+      "latency_ms": 126,
+      "bandwidth_mbps": 2.43,
       "capabilities": [
         "clone",
         "raw",
@@ -372,8 +182,168 @@
       "url": "https://axisnow.gh-proxy.org",
       "domain": "axisnow.gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 158,
-      "bandwidth_mbps": 4.63,
+      "latency_ms": 128,
+      "bandwidth_mbps": 2.71,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-996986-xyz",
+      "url": "https://gh.996986.xyz",
+      "domain": "gh.996986.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 129,
+      "bandwidth_mbps": 2.09,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "edgeone-gh-proxy-com",
+      "url": "https://edgeone.gh-proxy.com",
+      "domain": "edgeone.gh-proxy.com",
+      "category": "universal_proxy",
+      "latency_ms": 132,
+      "bandwidth_mbps": 1.89,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-proxy-com",
+      "url": "https://gh-proxy.com",
+      "domain": "gh-proxy.com",
+      "category": "universal_proxy",
+      "latency_ms": 133,
+      "bandwidth_mbps": 2.91,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "git-951959483-xyz",
+      "url": "https://git.951959483.xyz",
+      "domain": "git.951959483.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 133,
+      "bandwidth_mbps": 2.35,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "hub-ddayh-com",
+      "url": "https://hub.ddayh.com",
+      "domain": "hub.ddayh.com",
+      "category": "universal_proxy",
+      "latency_ms": 133,
+      "bandwidth_mbps": 2.33,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "proxy-baguoyuyan-com",
+      "url": "https://proxy.baguoyuyan.com",
+      "domain": "proxy.baguoyuyan.com",
+      "category": "universal_proxy",
+      "latency_ms": 133,
+      "bandwidth_mbps": 2.51,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gp-871201-xyz",
+      "url": "https://gp.871201.xyz",
+      "domain": "gp.871201.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 134,
+      "bandwidth_mbps": 2.41,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghproxy-imciel-com",
+      "url": "https://ghproxy.imciel.com",
+      "domain": "ghproxy.imciel.com",
+      "category": "universal_proxy",
+      "latency_ms": 135,
+      "bandwidth_mbps": null,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-ihnic-com",
+      "url": "https://github.ihnic.com",
+      "domain": "github.ihnic.com",
+      "category": "universal_proxy",
+      "latency_ms": 135,
+      "bandwidth_mbps": 2.42,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-proxy-org",
+      "url": "https://gh-proxy.org",
+      "domain": "gh-proxy.org",
+      "category": "universal_proxy",
+      "latency_ms": 137,
+      "bandwidth_mbps": 1.87,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-198962-xyz",
+      "url": "https://gh.198962.xyz",
+      "domain": "gh.198962.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 140,
+      "bandwidth_mbps": 2.08,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "tvv-tw",
+      "url": "https://tvv.tw",
+      "domain": "tvv.tw",
+      "category": "universal_proxy",
+      "latency_ms": 140,
+      "bandwidth_mbps": 2.19,
       "capabilities": [
         "api",
         "clone",
@@ -386,10 +356,63 @@
       "url": "https://cdn.gh-proxy.com",
       "domain": "cdn.gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 158,
-      "bandwidth_mbps": 2.81,
+      "latency_ms": 140,
+      "bandwidth_mbps": 1.81,
       "capabilities": [
         "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-monlor-com",
+      "url": "https://gh.monlor.com",
+      "domain": "gh.monlor.com",
+      "category": "universal_proxy",
+      "latency_ms": 142,
+      "bandwidth_mbps": 2.39,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-shiina-rimo-cafe",
+      "url": "https://gh.shiina-rimo.cafe",
+      "domain": "gh.shiina-rimo.cafe",
+      "category": "universal_proxy",
+      "latency_ms": 143,
+      "bandwidth_mbps": 2.35,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghproxy-xzhouqd-com",
+      "url": "https://ghproxy.xzhouqd.com",
+      "domain": "ghproxy.xzhouqd.com",
+      "category": "universal_proxy",
+      "latency_ms": 144,
+      "bandwidth_mbps": 2.06,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-boringhex-top",
+      "url": "https://github.boringhex.top",
+      "domain": "github.boringhex.top",
+      "category": "universal_proxy",
+      "latency_ms": 144,
+      "bandwidth_mbps": 2.11,
+      "capabilities": [
+        "clone",
         "raw",
         "release"
       ]
@@ -399,22 +422,12 @@
       "url": "https://ggg.clwap.dpdns.org",
       "domain": "ggg.clwap.dpdns.org",
       "category": "universal_proxy",
-      "latency_ms": 159,
-      "bandwidth_mbps": 1.19,
+      "latency_ms": 157,
+      "bandwidth_mbps": 2.17,
       "capabilities": [
         "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "jsdelivr-gcore",
-      "url": "gcore.jsdelivr.net",
-      "domain": "gcore.jsdelivr.net",
-      "category": "cdn_raw",
-      "latency_ms": 160,
-      "bandwidth_mbps": null,
-      "capabilities": [
-        "raw"
+        "raw",
+        "release"
       ]
     },
     {
@@ -422,8 +435,8 @@
       "url": "https://jiashu.1win.eu.org",
       "domain": "jiashu.1win.eu.org",
       "category": "universal_proxy",
-      "latency_ms": 165,
-      "bandwidth_mbps": 1.34,
+      "latency_ms": 160,
+      "bandwidth_mbps": 2.54,
       "capabilities": [
         "api",
         "clone",
@@ -432,12 +445,23 @@
       ]
     },
     {
+      "id": "jsdelivr-gcore",
+      "url": "gcore.jsdelivr.net",
+      "domain": "gcore.jsdelivr.net",
+      "category": "cdn_raw",
+      "latency_ms": 162,
+      "bandwidth_mbps": null,
+      "capabilities": [
+        "raw"
+      ]
+    },
+    {
       "id": "cors-isteed-cc",
       "url": "https://cors.isteed.cc",
       "domain": "cors.isteed.cc",
       "category": "universal_proxy",
-      "latency_ms": 166,
-      "bandwidth_mbps": 1.58,
+      "latency_ms": 162,
+      "bandwidth_mbps": 2.21,
       "capabilities": [
         "api",
         "raw",
@@ -450,9 +474,11 @@
       "domain": "gh.chjina.com",
       "category": "universal_proxy",
       "latency_ms": 167,
-      "bandwidth_mbps": 1.49,
+      "bandwidth_mbps": 1.71,
       "capabilities": [
-        "raw"
+        "clone",
+        "raw",
+        "release"
       ]
     },
     {
@@ -460,10 +486,23 @@
       "url": "https://hk.gh-proxy.com",
       "domain": "hk.gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 190,
-      "bandwidth_mbps": 1.95,
+      "latency_ms": 170,
+      "bandwidth_mbps": 1.26,
       "capabilities": [
         "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-mlmle-cn",
+      "url": "https://github.mlmle.cn",
+      "domain": "github.mlmle.cn",
+      "category": "universal_proxy",
+      "latency_ms": 185,
+      "bandwidth_mbps": 2.39,
+      "capabilities": [
         "clone",
         "raw",
         "release"
@@ -474,8 +513,8 @@
       "url": "https://ghproxy.sakuramoe.dev",
       "domain": "ghproxy.sakuramoe.dev",
       "category": "universal_proxy",
-      "latency_ms": 193,
-      "bandwidth_mbps": 0.73,
+      "latency_ms": 190,
+      "bandwidth_mbps": 2.2,
       "capabilities": [
         "clone",
         "raw",
@@ -487,132 +526,8 @@
       "url": "https://fastgit.cc",
       "domain": "fastgit.cc",
       "category": "universal_proxy",
-      "latency_ms": 194,
-      "bandwidth_mbps": 1.58,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "cdn-crashmc-com",
-      "url": "https://cdn.crashmc.com",
-      "domain": "cdn.crashmc.com",
-      "category": "universal_proxy",
-      "latency_ms": 200,
-      "bandwidth_mbps": 0.84,
-      "capabilities": [
-        "api",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-mlmle-cn",
-      "url": "https://github.mlmle.cn",
-      "domain": "github.mlmle.cn",
-      "category": "universal_proxy",
       "latency_ms": 201,
-      "bandwidth_mbps": 1.84,
-      "capabilities": [
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "gh-223456-xyz",
-      "url": "https://gh.223456.xyz",
-      "domain": "gh.223456.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 212,
-      "bandwidth_mbps": 0.42,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-1ms-xx-kg",
-      "url": "https://github.1ms.xx.kg",
-      "domain": "github.1ms.xx.kg",
-      "category": "universal_proxy",
-      "latency_ms": 216,
-      "bandwidth_mbps": 1.31,
-      "capabilities": [
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "ghproxy-mirror-skybyte-me",
-      "url": "https://ghproxy.mirror.skybyte.me",
-      "domain": "ghproxy.mirror.skybyte.me",
-      "category": "universal_proxy",
-      "latency_ms": 226,
-      "bandwidth_mbps": 0.67,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-cnxiaobai-com",
-      "url": "https://github.cnxiaobai.com",
-      "domain": "github.cnxiaobai.com",
-      "category": "universal_proxy",
-      "latency_ms": 226,
-      "bandwidth_mbps": 0.41,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-idayer-com",
-      "url": "https://gh.idayer.com",
-      "domain": "gh.idayer.com",
-      "category": "universal_proxy",
-      "latency_ms": 227,
-      "bandwidth_mbps": 1.99,
-      "capabilities": [
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "github-crdz-eu-org",
-      "url": "https://github.crdz.eu.org",
-      "domain": "github.crdz.eu.org",
-      "category": "universal_proxy",
-      "latency_ms": 227,
-      "bandwidth_mbps": 1.5,
-      "capabilities": [
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "gitproxy-mrhjx-cn",
-      "url": "https://gitproxy.mrhjx.cn",
-      "domain": "gitproxy.mrhjx.cn",
-      "category": "universal_proxy",
-      "latency_ms": 235,
-      "bandwidth_mbps": 1.4,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "ghfast-top",
-      "url": "https://ghfast.top",
-      "domain": "ghfast.top",
-      "category": "universal_proxy",
-      "latency_ms": 236,
-      "bandwidth_mbps": 0.56,
+      "bandwidth_mbps": 2.25,
       "capabilities": [
         "clone",
         "raw",
@@ -624,30 +539,21 @@
       "url": "https://github.lsdfxdk.nyc.mn",
       "domain": "github.lsdfxdk.nyc.mn",
       "category": "universal_proxy",
-      "latency_ms": 244,
-      "bandwidth_mbps": 1.48,
+      "latency_ms": 202,
+      "bandwidth_mbps": 2.09,
       "capabilities": [
-        "raw"
+        "clone",
+        "raw",
+        "release"
       ]
     },
     {
-      "id": "jsdelivr-fastly",
-      "url": "fastly.jsdelivr.net",
-      "domain": "fastly.jsdelivr.net",
-      "category": "cdn_raw",
-      "latency_ms": 246,
-      "bandwidth_mbps": null,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "ghproxy-vip",
-      "url": "https://ghproxy.vip",
-      "domain": "ghproxy.vip",
+      "id": "cdn-crashmc-com",
+      "url": "https://cdn.crashmc.com",
+      "domain": "cdn.crashmc.com",
       "category": "universal_proxy",
-      "latency_ms": 274,
-      "bandwidth_mbps": 0.73,
+      "latency_ms": 205,
+      "bandwidth_mbps": 1.6,
       "capabilities": [
         "api",
         "clone",
@@ -656,49 +562,51 @@
       ]
     },
     {
-      "id": "jsdelivr-originfastly",
-      "url": "originfastly.jsdelivr.net",
-      "domain": "originfastly.jsdelivr.net",
-      "category": "cdn_raw",
-      "latency_ms": 280,
-      "bandwidth_mbps": null,
-      "capabilities": [
-        "raw"
-      ]
-    },
-    {
-      "id": "getgit-love8yun-eu-org",
-      "url": "https://getgit.love8yun.eu.org",
-      "domain": "getgit.love8yun.eu.org",
+      "id": "github-1ms-xx-kg",
+      "url": "https://github.1ms.xx.kg",
+      "domain": "github.1ms.xx.kg",
       "category": "universal_proxy",
-      "latency_ms": 287,
-      "bandwidth_mbps": 1.58,
+      "latency_ms": 206,
+      "bandwidth_mbps": 2.17,
       "capabilities": [
-        "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "gh-noki-icu",
-      "url": "https://gh.noki.icu",
-      "domain": "gh.noki.icu",
-      "category": "universal_proxy",
-      "latency_ms": 290,
-      "bandwidth_mbps": 0.99,
-      "capabilities": [
-        "api",
         "clone",
         "raw",
         "release"
       ]
     },
     {
-      "id": "proxy-gitwarp-top",
-      "url": "https://proxy.gitwarp.top",
-      "domain": "proxy.gitwarp.top",
+      "id": "gh-223456-xyz",
+      "url": "https://gh.223456.xyz",
+      "domain": "gh.223456.xyz",
       "category": "universal_proxy",
-      "latency_ms": 292,
-      "bandwidth_mbps": 1.25,
+      "latency_ms": 213,
+      "bandwidth_mbps": 2.3,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-idayer-com",
+      "url": "https://gh.idayer.com",
+      "domain": "gh.idayer.com",
+      "category": "universal_proxy",
+      "latency_ms": 216,
+      "bandwidth_mbps": 2.8,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-crdz-eu-org",
+      "url": "https://github.crdz.eu.org",
+      "domain": "github.crdz.eu.org",
+      "category": "universal_proxy",
+      "latency_ms": 225,
+      "bandwidth_mbps": 2.14,
       "capabilities": [
         "clone",
         "raw",
@@ -710,10 +618,97 @@
       "url": "https://v6.gh-proxy.com",
       "domain": "v6.gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 300,
-      "bandwidth_mbps": 1.05,
+      "latency_ms": 228,
+      "bandwidth_mbps": 1.86,
       "capabilities": [
         "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghfast-top",
+      "url": "https://ghfast.top",
+      "domain": "ghfast.top",
+      "category": "universal_proxy",
+      "latency_ms": 229,
+      "bandwidth_mbps": 1.59,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghproxy-mirror-skybyte-me",
+      "url": "https://ghproxy.mirror.skybyte.me",
+      "domain": "ghproxy.mirror.skybyte.me",
+      "category": "universal_proxy",
+      "latency_ms": 229,
+      "bandwidth_mbps": 1.6,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-cnxiaobai-com",
+      "url": "https://github.cnxiaobai.com",
+      "domain": "github.cnxiaobai.com",
+      "category": "universal_proxy",
+      "latency_ms": 229,
+      "bandwidth_mbps": 0.39,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "jsdelivr-fastly",
+      "url": "fastly.jsdelivr.net",
+      "domain": "fastly.jsdelivr.net",
+      "category": "cdn_raw",
+      "latency_ms": 238,
+      "bandwidth_mbps": null,
+      "capabilities": [
+        "raw"
+      ]
+    },
+    {
+      "id": "jsdelivr-originfastly",
+      "url": "originfastly.jsdelivr.net",
+      "domain": "originfastly.jsdelivr.net",
+      "category": "cdn_raw",
+      "latency_ms": 254,
+      "bandwidth_mbps": null,
+      "capabilities": [
+        "raw"
+      ]
+    },
+    {
+      "id": "proxy-gitwarp-top",
+      "url": "https://proxy.gitwarp.top",
+      "domain": "proxy.gitwarp.top",
+      "category": "universal_proxy",
+      "latency_ms": 259,
+      "bandwidth_mbps": 2.73,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "getgit-love8yun-eu-org",
+      "url": "https://getgit.love8yun.eu.org",
+      "domain": "getgit.love8yun.eu.org",
+      "category": "universal_proxy",
+      "latency_ms": 276,
+      "bandwidth_mbps": 1.37,
+      "capabilities": [
         "clone",
         "raw",
         "release"
@@ -724,10 +719,38 @@
       "url": "https://fastfile.asfd.cn",
       "domain": "fastfile.asfd.cn",
       "category": "universal_proxy",
-      "latency_ms": 305,
-      "bandwidth_mbps": 1.21,
+      "latency_ms": 284,
+      "bandwidth_mbps": 1.47,
       "capabilities": [
         "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghproxy-it",
+      "url": "https://ghproxy.it",
+      "domain": "ghproxy.it",
+      "category": "universal_proxy",
+      "latency_ms": 301,
+      "bandwidth_mbps": 1.14,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-noki-icu",
+      "url": "https://gh.noki.icu",
+      "domain": "gh.noki.icu",
+      "category": "universal_proxy",
+      "latency_ms": 310,
+      "bandwidth_mbps": 0.55,
+      "capabilities": [
+        "api",
+        "clone",
         "raw",
         "release"
       ]
@@ -737,35 +760,11 @@
       "url": "https://cfkua.wokaotianshi.eu.org",
       "domain": "cfkua.wokaotianshi.eu.org",
       "category": "universal_proxy",
-      "latency_ms": 312,
-      "bandwidth_mbps": 1.36,
+      "latency_ms": 321,
+      "bandwidth_mbps": 1.66,
       "capabilities": [
         "api",
         "clone",
-        "raw"
-      ]
-    },
-    {
-      "id": "ghproxy-it",
-      "url": "https://ghproxy.it",
-      "domain": "ghproxy.it",
-      "category": "universal_proxy",
-      "latency_ms": 315,
-      "bandwidth_mbps": 0.6,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-ddlc-top",
-      "url": "https://gh.ddlc.top",
-      "domain": "gh.ddlc.top",
-      "category": "universal_proxy",
-      "latency_ms": 320,
-      "bandwidth_mbps": 1.22,
-      "capabilities": [
         "raw",
         "release"
       ]
@@ -776,7 +775,7 @@
       "domain": "gh.padao.fun",
       "category": "universal_proxy",
       "latency_ms": 324,
-      "bandwidth_mbps": 0.61,
+      "bandwidth_mbps": 1.13,
       "capabilities": [
         "clone",
         "raw",
@@ -788,8 +787,22 @@
       "url": "https://git.yylx.win",
       "domain": "git.yylx.win",
       "category": "universal_proxy",
-      "latency_ms": 346,
-      "bandwidth_mbps": 0.44,
+      "latency_ms": 333,
+      "bandwidth_mbps": 1.17,
+      "capabilities": [
+        "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghm-078465-xyz",
+      "url": "https://ghm.078465.xyz",
+      "domain": "ghm.078465.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 350,
+      "bandwidth_mbps": 1.4,
       "capabilities": [
         "api",
         "clone",
@@ -802,23 +815,9 @@
       "url": "https://ghproxy.stevenzxs.cn",
       "domain": "ghproxy.stevenzxs.cn",
       "category": "universal_proxy",
-      "latency_ms": 362,
-      "bandwidth_mbps": 1.63,
+      "latency_ms": 350,
+      "bandwidth_mbps": 0.41,
       "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "ghm-078465-xyz",
-      "url": "https://ghm.078465.xyz",
-      "domain": "ghm.078465.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 385,
-      "bandwidth_mbps": 0.84,
-      "capabilities": [
-        "api",
         "clone",
         "raw",
         "release"
@@ -829,10 +828,23 @@
       "url": "https://gh.noki.eu.org",
       "domain": "gh.noki.eu.org",
       "category": "universal_proxy",
-      "latency_ms": 392,
-      "bandwidth_mbps": 0.97,
+      "latency_ms": 381,
+      "bandwidth_mbps": 0.68,
       "capabilities": [
         "api",
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-39-al",
+      "url": "https://gh.39.al",
+      "domain": "gh.39.al",
+      "category": "universal_proxy",
+      "latency_ms": 421,
+      "bandwidth_mbps": 1.57,
+      "capabilities": [
         "clone",
         "raw",
         "release"
@@ -843,8 +855,8 @@
       "url": "https://hub.glowp.xyz",
       "domain": "hub.glowp.xyz",
       "category": "universal_proxy",
-      "latency_ms": 431,
-      "bandwidth_mbps": 0.4,
+      "latency_ms": 432,
+      "bandwidth_mbps": 0.33,
       "capabilities": [
         "clone",
         "raw",
@@ -856,23 +868,10 @@
       "url": "https://ghproxy.net",
       "domain": "ghproxy.net",
       "category": "universal_proxy",
-      "latency_ms": 434,
-      "bandwidth_mbps": null,
+      "latency_ms": 454,
+      "bandwidth_mbps": 0.02,
       "capabilities": [
         "raw"
-      ]
-    },
-    {
-      "id": "gh-39-al",
-      "url": "https://gh.39.al",
-      "domain": "gh.39.al",
-      "category": "universal_proxy",
-      "latency_ms": 456,
-      "bandwidth_mbps": 0.54,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
       ]
     },
     {
@@ -880,8 +879,34 @@
       "url": "https://gh.dpik.top",
       "domain": "gh.dpik.top",
       "category": "universal_proxy",
-      "latency_ms": 530,
-      "bandwidth_mbps": 0.35,
+      "latency_ms": 464,
+      "bandwidth_mbps": 0.55,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "github-ednovas-xyz",
+      "url": "https://github.ednovas.xyz",
+      "domain": "github.ednovas.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 608,
+      "bandwidth_mbps": 1.05,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "ghproxy-053000-xyz",
+      "url": "https://ghproxy.053000.xyz",
+      "domain": "ghproxy.053000.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 722,
+      "bandwidth_mbps": 0.37,
       "capabilities": [
         "clone",
         "raw",
@@ -893,7 +918,7 @@
       "url": "https://gitproxy.127731.xyz",
       "domain": "gitproxy.127731.xyz",
       "category": "universal_proxy",
-      "latency_ms": 700,
+      "latency_ms": 748,
       "bandwidth_mbps": 0.23,
       "capabilities": [
         "api",
@@ -903,12 +928,12 @@
       ]
     },
     {
-      "id": "ghproxy-053000-xyz",
-      "url": "https://ghproxy.053000.xyz",
-      "domain": "ghproxy.053000.xyz",
+      "id": "git-669966-xyz",
+      "url": "https://git.669966.xyz",
+      "domain": "git.669966.xyz",
       "category": "universal_proxy",
-      "latency_ms": 707,
-      "bandwidth_mbps": 0.27,
+      "latency_ms": 773,
+      "bandwidth_mbps": 0.4,
       "capabilities": [
         "clone",
         "raw",
@@ -920,21 +945,8 @@
       "url": "https://ghfile.geekertao.top",
       "domain": "ghfile.geekertao.top",
       "category": "universal_proxy",
-      "latency_ms": 848,
-      "bandwidth_mbps": 0.69,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "git-tangbai-cc",
-      "url": "https://git.tangbai.cc",
-      "domain": "git.tangbai.cc",
-      "category": "universal_proxy",
-      "latency_ms": 861,
-      "bandwidth_mbps": 0.24,
+      "latency_ms": 809,
+      "bandwidth_mbps": 0.47,
       "capabilities": [
         "clone",
         "raw",
@@ -946,8 +958,21 @@
       "url": "https://gh.sixyin.com",
       "domain": "gh.sixyin.com",
       "category": "universal_proxy",
-      "latency_ms": 864,
-      "bandwidth_mbps": 0.89,
+      "latency_ms": 818,
+      "bandwidth_mbps": 0.65,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "git-tangbai-cc",
+      "url": "https://git.tangbai.cc",
+      "domain": "git.tangbai.cc",
+      "category": "universal_proxy",
+      "latency_ms": 852,
+      "bandwidth_mbps": 0.23,
       "capabilities": [
         "clone",
         "raw",
@@ -959,21 +984,8 @@
       "url": "https://github.xxlab.tech",
       "domain": "github.xxlab.tech",
       "category": "universal_proxy",
-      "latency_ms": 906,
-      "bandwidth_mbps": 0.39,
-      "capabilities": [
-        "clone",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "git-669966-xyz",
-      "url": "https://git.669966.xyz",
-      "domain": "git.669966.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 908,
-      "bandwidth_mbps": 0.29,
+      "latency_ms": 902,
+      "bandwidth_mbps": 0.56,
       "capabilities": [
         "clone",
         "raw",
@@ -985,8 +997,8 @@
       "url": "https://wget.la",
       "domain": "wget.la",
       "category": "universal_proxy",
-      "latency_ms": 1470,
-      "bandwidth_mbps": 0.16,
+      "latency_ms": 1199,
+      "bandwidth_mbps": 0.15,
       "capabilities": [
         "clone",
         "raw",
@@ -998,23 +1010,10 @@
       "url": "https://web.archive.org",
       "domain": "web.archive.org",
       "category": "universal_proxy",
-      "latency_ms": 1567,
-      "bandwidth_mbps": 0.08,
+      "latency_ms": 1202,
+      "bandwidth_mbps": 0.17,
       "capabilities": [
         "api",
-        "raw",
-        "release"
-      ]
-    },
-    {
-      "id": "gh-nxnow-top",
-      "url": "https://gh.nxnow.top",
-      "domain": "gh.nxnow.top",
-      "category": "universal_proxy",
-      "latency_ms": 1716,
-      "bandwidth_mbps": 0.03,
-      "capabilities": [
-        "clone",
         "raw",
         "release"
       ]
@@ -1024,8 +1023,21 @@
       "url": "https://g.blfrp.cn",
       "domain": "g.blfrp.cn",
       "category": "universal_proxy",
-      "latency_ms": 2184,
+      "latency_ms": 1738,
       "bandwidth_mbps": 0.2,
+      "capabilities": [
+        "clone",
+        "raw",
+        "release"
+      ]
+    },
+    {
+      "id": "gh-nxnow-top",
+      "url": "https://gh.nxnow.top",
+      "domain": "gh.nxnow.top",
+      "category": "universal_proxy",
+      "latency_ms": 1759,
+      "bandwidth_mbps": 0.03,
       "capabilities": [
         "clone",
         "raw",
@@ -1037,21 +1049,10 @@
       "url": "https://free.cn.eu.org",
       "domain": "free.cn.eu.org",
       "category": "universal_proxy",
-      "latency_ms": 2311,
+      "latency_ms": 2090,
       "bandwidth_mbps": null,
       "capabilities": [
         "release"
-      ]
-    },
-    {
-      "id": "gitclone-com",
-      "url": "https://gitclone.com",
-      "domain": "gitclone.com",
-      "category": "clone_specialized",
-      "latency_ms": 2574,
-      "bandwidth_mbps": null,
-      "capabilities": [
-        "clone"
       ]
     },
     {
@@ -1059,7 +1060,7 @@
       "url": "https://ghproxy.monkeyray.net",
       "domain": "ghproxy.monkeyray.net",
       "category": "universal_proxy",
-      "latency_ms": 2610,
+      "latency_ms": 2500,
       "bandwidth_mbps": 0.07,
       "capabilities": [
         "clone",
@@ -1072,7 +1073,7 @@
       "url": "https://proxy.yaoyaoling.net",
       "domain": "proxy.yaoyaoling.net",
       "category": "universal_proxy",
-      "latency_ms": 6316,
+      "latency_ms": 6298,
       "bandwidth_mbps": 0.04,
       "capabilities": [
         "clone",
