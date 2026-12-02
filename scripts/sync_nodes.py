@@ -13,10 +13,14 @@
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from jsonio import load_json, save_json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -56,16 +60,6 @@ EXCLUDE_DOMAINS = {
 GENERIC_EXCLUDE_SUFFIXES = (".github.io", ".jsdelivr.net", ".googleapis.com", ".cloudfront.net")
 
 
-def load_json(path, default=None):
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return default if default is not None else {}
-
-
-def save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def clean_domain(raw: str) -> str:

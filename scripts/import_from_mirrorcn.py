@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """从 AClon314/mirror-cn 导入节点，分类整理为 MirrorHub 格式"""
-import json
 import re
 import urllib.request
 

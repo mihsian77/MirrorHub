@@ -3,11 +3,13 @@
 读取测速结果，更新 status.json，处理节点生命周期，自动排序，清理失效节点
 输出 changes.json 用于飞书推送
 """
-import json
 import os
-from datetime import datetime, timezone, timedelta
+import sys
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from jsonio import load_json, save_json
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
@@ -27,16 +29,6 @@ PENDING_TTL_DAYS = 14
 DEAD_BLOCK_DAYS = 30
 
 
-def load_json(path, default=None):
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return default if default is not None else {}
-
-
-def save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def main():
@@ -63,7 +55,6 @@ def main():
         for node in cat_data["nodes"]:
             nid = node["id"]
             result = result_map.get(nid)
-            prev = status["nodes"].get(nid, {})
 
             # 初始化状态记录
             if nid not in status["nodes"]:
