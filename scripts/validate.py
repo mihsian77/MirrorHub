@@ -2,12 +2,13 @@
 """MirrorHub 配置校验脚本
 检查 nodes.json / sources.json / pending.json 的格式正确性
 """
-import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex
+from jsonio import load_json_strict
+from contract import URL_CONTRACT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -15,16 +16,12 @@ SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
 ACTIVE_FILE = os.path.join(HERE, "..", "active-nodes.json")
 MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
+INTEGRATION_DOC = os.path.join(HERE, "..", "docs", "integration.md")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
-
-
-def load_json(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
 
 
 def main():
@@ -34,7 +31,7 @@ def main():
     # 1. 校验 nodes.json
     print("校验 nodes.json...")
     try:
-        config = load_json(NODES_FILE)
+        config = load_json_strict(NODES_FILE)
     except Exception as e:
         errors.append(f"nodes.json 解析失败: {e}")
         config = None
@@ -79,7 +76,7 @@ def main():
     # 2. 校验 sources.json
     print("校验 sources.json...")
     try:
-        sources = load_json(SOURCES_FILE)
+        sources = load_json_strict(SOURCES_FILE)
         if "sources" not in sources:
             errors.append("sources.json 缺少 sources 字段")
         else:
@@ -93,7 +90,7 @@ def main():
     # 3. 校验 pending.json
     print("校验 pending.json...")
     try:
-        pending = load_json(PENDING_FILE)
+        pending = load_json_strict(PENDING_FILE)
         pending_ids = set()
         for node in pending.get("nodes", []):
             nid = node.get("id")
@@ -112,8 +109,8 @@ def main():
             for n in c["nodes"]:
                 node_urls[n["id"]] = n["url"]
     try:
-        active = load_json(ACTIVE_FILE)
-        statuses = load_json(STATUS_FILE).get("nodes", {})
+        active = load_json_strict(ACTIVE_FILE)
+        statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         active_nodes = active.get("nodes", [])
         for n in active_nodes:
             nid = n.get("id", "?")
@@ -147,8 +144,8 @@ def main():
     # 3c. 校验 mirrors.json：能力矩阵必须与状态一致，且不能混入未校验节点
     print("校验 mirrors.json...")
     try:
-        mirrors = load_json(MIRRORS_FILE)
-        statuses = load_json(STATUS_FILE).get("nodes", {})
+        mirrors = load_json_strict(MIRRORS_FILE)
+        statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         m_nodes = mirrors.get("nodes", [])
         if mirrors.get("count") != len(m_nodes):
             errors.append(f"mirrors count({mirrors.get('count')}) 与实际条目({len(m_nodes)})不一致")
@@ -174,7 +171,7 @@ def main():
     # 3d. 校验 status.json 状态语义：verified 只在 online 时成立
     print("校验 status.json...")
     try:
-        statuses = load_json(STATUS_FILE).get("nodes", {})
+        statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         stale = [nid for nid, e in statuses.items() if e.get("verified") and e.get("status") != "online"]
         if stale:
             errors.append(f"status 里 verified=true 但状态不是 online: {stale[:5]}（共 {len(stale)} 个）")
@@ -190,7 +187,7 @@ def main():
     # 3e. 校验 graveyard：同一域名反复退役不应产生重复记录
     print("校验 graveyard.json...")
     try:
-        g_nodes = load_json(GRAVEYARD_FILE).get("nodes", [])
+        g_nodes = load_json_strict(GRAVEYARD_FILE).get("nodes", [])
         g_ids = [n.get("id") for n in g_nodes]
         g_dups = sorted({i for i in g_ids if g_ids.count(i) > 1})
         if g_dups:
@@ -200,6 +197,19 @@ def main():
         warnings.append("graveyard.json 不存在，跳过校验")
     except Exception as e:
         errors.append(f"graveyard.json 解析失败: {e}")
+
+    # 3f. 校验文档里的 URL 模板与 contract.py 一致（模板改动容易漏文档）
+    print("校验 docs/integration.md 模板...")
+    try:
+        doc_text = open(INTEGRATION_DOC, "r", encoding="utf-8").read()
+        missing = [cap for cap, tpl in URL_CONTRACT.items() if tpl not in doc_text]
+        if missing:
+            errors.append(f"docs/integration.md 缺少/过期的模板: {missing}（以 scripts/contract.py 为准）")
+        print(f"  文档模板: {len(URL_CONTRACT) - len(missing)}/{len(URL_CONTRACT)} 一致")
+    except FileNotFoundError:
+        warnings.append("docs/integration.md 不存在，跳过模板一致性校验")
+    except Exception as e:
+        errors.append(f"docs/integration.md 读取失败: {e}")
 
     # 输出结果
     print(f"\n{'='*40}")
