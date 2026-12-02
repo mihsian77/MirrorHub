@@ -2,9 +2,11 @@
 """动态生成 README.md
 从 nodes.json / status.json / graveyard.json 读取最新数据，生成包含实时节点排行的 README
 """
-import json
 import os
-from datetime import datetime, timezone
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from jsonio import load_json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -12,12 +14,6 @@ STATUS_FILE = os.path.join(HERE, "..", "status.json")
 GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
 README_FILE = os.path.join(HERE, "..", "README.md")
 
-
-def load_json(path, default=None):
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return default if default is not None else {}
 
 
 def main():
@@ -213,7 +209,7 @@ MIT
     with open(README_FILE, "w", encoding="utf-8") as f:
         f.write(readme)
 
-    print(f"✅ README 已动态生成")
+    print("✅ README 已动态生成")
     print(f"  更新时间: {checked_at}")
     print(f"  在线节点: {len(online)}")
     print(f"  不稳定节点: {len(unstable)}")
