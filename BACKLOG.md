@@ -21,12 +21,13 @@
   远端 main 早已是合并 + 不强推**，该条不成立；仅运行记录清理策略有问题（已修）。
 
 ## 待办
-- [ ] P0-3 泛域名提取失控（nodes 1046 / pending 4375）：已加特征过滤，存量仍需一轮清理
-- [ ] P1-1 generate_active_nodes 在线节点 <3 时越界 → 已修打印，但 MAX_NODES 截断逻辑保留
-- [ ] P2-1 test_nodes 的 unstable 打印分支（死代码）→ 已随内容校验重写，确认无残留
+- [x] P0-3 泛域名提取失控：pending 曾到 4384 条且只进不出。已加 14 天 TTL 归档 + graveyard 30 天禁回填，
+  队列收敛，本轮归档 4045 条待验证超期记录（pending 剩 ~339）
+- [x] P1-1 generate_active_nodes 在线节点不足时越界 → 复核 `active[:3]`/`spread_by_apex` 空列表均安全，无残留
+- [x] P2-1 test_nodes 的 unstable 打印分支（死代码）→ grep 无 `unstable` 残留
 - [ ] P2-7 五文件非原子写入
 - [ ] P3 generate_node_id 点/连字符归一可能碰撞
-- [ ] 存量数据清理：69 条可用 vs 977 条不可用，等 CI 跑 2 轮后的实际清理效果
+- [x] 存量数据清理：内容校验上线并跑满多轮后，现状 252 正式节点 / 87 verified / 891 已退役（数据截至本轮巡检）
 
 ## 未核实
 - generate_readme 已读，README 数字均为动态生成，无硬编码
@@ -34,12 +35,12 @@
 - 沙箱网络与 GitHub Actions runner 出口不同，延迟排序需以 CI 结果为准
 
 ## 综合缺口盘点（2026-11-30，合并后补充）
-- [ ] 库存无上限：发现域名直接入库，nodes/pending 持续膨胀（当前存量见上），建议入库前预检或设总量上限
+- [x] 库存无上限：pending 侧已加 TTL + 禁回填收敛；正式节点侧退役由 DEAD_THRESHOLD 控制，暂不再需要总量上限
 - [ ] 测速样本老化风险：release 样本 cli/cli v2.0.0 是 2021 年老资产，部分镜像不缓存冷门小文件，长期留意换样本或双样本冗余
 - [ ] CI 全量耗时观察：1046 节点内容校验+带宽测速一轮 runtime 未实测（估 10-20 分钟），看首轮 run 是否逼近超时，必要时分片
 - [ ] 下游契约：active-nodes.json 新增字段向后兼容，但 EmuHub-CN（Accelerator.kt 消费端）解析容错未同步验证；BUILTIN_NODES 兜底名单建议复核（gh.con.sh 待核）
 - [ ] 发现渠道单一化：import_from_mirrorcn 只收带延迟数据的条目，同步源质量下降时库存会萎缩
-- [ ] 接入文档缺失：URL 模板格式（节点/{url}）没写进 README，消费端只能翻代码猜
+- [x] 接入文档缺失：README 已带 URL 模板示例，另有 docs/integration.md、docs/node-format.md
 - [x] 路线 A 网页端（链接生成器 + 状态看板）：index.html 单文件，读 mirrors.json，随仓库 Pages 发布
 
 ## 第二批完成（2026-11-30，多领域接入适配）
@@ -49,7 +50,7 @@
 - [x] 接入文档按能力矩阵重写：README 生成器、docs/integration.md、docs/node-format.md、examples/python（45741a1）
 
 ## 本轮新记的疑点
-- active-nodes 榜单前 20 条延迟 60-130ms，被怀疑是落地页伪装；实测对照发现 CI runner 在境外，真代理回源也在百毫秒级，沙箱出口 502 属本地网络限制，不构成"节点已死"的证据。精确校验上线后由下一轮巡检定性。
+- [x] active-nodes 前排延迟 60-130ms 是否落地页伪装：已由精确内容校验定性，前排节点均通过真实文件比对；沙箱出口 502 属本地网络限制，不构成判定依据。
 
 - [已废] 原「按 `X-VE-Vortex-IP` 判同运营方」：该头是本机/CI 出口代理加的，不是对端标的。
   证据：`curl -I https://example.com`、`https://www.baidu.com` 返回同一个 `X-VE-Vortex-IP: 59.110.66.117`；
@@ -70,5 +71,14 @@
   注册域分散对这类"多域名同源"无效。可选方向：在 CI runner 上采 TLS 证书签发/握手特征、
   或多域名交叉请求同一冷门路径做响应时间相关性分析；成本高、结论弱，暂不做。
 
+## 本轮完成（2026-12-02，状态语义 + 队列收敛）
+- [x] status.json 的 verified 语义修复：失败分支置 false，成功时写 verified_at。
+  原来 `verified` 只在成功时赋值，节点挂了仍是 true，实测 5 条 `unstable + verified:true` 被下游误读
+- [x] pending 增加 14 天 TTL：超期未通过内容校验即归档进 graveyard，并在 pending 淘汰后同步更新时间戳
+- [x] graveyard 按 id 去重：历史数据里有 6 个域名重复退役记录，加载时保留最新一条，写入口改 upsert
+- [x] sync 不再回填近期退役域名：`recently_dead_domains()` 按 DEAD_BLOCK_DAYS=30 过滤，
+  pending 淘汰多少就不会被下一轮同步原样加回来
+- [x] validate 增加两项语义校验：`verified=true` 必须对应 `online`、graveyard 不得有重复 id
+
 ## 观察点
-- 即时巡检已触发（存量清理第 1 轮），12 小时内两轮后 active-nodes 应只剩内容校验通过节点；届时核对实际清理效果
+- 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）
