@@ -16,11 +16,15 @@ import re
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 PENDING_FILE = os.path.join(HERE, "..", "pending.json")
+GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
+
+# 已退役域名在这么多天内不再回填 pending（与 update_status 的淘汰口径配套）
+DEAD_BLOCK_DAYS = 30
 SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
 
 # 非代理域名黑名单：GitHub 官方、包源、常见无关站点（generic 提取用）
@@ -196,8 +200,24 @@ def generate_node_id(domain: str) -> str:
     return domain.replace(".", "-").replace("/", "-").strip("-")
 
 
+def recently_dead_domains(graveyard, since_str):
+    """graveyard 里 removed_at >= since 的域名集合（用于阻止回填）"""
+    domains = set()
+    for node in graveyard.get("nodes", []):
+        removed_at = node.get("removed_at", "")
+        if not removed_at or removed_at < since_str:
+            continue
+        url = node.get("url", "").rstrip("/")
+        domain = re.sub(r'^https?://', '', url).split("/")[0].lower()
+        if domain:
+            domains.add(domain)
+    return domains
+
+
 def main():
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc)
+    now_str = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    block_since = (now - timedelta(days=DEAD_BLOCK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sources = load_json(SOURCES_FILE, {"sources": []})
     nodes_config = load_json(NODES_FILE, {"categories": {}})
     pending = load_json(PENDING_FILE, {"nodes": []})
@@ -214,7 +234,12 @@ def main():
         domain = re.sub(r'^https?://', '', url).split("/")[0].lower()
         existing_domains.add(domain)
 
-    print(f"已有节点域名: {len(existing_domains)} 个")
+    # graveyard 里的域名不再回填，否则 pending 淘汰多少、下一轮同步原样加回来
+    blocked_domains = recently_dead_domains(load_json(GRAVEYARD_FILE, {"nodes": []}), block_since)
+    existing_domains |= blocked_domains
+    blocked = len(blocked_domains)
+
+    print(f"已有节点域名: {len(existing_domains)} 个（其中 {blocked} 个为近期退役、不再回填）")
 
     new_domains = set()
     # 通道 1：来源清单
@@ -262,12 +287,12 @@ def main():
             "url": f"https://{domain}",
             "supports": ["release", "archive", "blob", "raw", "clone"],
             "category": "universal_proxy",
-            "added_at": now,
+            "added_at": now_str,
             "source": "auto_sync",
         })
         added += 1
 
-    pending["updated_at"] = now
+    pending["updated_at"] = now_str
     save_json(PENDING_FILE, pending)
 
     print(f"\n同步完成：发现 {len(new_domains)} 个新域名，加入 pending {added} 个")

@@ -21,6 +21,10 @@ UNSTABLE_THRESHOLD = 3
 DEAD_THRESHOLD = 28
 # 内容校验失败（返回 HTML 落地页/软 404）属于证伪，不必等满 7 天，连续 2 次即可退役
 CONTENT_REJECT_THRESHOLD = 2
+# 待验证队列里的域名多久没测通就归档（每 6 小时一轮，14 天约 56 轮）
+PENDING_TTL_DAYS = 14
+# graveyard 里的域名多久内不再重新回填 pending
+DEAD_BLOCK_DAYS = 30
 
 
 def load_json(path, default=None):
@@ -43,6 +47,11 @@ def main():
     status = load_json(STATUS_FILE, {"nodes": {}, "summary": {}})
     pending = load_json(PENDING_FILE, {"nodes": []})
     graveyard = load_json(GRAVEYARD_FILE, {"nodes": []})
+    # 历史数据里有同域名重复退役记录，按 id 保留最新一条，避免 graveyard 只增不收敛
+    _seen = {}
+    for _g in graveyard.get("nodes", []):
+        _seen[_g.get("id")] = _g
+    graveyard["nodes"] = list(_seen.values())
     test_results = load_json(TEST_RESULTS_FILE, {"results": []})
 
     changes = []  # 状态变化记录，用于飞书推送
@@ -77,6 +86,7 @@ def main():
                 old_status = entry["status"]
                 entry["status"] = "online"
                 entry["verified"] = bool(result.get("verified"))
+                entry["verified_at"] = now_str if entry["verified"] else None
                 latency = result.get("latency_ms")
                 entry["latency_ms"] = latency
                 entry["bandwidth_mbps"] = result.get("bandwidth_mbps")
@@ -92,7 +102,9 @@ def main():
                 if old_status in ("unstable", "offline"):
                     changes.append({"id": nid, "type": "recovered", "from": old_status, "to": "online", "latency": latency})
             else:
-                # 失败
+                # 失败：verified 只代表"上一次校验通过过"，状态变了就不能继续为真，
+                # 否则对外 status.json 里会出现 unstable + verified:true
+                entry["verified"] = False
                 entry["consecutive_failures"] = entry.get("consecutive_failures", 0) + 1
                 if not entry.get("first_failed_at"):
                     entry["first_failed_at"] = now_str
@@ -118,11 +130,16 @@ def main():
                 else:
                     entry["status"] = "unstable" if entry["consecutive_failures"] > 0 else "unverified"
 
+    # graveyard 按 id 去重写入，同一域名反复死掉/回填会重复追加
+    def graveyard_put(payload):
+        graveyard["nodes"] = [g for g in graveyard["nodes"] if g.get("id") != payload.get("id")]
+        graveyard["nodes"].append(payload)
+
     # 2. 处理彻底失效的节点：移入 graveyard，从 nodes.json 移除
     if dead_nodes:
         for nid, node, cat_name in dead_nodes:
             # 加入 graveyard
-            graveyard["nodes"].append({
+            graveyard_put({
                 **node,
                 "category": cat_name,
                 "removed_at": now_str,
@@ -140,6 +157,7 @@ def main():
     # 3. 处理 pending 节点：测速且校验通过才加入 nodes.json
     existing_ids = {n["id"] for c in nodes_config["categories"].values() for n in c["nodes"]}
     new_pending = []
+    expired_count = 0
     for node in pending["nodes"]:
         nid = node["id"]
         result = result_map.get(nid)
@@ -170,8 +188,24 @@ def main():
             }
             changes.append({"id": nid, "type": "new_node", "category": cat, "latency": result["latency_ms"]})
         else:
-            new_pending.append(node)
+            # 超期未通过就归档，否则 pending 只进不出，每轮都要重测全部存量
+            added_at = node.get("added_at")
+            try:
+                age_days = (now - datetime.strptime(added_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).days
+            except (TypeError, ValueError):
+                age_days = 0
+            if age_days >= PENDING_TTL_DAYS:
+                graveyard_put({
+                    **node,
+                    "removed_at": now_str,
+                    "reason": f"待验证超期 {age_days} 天未通过内容校验",
+                })
+                expired_count += 1
+            else:
+                new_pending.append(node)
     pending["nodes"] = new_pending
+    if expired_count:
+        graveyard["updated_at"] = now_str
     pending["updated_at"] = now_str
     nodes_config["total_nodes"] = sum(len(c["nodes"]) for c in nodes_config["categories"].values())
 
@@ -210,7 +244,9 @@ def main():
     print(f"  ✅ 在线: {status['summary']['online']}")
     print(f"  ⚠️ 不稳定: {status['summary']['unstable']}")
     print(f"  ❌ 未验证: {status['summary']['unverified']}")
-    print(f"  ⚰️ 已失效(移入graveyard): {len(graveyard['nodes'])}")
+    if expired_count:
+        print(f"  🗄️  待验证超期归档: {expired_count} 个（{PENDING_TTL_DAYS} 天未通过）")
+    print(f"  ⚰️ 本轮退役: {len(dead_nodes)} 个，graveyard 累计 {len(graveyard['nodes'])} 条")
     if changes:
         print(f"\n状态变化 ({len(changes)} 项):")
         for c in changes:
