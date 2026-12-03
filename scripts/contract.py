@@ -15,3 +15,20 @@ URL_CONTRACT = {
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}",
 }
+
+# nodes.json 里通用前缀代理的默认模板；只有这一类才吃上面 URL_CONTRACT 的拼法
+DEFAULT_PROXY_TEMPLATE = "{node_url}/{github_url}"
+
+
+def is_contract_form(default_template):
+    """类目默认模板是否就是「节点域名 + 原始 GitHub URL」的通用前缀形态。
+
+    cdn_raw（jsDelivr 那类）用的是 /gh/{owner}/{repo}@{ref}/{path}，套通用模板必然 404，
+    不能混进 active-nodes.json 这种「拉下来直接按 contract 拼」的列表里。
+    """
+    return (default_template or "").strip() == DEFAULT_PROXY_TEMPLATE
+
+
+def node_template(cat_cfg, node):
+    """节点实际使用的 URL 模板：节点自带的优先，否则用类目默认。"""
+    return node.get("url_template") or cat_cfg.get("default_url_template")

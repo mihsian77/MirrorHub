@@ -21,6 +21,8 @@ MirrorHub 节点数据采用 **MIT 协议**开源，欢迎自由接入使用，�
 
 只包含通过内容校验的在线节点，按真实延迟排序，条数上限见返回体里的 `total_online`，每轮巡检自动更新。**只做下载、不区分能力的项目拉这一个就够了。**
 
+这个列表只收**通用前缀代理**（`域名 + 原始 GitHub URL` 拼法），所以直接用 `contract` 里的模板拼就行。URL 形态不同的节点（jsDelivr 那类 CDN 直连）不在这里，见下面的 `mirrors.json`。
+
 ```
 https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
 ```
@@ -67,10 +69,16 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
   "nodes": [
     {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com",
      "category": "universal_proxy", "latency_ms": 900,
-     "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"]}
+     "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"],
+     "url_template": "{node_url}/{github_url}"},
+    {"id": "jsdelivr-cdn", "url": "https://cdn.jsdelivr.net", "domain": "cdn.jsdelivr.net",
+     "category": "cdn_raw", "latency_ms": 100, "bandwidth_mbps": null, "capabilities": ["raw"],
+     "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"}
   ]
 }
 ```
+
+**每个节点都带 `url_template`：有它就按它拼，别套 `contract` 里的通用模板。** 两者占位符不同——节点模板用 `{node_url}`（节点地址）和 `{owner}` / `{repo}` / `{ref}` / `{path}` / `{github_url}`，通用模板用 `{node}`。模板自己写了 `https://` 前缀的，`{node_url}` 只填域名，否则填完整 url。
 
 `capabilities` 是在巡检里实测出来的，不是节点自己声明：raw / release / clone / api 四类分别用固定样本打过一次。**拿到列表后按自己需要的那个能力过滤，别假设 universal_proxy 一定全支持。**
 
@@ -109,10 +117,11 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 ```
 1. 拉取 active-nodes.json（只要下载）或 mirrors.json（要按能力区分）
 2. 检查 attribution_required，在 UI 中显示 attribution_text
-3. nodes 数组已按 latency_ms 升序排列，按需要取前若干个作为候选
-4. 需要特定能力时先按 capabilities 过滤，再排序取候选
-5. 下载时依次尝试，失败自动切换下一个
-6. 全部失败时回退到直连 GitHub
+3. 节点带 url_template 的按它拼（`{node_url}` 是节点地址），不带的才套 contract 默认模板
+4. nodes 数组已按 latency_ms 升序排列，按需要取前若干个作为候选
+5. 需要特定能力时先按 capabilities 过滤，再排序取候选
+6. 下载时依次尝试，失败自动切换下一个
+7. 全部失败时回退到直连 GitHub
 ```
 
 失败切换的判定不要只看 HTTP 状态码：镜像站返回落地页、软 404 也是 200。至少要确认响应体是目标文件（大小合理、内容开头符合预期），否则换下一个。

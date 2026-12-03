@@ -53,8 +53,34 @@ def is_html(text):
     return head.startswith("<!doctype") or head.startswith("<html") or "<html" in head
 
 
-def check_raw(node, timeout):
-    url = f"{node}/{RAW_SAMPLE}"
+def render(template, node, with_github_url):
+    """按节点模板拼样本 URL；with_github_url=True 用 {github_url}，否则拆成 owner/repo/ref/path"""
+    if with_github_url:
+        return template.format(node_url=node_url_for(node, template),
+                               github_url=RAW_SAMPLE if with_github_url == "raw" else RELEASE_SAMPLE)
+    return template.format(node_url=node_url_for(node, template),
+                           owner="octocat", repo="Hello-World", ref="master", path="README")
+
+
+def node_url_for(node, template):
+    """模板自己带协议时（https://{node_url}/...）传裸域名，否则传完整 url"""
+    t = template.lstrip()
+    if t.startswith("https://{node_url") or t.startswith("http://{node_url"):
+        return re.sub(r"^https?://", "", node).rstrip("/")
+    return node.rstrip("/")
+
+
+def sample_url(node, template, kind):
+    """kind: raw / release。模板为空时按 contract 的通用前缀形态拼。"""
+    if not template or "{github_url}" in template:
+        return node.rstrip("/") + "/" + (RAW_SAMPLE if kind == "raw" else RELEASE_SAMPLE)
+    if kind == "raw":
+        return render(template, node, False)
+    return None  # 非通用代理（如 cdn_raw）没有 release 形态
+
+
+def check_raw(node, timeout, template=None):
+    url = sample_url(node, template, "raw")
     status, body, ms, err = fetch(url, timeout, 2048)
     if err:
         return dict(cap="raw", url=url, ok=False, ms=ms, reason=err, status=str(status))
@@ -68,8 +94,10 @@ def check_raw(node, timeout):
     return dict(cap="raw", url=url, ok=reason is None, ms=ms, reason=reason, status=str(status))
 
 
-def check_release(node, timeout):
-    url = f"{node}/{RELEASE_SAMPLE}"
+def check_release(node, timeout, template=None):
+    url = sample_url(node, template, "release")
+    if url is None:
+        return dict(cap="release", url="", ok=True, skipped=True, ms=0, reason=None, status="-")
     status, body, ms, err = fetch(url, timeout, RELEASE_MAX)
     if err:
         return dict(cap="release", url=url, ok=False, ms=ms, reason=err, status=str(status))
@@ -88,13 +116,14 @@ def check_release(node, timeout):
     return dict(cap="release", url=url, ok=reason is None, ms=ms, reason=reason, status=str(status))
 
 
-def check_node(node, timeout):
-    results = [check_raw(node, timeout), check_release(node, timeout)]
-    ok = any(r["ok"] for r in results)
+def check_node(node, timeout, template=None):
+    results = [check_raw(node, timeout, template), check_release(node, timeout, template)]
+    ok = any(r["ok"] and not r.get("skipped") for r in results)
     return dict(node=node, ok=ok, checks=results)
 
 
 def load_nodes_from_mirrors(path, node_id):
+    """返回 [{url, template}]；有 url_template 的节点必须按它拼，不能套默认模板"""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     nodes = data.get("nodes") or []
@@ -102,7 +131,13 @@ def load_nodes_from_mirrors(path, node_id):
         nodes = [n for n in nodes if n.get("id") == node_id]
         if not nodes:
             sys.exit(f"mirrors.json 里没有 id={node_id}")
-    return [n["url"] for n in nodes]
+    out = []
+    for n in nodes:
+        url = n["url"]
+        if not url.startswith("http"):
+            url = "https://" + url
+        out.append(dict(url=url.rstrip("/"), template=n.get("url_template")))
+    return out
 
 
 def main():
@@ -114,13 +149,13 @@ def main():
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     args = ap.parse_args()
 
-    targets = list(args.nodes)
+    targets = [dict(url=t.rstrip("/"), template=None) for t in args.nodes]
     if args.from_file:
         targets += load_nodes_from_mirrors(args.from_file, args.node_id)
     if not targets:
         ap.error("至少给一个节点 URL，或用 --from mirrors.json")
 
-    out = [check_node(t.rstrip("/"), args.timeout) for t in targets]
+    out = [check_node(t["url"], args.timeout, t["template"]) for t in targets]
 
     if args.json:
         print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -128,6 +163,9 @@ def main():
         for item in out:
             print(f"{'PASS' if item['ok'] else 'FAIL'}  {item['node']}")
             for c in item["checks"]:
+                if c.get("skipped"):
+                    print(f"  [skip] {c['cap']:<7} 该节点不支持这种 URL 形态")
+                    continue
                 mark = "ok  " if c["ok"] else "fail"
                 print(f"  [{mark}] {c['cap']:<7} http={c['status']:<4} {c['ms']:>4}ms"
                       + (f"  reason={c['reason']}" if c["reason"] else ""))
