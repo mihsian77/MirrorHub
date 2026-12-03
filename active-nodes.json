@@ -8,7 +8,7 @@
   "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
   "updated_at": "2026-12-03T00:48:24Z",
   "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
-  "selection_policy": "按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
+  "selection_policy": "只收录通用前缀代理（域名 + 原始 GitHub URL 拼法），可用 contract 里的模板直接拼接；CDN 直连类节点（URL 形态不同）只在 mirrors.json 提供。按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
   "schema_version": "1",
   "contract": {
     "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
@@ -16,7 +16,7 @@
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
-  "total_verified": 87,
+  "total_verified": 82,
   "distinct_domains": 20,
   "total_online": 20,
   "nodes": [
@@ -33,19 +33,6 @@
         "release",
         "clone",
         "api"
-      ],
-      "verified": true
-    },
-    {
-      "id": "jsdelivr-cdn",
-      "name": "jsDelivr CDN",
-      "domain": "cdn.jsdelivr.net",
-      "apex": "jsdelivr.net",
-      "category": "cdn_raw",
-      "latency_ms": 82,
-      "bandwidth_mbps": null,
-      "capabilities": [
-        "raw"
       ],
       "verified": true
     },
@@ -315,6 +302,21 @@
       "category": "universal_proxy",
       "latency_ms": 138,
       "bandwidth_mbps": 2.01,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true
+    },
+    {
+      "id": "gh-monlor-com",
+      "name": "GH Monlor",
+      "domain": "gh.monlor.com",
+      "apex": "monlor.com",
+      "category": "universal_proxy",
+      "latency_ms": 141,
+      "bandwidth_mbps": 1.08,
       "capabilities": [
         "raw",
         "release",

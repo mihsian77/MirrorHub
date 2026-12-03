@@ -12,6 +12,7 @@
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
+  "url_template_policy": "节点带 url_template 时必须按它拼：{node_url} 换成节点 url，{github_url} 换成原始 GitHub URL，{owner}/{repo}/{ref}/{path} 按需替换。没带 url_template 的节点才套 contract 里的默认模板；cdn_raw（jsDelivr 这类）用 /gh/{owner}/{repo}@{ref}/{path}，套默认模板会 404。",
   "count": 87,
   "by_capability": {
     "raw": 86,
@@ -32,7 +33,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "v6-gh-proxy-org",
@@ -46,7 +48,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "v4-gh-proxy-org",
@@ -60,7 +63,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "jsdelivr-cdn",
@@ -71,7 +75,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"
     },
     {
       "id": "jsdelivr-testingcf",
@@ -82,7 +87,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"
     },
     {
       "id": "edgeone-gh-proxy-org",
@@ -96,7 +102,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "axisnow-gh-proxy-org",
@@ -110,7 +117,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "cdn-gh-proxy-com",
@@ -124,7 +132,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghp-keleyaa-com",
@@ -138,7 +147,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-880824-xyz",
@@ -151,7 +161,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "edgeone-gh-proxy-com",
@@ -165,7 +176,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-zzrbk-xyz",
@@ -178,7 +190,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "git-820828-xyz",
@@ -191,7 +204,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-788787-xyz",
@@ -204,7 +218,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-404cafe-fun",
@@ -217,7 +232,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-996986-xyz",
@@ -230,7 +246,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-boringhex-top",
@@ -243,7 +260,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "hub-ddayh-com",
@@ -256,7 +274,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "proxy-baguoyuyan-com",
@@ -269,7 +288,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "git-951959483-xyz",
@@ -282,7 +302,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gp-871201-xyz",
@@ -295,7 +316,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-ihnic-com",
@@ -308,7 +330,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-198962-xyz",
@@ -321,7 +344,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-imciel-com",
@@ -334,7 +358,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "tvv-tw",
@@ -348,7 +373,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-proxy-com",
@@ -362,7 +388,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-shiina-rimo-cafe",
@@ -375,7 +402,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-proxy-org",
@@ -389,7 +417,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-monlor-com",
@@ -402,7 +431,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-xzhouqd-com",
@@ -415,7 +445,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "jiashu-1win-eu-org",
@@ -429,7 +460,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "hk-gh-proxy-com",
@@ -443,7 +475,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-cxkpro-top",
@@ -456,7 +489,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ggg-clwap-dpdns-org",
@@ -469,7 +503,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "jsdelivr-gcore",
@@ -480,7 +515,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"
     },
     {
       "id": "github-mlmle-cn",
@@ -493,7 +529,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-chjina-com",
@@ -506,7 +543,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "cors-isteed-cc",
@@ -519,7 +557,8 @@
         "api",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "v6-gh-proxy-com",
@@ -533,7 +572,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-lsdfxdk-nyc-mn",
@@ -546,7 +586,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "fastgit-cc",
@@ -559,7 +600,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-1ms-xx-kg",
@@ -572,7 +614,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-sakuramoe-dev",
@@ -585,7 +628,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-crdz-eu-org",
@@ -598,7 +642,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-223456-xyz",
@@ -611,7 +656,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "cdn-crashmc-com",
@@ -625,7 +671,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-cnxiaobai-com",
@@ -638,7 +685,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-idayer-com",
@@ -651,7 +699,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghfast-top",
@@ -664,7 +713,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "jsdelivr-fastly",
@@ -675,7 +725,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"
     },
     {
       "id": "jsdelivr-originfastly",
@@ -686,7 +737,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"
     },
     {
       "id": "ghproxy-mirror-skybyte-me",
@@ -699,7 +751,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gitproxy-mrhjx-cn",
@@ -712,7 +765,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "proxy-gitwarp-top",
@@ -725,7 +779,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "fastfile-asfd-cn",
@@ -739,7 +794,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "getgit-love8yun-eu-org",
@@ -752,7 +808,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-vip",
@@ -766,7 +823,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-it",
@@ -779,7 +837,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-ddlc-top",
@@ -791,7 +850,8 @@
       "capabilities": [
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-noki-icu",
@@ -805,7 +865,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghm-078465-xyz",
@@ -819,7 +880,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-proxy-memory-echoes-cn",
@@ -833,7 +895,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-dpik-top",
@@ -847,7 +910,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "cfkua-wokaotianshi-eu-org",
@@ -861,7 +925,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-padao-fun",
@@ -874,7 +939,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "git-yylx-win",
@@ -888,7 +954,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-stevenzxs-cn",
@@ -901,7 +968,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-noki-eu-org",
@@ -915,7 +983,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-39-al",
@@ -928,7 +997,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-dpik-top",
@@ -941,7 +1011,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "hub-glowp-xyz",
@@ -954,7 +1025,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-ednovas-xyz",
@@ -967,7 +1039,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-net",
@@ -978,7 +1051,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "raw"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gitproxy-127731-xyz",
@@ -992,7 +1066,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-053000-xyz",
@@ -1005,7 +1080,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghfile-geekertao-top",
@@ -1018,7 +1094,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-sixyin-com",
@@ -1031,7 +1108,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "git-669966-xyz",
@@ -1044,7 +1122,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "git-tangbai-cc",
@@ -1057,7 +1136,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "github-xxlab-tech",
@@ -1070,7 +1150,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "web-archive-org",
@@ -1083,7 +1164,8 @@
         "api",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "wget-la",
@@ -1096,7 +1178,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "g-blfrp-cn",
@@ -1109,7 +1192,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "gh-nxnow-top",
@@ -1122,7 +1206,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "free-cn-eu-org",
@@ -1133,7 +1218,8 @@
       "bandwidth_mbps": null,
       "capabilities": [
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "ghproxy-monkeyray-net",
@@ -1146,7 +1232,8 @@
         "clone",
         "raw",
         "release"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     },
     {
       "id": "proxy-yaoyaoling-net",
@@ -1158,7 +1245,8 @@
       "capabilities": [
         "clone",
         "raw"
-      ]
+      ],
+      "url_template": "{node_url}/{github_url}"
     }
   ]
 }
