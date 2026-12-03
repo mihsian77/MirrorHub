@@ -9,9 +9,15 @@ permissions:
   contents: write
   actions: write
 
+# 定时任务之间不重叠，上一轮没跑完就跳过这一轮，避免两个 run 同时改数据
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+
 jobs:
   health-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +54,12 @@ jobs:
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
         run: python3 scripts/notify_feishu.py
+
+      - name: 6b. 失败告警
+        if: failure()
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+        run: python3 scripts/notify_feishu.py --failure "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: 7. 提交更新
         run: |

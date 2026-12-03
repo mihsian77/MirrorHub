@@ -89,5 +89,12 @@
 - [x] `active-nodes.json` 补 `schema_version`，与 `mirrors.json` 同源（都在 contract.py）
 - [x] 清死代码：未用 import、`update_status` 里没用的 `prev`、`test_nodes` 里没用的 `text`、无占位符 f-string
 
+## 本轮完成（2026-12-03，测试与流水线加固）
+- [x] 补 22 条离线单元测试（`tests/`），覆盖 apex 归一、spread_by_apex、jsonio 原子写、
+  `_verify` 四类内容判定、verified 清理、pending TTL、graveyard 去重、validate 语义校验
+- [x] 新增 `ci-test.yml`：push main / PR 时跑 pytest，10 分钟超时，纯离线
+- [x] `health-check.yml` 加 `timeout-minutes: 30`、concurrency 锁（不取消在跑的那轮）、
+  `if: failure()` 失败告警步骤；`notify_feishu.py` 增加 `--failure` 模式
+
 ## 观察点
 - 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）
