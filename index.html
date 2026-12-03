@@ -284,11 +284,28 @@
     return l.length >= 2 ? l.slice(-2).join('.') : (host||'');
   }
 
+  function bareHost(u){ return (u||'').replace(/^https?:\/\//,'').replace(/\/$/,''); }
+
+  // 节点自带的 url_template 优先：cdn_raw（jsDelivr）用 /gh/{owner}/{repo}@{ref}/{path}，
+  // 套通用前缀模板会拼出 404。返回 null 表示这个节点不支持当前形态。
+  function templateFor(n, cap){
+    const contract = data.contract || {};
+    const t = n.url_template;
+    if(t){
+      const supports = (cap === 'raw' && /\{path\}/.test(t)) || /\{github_url\}/.test(t);
+      if(supports){
+        const base = n.url && n.url.indexOf('http') === 0 ? n.url : 'https://' + (n.url || n.domain);
+        return {tpl:t, base: /^https?:\/\/\{node_url/.test(t) ? bareHost(base) : base.replace(/\/$/,'')};
+      }
+    }
+    const c = contract[cap];
+    if(!c) return null;
+    return {tpl:c, base: n.url};
+  }
+
   function buildCandidates(info){
     if(!data) return [];
-    const contract = data.contract || {};
-    const tpl = contract[info.cap];
-    if(!tpl) return [];
+    if(!(data.contract || {})[info.cap]) return [];
     const nodes = (data.nodes||[]).filter(n => (n.capabilities||[]).includes(info.cap));
     nodes.sort((a,b) => (a.latency_ms||99999) - (b.latency_ms||99999));
 
@@ -305,7 +322,9 @@
       for(const [, list] of groups){
         if(depth >= list.length) continue;
         const n = list[depth];
-        const url = fillTemplate(tpl, Object.assign({node:n.url}, info));
+        const t = templateFor(n, info.cap);
+        if(!t) continue;
+        const url = fillTemplate(t.tpl, Object.assign({node:t.base, node_url:t.base}, info));
         if(url) picked.push({url, latency:n.latency_ms, domain:n.domain});
         progressed = true;
         if(picked.length >= LIMIT) break;

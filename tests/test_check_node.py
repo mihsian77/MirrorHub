@@ -22,7 +22,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path.startswith("/suspend"):
+        if self.path.startswith("/nothing"):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path.startswith("/gh/"):
+            body = b"Hello World!" if "README" in self.path else b"whatever"
+        elif self.path.startswith("/suspend"):
             body = b"Suspent due to abuse report."
         elif self.path.startswith("/landing"):
             body = b"<!DOCTYPE html><html><body>proxy</body></html>"
@@ -73,3 +80,27 @@ def test_unreachable():
     r = check_node.check_node("http://127.0.0.1:1", 2)
     assert r["ok"] is False
     assert all(c["reason"] and c["reason"] != "content_mismatch" for c in r["checks"])
+
+
+def test_node_url_for_strips_scheme_when_template_has_it():
+    assert check_node.node_url_for("https://cdn.jsdelivr.net",
+                                   "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}") == "cdn.jsdelivr.net"
+    assert check_node.node_url_for("https://gh-proxy.com",
+                                   "{node_url}/{github_url}") == "https://gh-proxy.com"
+
+
+def test_custom_template_raw_only(server):
+    # jsDelivr 形态：/{repo}@ref/path，不支持 release；release 记为 skip，不能算通过
+    node = server + "/gh"
+    r = check_node.check_node(node, 5, template="{node_url}/gh/{owner}/{repo}@{ref}/{path}")
+    assert r["checks"][0]["ok"] is True
+    assert r["checks"][1].get("skipped") is True
+    assert r["ok"] is True
+
+
+def test_skip_does_not_mask_failure(server):
+    # raw 挂在不存在路径上 → raw 失败；release 被 skip，整体必须判失败
+    r = check_node.check_node(server, 5, template="{node_url}/nothing/{owner}/{repo}@{ref}/{path}")
+    assert r["checks"][0]["ok"] is False
+    assert r["checks"][1].get("skipped") is True
+    assert r["ok"] is False

@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex
 from jsonio import load_json_strict
-from contract import URL_CONTRACT
+from contract import URL_CONTRACT, is_contract_form
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -104,8 +104,11 @@ def main():
     # 3b. 校验 active-nodes.json：对外接口只允许校验通过的节点
     print("校验 active-nodes.json...")
     node_urls = {}
+    contract_cats = set()
     if config:
-        for c in config["categories"].values():
+        for name, c in config["categories"].items():
+            if is_contract_form(c.get("default_url_template")):
+                contract_cats.add(name)
             for n in c["nodes"]:
                 node_urls[n["id"]] = n["url"]
     try:
@@ -118,6 +121,9 @@ def main():
                 errors.append(f"active-nodes 含未通过内容校验的节点: {nid}")
             if nid not in node_urls:
                 errors.append(f"active-nodes 节点 {nid} 不在 nodes.json 中")
+            elif n.get("category") not in contract_cats:
+                # 这类 URL 形态跟 contract 模板不同（jsDelivr 的 /gh/...），下游照模板拼会 404
+                errors.append(f"active-nodes 混入非契约形态类目: {nid}({n.get('category')})")
             elif statuses.get(nid, {}).get("status") != "online":
                 warnings.append(f"active-nodes 节点 {nid} 当前状态不是 online")
         if active.get("total_online") != len(active_nodes):

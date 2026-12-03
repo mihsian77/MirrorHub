@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex, spread_by_apex
 from jsonio import load_json, save_json
-from contract import SCHEMA_VERSION, URL_CONTRACT
+from contract import SCHEMA_VERSION, URL_CONTRACT, is_contract_form
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -25,9 +25,12 @@ def main():
     config = load_json(NODES_FILE, {"categories": {}})
     status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
 
-    # 展平所有节点
+    # 展平所有节点；只收「域名 + 原始 URL」形态的类目
+    # cdn_raw（jsDelivr 等）不吃 contract 里的默认模板，混进来下游拼出来就是 404
     all_nodes = {}
     for cat_name, cat in config["categories"].items():
+        if not is_contract_form(cat.get("default_url_template")):
+            continue
         for n in cat["nodes"]:
             all_nodes[n["id"]] = (cat_name, n)
 
@@ -71,7 +74,7 @@ def main():
         "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
-        "selection_policy": "按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
+        "selection_policy": "只收录通用前缀代理（域名 + 原始 GitHub URL 拼法），可用 contract 里的模板直接拼接；CDN 直连类节点（URL 形态不同）只在 mirrors.json 提供。按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
         "schema_version": SCHEMA_VERSION,
         "contract": URL_CONTRACT,
         "total_verified": total_verified,

@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json, save_json
-from contract import SCHEMA_VERSION, URL_CONTRACT
+from contract import SCHEMA_VERSION, URL_CONTRACT, node_template
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
@@ -27,14 +27,14 @@ def main():
     index = {}
     for cat_name, cat in config["categories"].items():
         for n in cat["nodes"]:
-            index[n["id"]] = (cat_name, n)
+            index[n["id"]] = (cat_name, n, cat)
 
     nodes = []
     seen_domains = set()
     for nid, e in status["nodes"].items():
         if e.get("status") != "online" or not e.get("verified") or nid not in index:
             continue
-        cat, n = index[nid]
+        cat, n, cat_cfg = index[nid]
         domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
         if domain in seen_domains:
             continue
@@ -47,6 +47,7 @@ def main():
             "latency_ms": e.get("avg_latency_ms") or e.get("latency_ms"),
             "bandwidth_mbps": e.get("bandwidth_mbps"),
             "capabilities": sorted(set(e.get("capabilities") or [])),
+            "url_template": node_template(cat_cfg, n),
         })
 
     nodes.sort(key=lambda x: (x["latency_ms"] or 99999))
@@ -67,6 +68,10 @@ def main():
                            "返回落地页、软 404 或内容不符的一律不收录。",
         "usage_policy": "欢迎接入使用，请在产品 UI 中保留来源声明；二次分发需遵守 MIT 协议。",
         "contract": URL_CONTRACT,
+        "url_template_policy": "节点带 url_template 时必须按它拼：{node_url} 换成节点 url，"
+                               "{github_url} 换成原始 GitHub URL，{owner}/{repo}/{ref}/{path} 按需替换。"
+                               "没带 url_template 的节点才套 contract 里的默认模板；cdn_raw（jsDelivr 这类）"
+                               "用 /gh/{owner}/{repo}@{ref}/{path}，套默认模板会 404。",
         "count": len(nodes),
         "by_capability": by_cap,
         "nodes": nodes,
