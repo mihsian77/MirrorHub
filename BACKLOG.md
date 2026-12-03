@@ -96,5 +96,13 @@
 - [x] `health-check.yml` 加 `timeout-minutes: 30`、concurrency 锁（不取消在跑的那轮）、
   `if: failure()` 失败告警步骤；`notify_feishu.py` 增加 `--failure` 模式
 
+## 本轮完成（2026-12-03，节点自检 CLI）
+- [x] `tools/check-node.py`：单文件、无依赖，按契约拼 raw/release 样本 URL 做真实内容比对，
+  输出 HTTP 状态/耗时/失败原因，`--from mirrors.json --id` 可直接查榜单节点
+- [x] 实锤：`gh.con.sh`（EmuHub-CN 兜底名单里那个）返回 200，正文是
+  `Suspent due to abuse report. @ 2024 gh.con.sh`，服务早已停用——只看状态码会当成可用节点，
+  下游兜底名单需要换掉
+- [x] 4 条用例覆盖 CLI：正常节点、200 但正文不对、HTML 落地页、连不上
+
 ## 观察点
 - 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）
