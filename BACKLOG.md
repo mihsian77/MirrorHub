@@ -104,5 +104,14 @@
   下游兜底名单需要换掉
 - [x] 4 条用例覆盖 CLI：正常节点、200 但正文不对、HTML 落地页、连不上
 
+## 本轮完成（2026-12-03，URL 形态契约）
+- [x] `contract.py` 加 `is_contract_form` / `node_template`：只有「域名 + 原始 URL」形态的类目能用
+  contract 默认模板
+- [x] `active-nodes.json` 剔除 cdn_raw（jsDelivr 等），`validate.py` 加了对应拦截
+- [x] `mirrors.json` 每节点输出 `url_template` + `url_template_policy`，文档写明占位符差异
+  与「模板自带 https:// 时 {node_url} 只填域名」
+- [x] `tools/check-node.py`、`index.html` 按节点模板拼；页面实测 raw 链接得到
+  `https://cdn.jsdelivr.net/gh/octocat/Hello-World@master/README`，该地址 200 且内容正确
+
 ## 观察点
 - 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）
