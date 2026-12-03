@@ -288,6 +288,15 @@
 
   // 节点自带的 url_template 优先：cdn_raw（jsDelivr）用 /gh/{owner}/{repo}@{ref}/{path}，
   // 套通用前缀模板会拼出 404。返回 null 表示这个节点不支持当前形态。
+  // 节点模板里的 {github_url} 要填原始 GitHub 地址，由解析结果反推
+  function githubUrl(info){
+    if(info.cap === 'raw')  return 'https://raw.githubusercontent.com/'+info.owner+'/'+info.repo+'/'+info.ref+'/'+info.path;
+    if(info.cap === 'release') return 'https://github.com/'+info.owner+'/'+info.repo+'/releases/download/'+info.tag+'/'+info.file;
+    if(info.cap === 'clone') return 'https://github.com/'+info.owner+'/'+info.repo+'.git';
+    if(info.cap === 'api')   return 'https://api.github.com/'+(info.path||'');
+    return '';
+  }
+
   function templateFor(n, cap){
     const contract = data.contract || {};
     const t = n.url_template;
@@ -324,7 +333,7 @@
         const n = list[depth];
         const t = templateFor(n, info.cap);
         if(!t) continue;
-        const url = fillTemplate(t.tpl, Object.assign({node:t.base, node_url:t.base}, info));
+        const url = fillTemplate(t.tpl, Object.assign({node:t.base, node_url:t.base, github_url:githubUrl(info)}, info));
         if(url) picked.push({url, latency:n.latency_ms, domain:n.domain});
         progressed = true;
         if(picked.length >= LIMIT) break;
