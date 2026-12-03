@@ -4,6 +4,7 @@
 """
 import json
 import os
+import sys
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +38,19 @@ def send_feishu(title: str, lines: list) -> bool:
         return False
 
 
+def notify_failure(run_url=""):
+    """巡检失败告警：数据没更新，避免静默失效"""
+    lines = ["本次巡检没有跑完，数据未更新，下一轮会重试"]
+    if run_url:
+        lines.append(f"run: {run_url}")
+    send_feishu("[MirrorHub] 健康检查失败", lines)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--failure":
+        notify_failure(sys.argv[2] if len(sys.argv) > 2 else "")
+        return
+
     if not os.path.exists(CHANGES_FILE):
         print("无 changes.json，跳过")
         return
