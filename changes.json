@@ -1,20 +1,28 @@
 {
-  "generated_at": "2026-12-03T01:01:02Z",
+  "generated_at": "2026-12-03T06:21:05Z",
   "changes": [
     {
-      "id": "proxy-vvvv-ee",
-      "type": "recovered",
-      "from": "unstable",
-      "to": "online",
-      "latency": 383
-    },
-    {
-      "id": "front-com",
+      "id": "104-com-tw",
       "type": "dead",
       "from": "unstable",
       "to": "dead",
-      "failures": 19,
-      "reason": "内容校验不通过"
+      "failures": 28,
+      "reason": "连续测速失败"
+    },
+    {
+      "id": "rork-com",
+      "type": "dead",
+      "from": "unstable",
+      "to": "dead",
+      "failures": 28,
+      "reason": "连续测速失败"
+    },
+    {
+      "id": "gitclone-com",
+      "type": "recovered",
+      "from": "unstable",
+      "to": "online",
+      "latency": 5519
     }
   ]
 }
