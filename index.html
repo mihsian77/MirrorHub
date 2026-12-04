@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MirrorHub · GitHub 加速节点</title>
+<link rel="icon" href="data:,">
 <style>
   :root{
     --bg:#0b0d12; --panel:#141821; --panel-2:#181d28; --line:#242c3a;
@@ -69,6 +70,25 @@
   .copy:hover{color:var(--txt);border-color:#38445c}
   .copy.ok{color:var(--accent-2);border-color:rgba(56,217,169,.5)}
   .empty{color:var(--dim);font-size:12.5px;padding:12px 2px}
+
+  .rel-list{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+  .rel{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .rel-head{cursor:pointer;user-select:none}
+  .rel-head .caret{font-family:var(--mono);font-size:11px;color:var(--dim);width:10px;flex:none}
+  .rel.collapsed .assets{display:none}
+  .assets{margin-top:2px}
+  .rel-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .rel-head .tagline{font-family:var(--mono);font-size:12.5px;color:#cfe0ff}
+  .rel-head .meta{font-size:11.5px;color:var(--dim);margin-left:auto;white-space:nowrap}
+  .asset{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #1c2230}
+  .asset:first-of-type{border-top:none}
+  .asset .nm{flex:1;min-width:0;font-family:var(--mono);font-size:12px;color:var(--txt);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .asset .sz{font-family:var(--mono);font-size:11px;color:var(--dim);flex:none}
+  .asset .copy{flex:none}
+  .asset .src{flex:none;font-size:11px;color:var(--dim)}
+  .asset .src:hover{color:var(--txt);text-decoration:none}
+  .rel .empty{padding:4px 0}
 
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
   .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
@@ -136,6 +156,20 @@
       </div>
       <div class="parsed" id="parsed"></div>
       <div class="out" id="output"></div>
+    </div>
+  </section>
+
+  <!-- ===== 项目产物 ===== -->
+  <section>
+    <h2>项目产物</h2>
+    <p class="hint">输入仓库（<code>owner/repo</code> 或 GitHub 地址），经支持 api 的节点拉最近几个 Release，点复制拿到加速后的下载链接。节点配额用尽会自动换下一个。</p>
+    <div class="card">
+      <div class="row">
+        <input type="text" id="repoInput" placeholder="cli/cli" spellcheck="false">
+        <button class="btn btn-primary" id="releasesBtn">拉取</button>
+      </div>
+      <div class="parsed" id="relStatus"></div>
+      <div class="rel-list" id="relList"></div>
     </div>
   </section>
 
@@ -368,6 +402,131 @@
     ).join('');
   }
 
+  // ---- 项目产物：经节点拉 GitHub API ----
+  const API_TIMEOUT = 8000;
+
+  function nodeBase(n){
+    const u = n.url || ('https://' + n.domain);
+    return u.indexOf('http') === 0 ? u.replace(/\/$/,'') : 'https://' + u.replace(/\/$/,'');
+  }
+
+  function apiNodes(){
+    return (data && data.nodes || [])
+      .filter(n => (n.capabilities||[]).includes('api'))
+      .sort((a,b) => (a.latency_ms||99999) - (b.latency_ms||99999));
+  }
+
+  async function fetchWith(url, timeout){
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout);
+    try{
+      const r = await fetch(url, {signal: ctl.signal, headers: {'Accept':'application/vnd.github+json'}});
+      clearTimeout(timer);
+      if(!r.ok) return {status: r.status};
+      return {json: await r.json(), status: 200};
+    }catch(e){
+      clearTimeout(timer);
+      return {status: 0};
+    }
+  }
+
+  async function fetchApi(path){
+    const tried = [];
+    for(const n of apiNodes()){
+      const r = await fetchWith(nodeBase(n) + '/https://api.github.com/' + path, API_TIMEOUT);
+      if(r.json) return {json: r.json, node: n};
+      // 404 可能是仓库真不存在，也可能只是这个节点有问题：先记下，换下一个
+      tried.push(n.domain + ':' + (r.status || 'err'));
+    }
+    // 节点都不可用时直连兜底（受浏览器出口 IP 的 60 次/小时限制）
+    const direct = await fetchWith('https://api.github.com/' + path, API_TIMEOUT);
+    if(direct.json) return {json: direct.json, node: null};
+    tried.push('直连:' + (direct.status || 'err'));
+    if(tried.length && tried.every(t => t.endsWith(':404'))) throw new Error('notfound');
+    return {json: null, node: null, tried};
+  }
+
+  function parseRepo(v){
+    const s = (v||'').trim();
+    let m = s.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/?#]+?)(?:\.git)?\/?$/i);
+    if(!m) m = s.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+    return m ? {owner:m[1], repo:m[2]} : null;
+  }
+
+  function fmtSize(bytes){
+    if(!bytes) return '—';
+    if(bytes > 1024*1024) return (bytes/1024/1024).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(bytes/1024)) + ' KB';
+  }
+
+  function candidateFor(owner, repo, tag, file){
+    const list = buildCandidates({cap:'release', owner, repo, tag, file});
+    return list[0] || null;
+  }
+
+  // 同一 Release 的附件大多只差后缀，把公共前缀去掉，移动端才看得见平台名
+  function commonPrefix(names){
+    if(names.length < 2) return '';
+    let p = names[0];
+    for(const n of names){ while(p && !n.startsWith(p)) p = p.slice(0, -1); }
+    return p.length > 3 ? p : '';
+  }
+
+  function renderReleases(owner, repo, releases, node){
+    const box = $('relList');
+    if(!releases.length){
+      box.innerHTML = '<div class="empty">这个仓库没有 Release，或者都是 draft。</div>';
+      return;
+    }
+    box.innerHTML = releases.map((r, i) => {
+      const when = (r.published_at || '').slice(0,10);
+      const n = (r.assets||[]).length;
+      const names = (r.assets||[]).map(a => a.name);
+      const prefix = commonPrefix(names);
+      const assets = (r.assets||[]).map(a => {
+        const c = candidateFor(owner, repo, r.tag_name, a.name);
+        const btn = c
+          ? '<button class="copy" data-label="复制加速" data-url="'+c.url.replace(/"/g,'&quot;')+'">复制加速</button>'
+          : '<span class="sz">无可用节点</span>';
+        const src = '<a class="src" href="'+a.browser_download_url.replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">原始</a>';
+        const shown = prefix && a.name.length - prefix.length > 3 ? a.name.slice(prefix.length) : a.name;
+        return '<div class="asset"><span class="nm" title="'+a.name.replace(/"/g,'&quot;')+'">'+shown+'</span>'+
+               '<span class="sz">'+fmtSize(a.size)+'</span>'+btn+src+'</div>';
+      }).join('');
+      return '<div class="rel'+(i === 0 ? '' : ' collapsed')+'" data-open="'+(i === 0 ? '1' : '0')+'">'+
+             '<div class="rel-head"><span class="caret">'+(i === 0 ? '▾' : '▸')+'</span>'+
+             '<span class="tagline">'+r.tag_name+'</span>'+
+             (r.prerelease ? '<span class="tag muted">pre</span>' : '')+
+             '<span class="meta">'+when+' · '+n+' 个附件</span></div>'+
+             '<div class="assets">'+(assets || '<div class="empty">该 Release 没有附件</div>')+'</div></div>';
+    }).join('');
+  }
+
+  async function loadReleases(){
+    const repo = parseRepo($('repoInput').value);
+    const box = $('relList'), st = $('relStatus');
+    if(!repo){ box.innerHTML = ''; st.textContent = '仓库格式不对，示例：cli/cli'; return; }
+    st.textContent = '拉取中…';
+    box.innerHTML = '';
+    try{
+      const res = await fetchApi('repos/' + repo.owner + '/' + repo.repo + '/releases?per_page=5');
+      if(!res.json){
+        st.textContent = '节点都失败了：' + res.tried.join(', ');
+        return;
+      }
+      st.innerHTML = '<span class="tag api">api</span><span>'+repo.owner+'/'+repo.repo+' · 共 '+res.json.length+' 个 Release</span>'+
+                     (res.node ? '<span class="tag muted">经 '+res.node.domain+'</span>' : '');
+      renderReleases(repo.owner, repo.repo, res.json, res.node);
+    }catch(e){
+      if(e && e.message === 'notfound'){
+        st.textContent = '仓库不存在，或者没有可读的 Release。';
+      }else{
+        st.textContent = '拉取失败：' + (e && e.message ? e.message : '网络错误');
+      }
+      box.innerHTML = '';
+    }
+  }
+
   // ---- 事件 ----
   $('genBtn').addEventListener('click', function(){
     const info = parseGithubUrl($('urlInput').value);
@@ -376,7 +535,10 @@
   });
   $('urlInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('genBtn').click(); });
 
-  $('output').addEventListener('click', async function(e){
+  $('releasesBtn').addEventListener('click', loadReleases);
+  $('repoInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') loadReleases(); });
+
+  async function onCopy(e){
     const btn = e.target.closest('.copy');
     if(!btn) return;
     const text = btn.dataset.url;
@@ -387,8 +549,20 @@
       t.value = text; document.body.appendChild(t); t.select();
       document.execCommand('copy'); t.remove();
     }
+    const label = btn.dataset.label || '复制';
     btn.textContent = '已复制'; btn.classList.add('ok');
-    setTimeout(function(){ btn.textContent = '复制'; btn.classList.remove('ok'); }, 1200);
+    setTimeout(function(){ btn.textContent = label; btn.classList.remove('ok'); }, 1200);
+  }
+  $('output').addEventListener('click', onCopy);
+  $('relList').addEventListener('click', onCopy);
+  $('relList').addEventListener('click', function(e){
+    const head = e.target.closest('.rel-head');
+    if(!head || e.target.closest('.copy')) return;
+    const rel = head.parentElement;
+    const open = rel.dataset.open === '1';
+    rel.dataset.open = open ? '0' : '1';
+    rel.classList.toggle('collapsed', open);
+    head.querySelector('.caret').textContent = open ? '▸' : '▾';
   });
 
   $('filters').addEventListener('click', function(e){

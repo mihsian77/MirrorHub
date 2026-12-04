@@ -113,5 +113,16 @@
 - [x] `tools/check-node.py`、`index.html` 按节点模板拼；页面实测 raw 链接得到
   `https://cdn.jsdelivr.net/gh/octocat/Hello-World@master/README`，该地址 200 且内容正确
 
+## 本轮完成（2026-12-04，示例对齐 + 产物浏览）
+- [x] `mirrors.json` 补 `attribution_required/text/url`，`validate.py` 拦截缺失
+- [x] `examples/python`：按节点 `url_template` 拼，模板自带 `https://` 时只填域名；4 条用例
+- [x] `examples/kotlin`：改拉 `mirrors.json`，按 `capabilities` 过滤，删掉 cdn_raw 死分支；
+      用 kotlinc 1.9.24 + serialization 插件实际编译通过
+- [x] 页面加「项目产物」：输入 `owner/repo`，经 api 节点拉最近 5 个 Release 与附件，
+      每个附件给复制加速链接 / 原始链接；节点 404 不中断、失败换下一个、最后直连兜底
+- [x] 实测：`cli/cli` 拉到 5 个 Release，生成
+      `https://cdn.gh-proxy.org/https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_checksums.txt`，
+      下载 200、字节数 1971 与 API 报告一致
+
 ## 观察点
 - 下一轮巡检核对：pending 归档数量、CI 单轮耗时是否随队列收敛而下降（此前 4636 节点约 9.7 分钟）
