@@ -5,7 +5,7 @@
 # 数据源是 mirrors.json：每个节点自带 capabilities 和 url_template，
 # 不要拿 nodes.json 的裸地址套通用模板 —— CDN 类节点那样拼必然 404。
 
-MIRRORHUB_MIRRORS_URL="https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+MIRRORHUB_MIRRORS_URL="${MIRRORHUB_MIRRORS_URL:-https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json}"
 MIRRORHUB_CACHE_DIR="${MIRRORHUB_CACHE_DIR:-/tmp/mirrorhub}"
 MIRRORHUB_CACHE_TTL="${MIRRORHUB_CACHE_TTL:-3600}"
 
@@ -44,7 +44,11 @@ get_fastest_url() {
         return 2
     fi
     local mirrors_file="$MIRRORHUB_CACHE_DIR/mirrors.json"
-    _mirrorhub_fetch "$MIRRORHUB_MIRRORS_URL" "$mirrors_file" > /dev/null
+    if ! _mirrorhub_fetch "$MIRRORHUB_MIRRORS_URL" "$mirrors_file" > /dev/null && [ ! -s "$mirrors_file" ]; then
+        # 既没拉到也没有旧缓存：直接返回，别把 python 的 traceback 丢给调用方
+        echo "[mirrorhub] 拿不到 mirrors.json，且没有可用缓存" >&2
+        return 3
+    fi
 
     if ! command -v python3 > /dev/null 2>&1; then
         # 没有 python3 时只能赌一个通用代理，且要求地址本身是完整 URL
@@ -96,7 +100,10 @@ PY
 list_online_nodes() {
     local limit="${1:-20}"
     local mirrors_file="$MIRRORHUB_CACHE_DIR/mirrors.json"
-    _mirrorhub_fetch "$MIRRORHUB_MIRRORS_URL" "$mirrors_file" > /dev/null
+    if ! _mirrorhub_fetch "$MIRRORHUB_MIRRORS_URL" "$mirrors_file" > /dev/null && [ ! -s "$mirrors_file" ]; then
+        echo "[mirrorhub] 拿不到 mirrors.json，且没有可用缓存" >&2
+        return 3
+    fi
     python3 - "$mirrors_file" "$limit" <<'PY'
 import json, sys
 path, limit = sys.argv[1], int(sys.argv[2])
