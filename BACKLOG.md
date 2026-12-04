@@ -2,6 +2,26 @@
 
 > 审查口径：只列问题不动方案；完成项划掉并标 commit。
 
+## 本轮完成（2026-12-04，缺口盘点后的三项补漏）
+- [x] P0 巡检断流无告警：schedule 被平台延迟/丢弃时没有 run 失败，原 failure 告警不响。
+      加 `scripts/check_freshness.py`（读 status.json 的 checked_at，超 8 小时推送飞书并退出 2）、
+      独立 `freshness.yml`（cron 与巡检错开半小时，run 标红便于发现），6 条离线用例
+- [x] P1 页面看不出数据陈旧：加 8 小时阈值提示条，页面自己判断，不依赖 CI 是否跑到
+- [x] P1 README 与契约脱节：补 `url_template` / `capabilities` / `attribution_*` / `schema_version`
+      字段说明与拼法硬规则，去掉写死的「每 6 小时刷新一次」
+- [x] P2 shell 示例滞后：改读 mirrors.json（原读 nodes.json，数据里根本没有 url_template），
+      按 capabilities 过滤、模板自带协议时只填域名、curl 失败不写缓存
+
+## 待办（下轮）
+- [ ] P0 `cleanup_workflow_runs.py` 的 `KEEP_RUNS=20` 是跨 workflow 的最近 20 条，
+      Tests/Pages 一多就把 Health Check 历史挤掉（实测只剩 6 条），回溯断流困难。按 workflow 分组保留
+- [ ] P2 `import_from_mirrorcn.py` 不在任何 workflow 里，确认是手动工具还是死脚本，别留悬空入口
+- [ ] P2 `sync_nodes` / 三个生成器 / `notify_feishu` / `cleanup_workflow_runs` 仍无测试
+- [ ] P2 仓库 topics、homepage 为空；页面无 description/OG
+- [ ] 数据减负与分仓（等契约 v2 再动）
+- [ ] tag / Release 发布锚点（等确认）
+
+
 ## 已修（2026-11-30，分支 fix/verify-content）
 - [x] P0-1 测速只判 HTTP 200、不校验内容 → 改为内容校验（43cc038）
 - [x] P0-2 active-nodes 被假节点污染 → 只输出 verified 节点、按真实延迟排序（43cc038）

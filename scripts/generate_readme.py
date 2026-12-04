@@ -92,9 +92,9 @@ def main():
 
 最全 GitHub 加速节点维护仓库。自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
 
-> 🌐 网页版（贴链接直接生成加速地址 + 节点状态看板）：https://mihsian77.github.io/MirrorHub/
+> 🌐 网页版（贴链接直接生成加速地址、浏览节点看板、按仓库拉近期产物）：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **{checked_at}**，每 6 小时刷新一次。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。
+> 📊 数据自动更新于 **{checked_at}**，定时刷新。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
@@ -154,7 +154,22 @@ https://cdn.jsdelivr.net/gh/owner/repo@main/file.json
 git clone https://gitclone.com/github.com/owner/repo.git
 ```
 
-`mirrors.json` 里的 `contract` 字段就是这几种形态的模板，直接照着拼。
+`mirrors.json` 的 `contract` 是通用模板，但**不是每个节点都适用**。每个节点自带 `url_template`，
+优先按它拼；只有 `url_template_policy` 标为默认形态的节点才能套 `contract`。几条硬规则：
+
+- 模板自己写了 `https://`（如 jsDelivr 的 `https://{{node_url}}/gh/{{owner}}/{{repo}}@{{ref}}/{{path}}`）时，
+  `{{node_url}}` 只填域名；没写协议的填完整 url（含 `https://`）
+- 占位符不一样：节点模板用 `{{node_url}}` / `{{github_url}}` / `{{owner}}` / `{{repo}}` / `{{ref}}` / `{{path}}`，
+  `contract` 通用模板用 `{{node}}`
+- 只做 raw 的节点（cdn_raw 类）不能拿来拼 release，`capabilities` 里没有 `release` 就直接跳过
+
+### 4. 字段说明
+
+- `schema_version`：数据契约版本，结构有不兼容改动才升，接入方可以据此判断要不要重新适配
+- `capabilities`：raw / release / clone / api 的实测结果，按需要的形态过滤，没测到的不在列表里
+- `url_template` / `url_template_policy`：见上一步，决定这个节点怎么拼
+- `attribution_required` / `attribution_text` / `attribution_url`：必现字段，接入方要在设置或关于页显示这段文字
+- `verified_at` / `fail_reason`（status.json）：最近一次通过校验的时间，失败时记录原因
 
 详细接入规范见 [docs/integration.md](docs/integration.md)。
 
