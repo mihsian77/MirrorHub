@@ -58,6 +58,9 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
 {
   "schema_version": "1",
   "updated_at": "...",
+  "attribution_required": true,
+  "attribution_text": "节点由 MirrorHub 提供",
+  "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "contract": {
     "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
     "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
@@ -79,6 +82,8 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
 ```
 
 **每个节点都带 `url_template`：有它就按它拼，别套 `contract` 里的通用模板。** 两者占位符不同——节点模板用 `{node_url}`（节点地址）和 `{owner}` / `{repo}` / `{ref}` / `{path}` / `{github_url}`，通用模板用 `{node}`。模板自己写了 `https://` 前缀的，`{node_url}` 只填域名，否则填完整 url。
+
+两个对外文件都带 `attribution_required` / `attribution_text`：接入方需要在设置或关于页显示这段文字，字段本身是必现的。
 
 `capabilities` 是在巡检里实测出来的，不是节点自己声明：raw / release / clone / api 四类分别用固定样本打过一次。**拿到列表后按自己需要的那个能力过滤，别假设 universal_proxy 一定全支持。**
 
