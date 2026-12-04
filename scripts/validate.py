@@ -153,6 +153,11 @@ def main():
         mirrors = load_json_strict(MIRRORS_FILE)
         statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         m_nodes = mirrors.get("nodes", [])
+        # 使用条款要求下游显示来源声明，两个对外文件都得带上这三项
+        if mirrors.get("attribution_required") is not True:
+            errors.append("mirrors 缺少 attribution_required=true")
+        if not mirrors.get("attribution_text"):
+            errors.append("mirrors 缺少 attribution_text")
         if mirrors.get("count") != len(m_nodes):
             errors.append(f"mirrors count({mirrors.get('count')}) 与实际条目({len(m_nodes)})不一致")
         ids = set()

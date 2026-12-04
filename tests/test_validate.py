@@ -38,6 +38,8 @@ def _setup(tmp_path, monkeypatch, status_entry, extra_category=None, active_node
                                           "nodes": active})
     mirror_nodes = [{"id": n["id"], "capabilities": n.get("capabilities", ["raw"])} for n in active]
     _write(tmp_path / "MIRRORS_FILE.json", {"schema_version": "1", "count": len(mirror_nodes),
+                                            "attribution_required": True,
+                                            "attribution_text": "节点由 MirrorHub 提供",
                                             "contract": {"raw": "x"}, "nodes": mirror_nodes})
 
     for name in ("NODES_FILE", "SOURCES_FILE", "PENDING_FILE", "STATUS_FILE",
@@ -67,6 +69,18 @@ def test_cdn_raw_in_active_fails(tmp_path, monkeypatch):
               "category": "cdn_raw"}
     _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"},
            extra_category=cdn_cat, active_node=active)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
+
+
+def test_mirrors_without_attribution_fails(tmp_path, monkeypatch):
+    # 使用条款要求下游展示来源声明，mirrors 少这两项就是契约破了
+    _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
+    mirror_path = tmp_path / "MIRRORS_FILE.json"
+    payload = json.loads(mirror_path.read_text(encoding="utf-8"))
+    payload.pop("attribution_required")
+    _write(mirror_path, payload)
     with pytest.raises(SystemExit) as exc:
         validate.main()
     assert exc.value.code == 1
