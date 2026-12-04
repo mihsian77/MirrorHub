@@ -47,17 +47,54 @@ def get_candidates(capability: str = "release", limit: int = 3) -> list:
     return nodes[:limit]
 
 
+def _abs_url(node: dict) -> str:
+    """节点地址补全 scheme（mirrors 里的 cdn_raw 只存域名）"""
+    url = node.get("url") or ""
+    return url if url.startswith("http") else "https://" + url
+
+
+def _template_for(node: dict, capability: str) -> Optional[str]:
+    """节点自带的 url_template 优先，但它不一定支持当前形态"""
+    tpl = node.get("url_template")
+    if not tpl:
+        return ((_cache or {}).get("contract") or DEFAULT_CONTRACT).get(capability)
+    if "{github_url}" in tpl:
+        return tpl
+    if capability == "raw" and "{path}" in tpl:
+        return tpl
+    return None
+
+
+def _github_url(capability: str, **kwargs) -> str:
+    """原始 GitHub 地址，给模板里的 {github_url} 用"""
+    owner, repo = kwargs.get("owner", ""), kwargs.get("repo", "")
+    if capability == "raw":
+        return f"https://raw.githubusercontent.com/{owner}/{repo}/{kwargs.get('ref','')}/{kwargs.get('path','')}"
+    if capability == "release":
+        return f"https://github.com/{owner}/{repo}/releases/download/{kwargs.get('tag','')}/{kwargs.get('file','')}"
+    if capability == "clone":
+        return f"https://github.com/{owner}/{repo}.git"
+    if capability == "api":
+        return f"https://api.github.com/{kwargs.get('path','')}"
+    return ""
+
+
 def build_url(node: dict, capability: str, **kwargs) -> Optional[str]:
-    """按 contract 模板拼加速地址"""
-    contract = (_cache or {}).get("contract") or DEFAULT_CONTRACT
-    template = contract.get(capability)
+    """按节点模板拼加速地址；节点没带模板才用 contract 的默认模板"""
+    template = _template_for(node, capability)
     if not template:
         return None
+
+    base = _abs_url(node)
+    # 模板自己写了协议（https://{node_url}/...）时只填域名，否则填完整 url
+    head = template.lstrip()
+    node_url = base.split("://", 1)[1].rstrip("/") if head.startswith(("https://{node_url", "http://{node_url")) else base
+
     if capability == "clone":
         # clone 的模板是整条 git 命令，拼出可直接执行的一行
-        return template.format(node=node["url"], owner=kwargs.get("owner", ""),
-                               repo=kwargs.get("repo", ""))
-    fill = {"node": node["url"]}
+        return template.format(node=base, node_url=node_url, github_url=_github_url(capability, **kwargs),
+                               owner=kwargs.get("owner", ""), repo=kwargs.get("repo", ""))
+    fill = {"node": base, "node_url": node_url, "github_url": _github_url(capability, **kwargs)}
     fill.update({k: v for k, v in kwargs.items() if k != "node"})
     try:
         return template.format(**fill)
