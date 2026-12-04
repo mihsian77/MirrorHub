@@ -75,7 +75,7 @@ jobs:
             git push || echo "warn: push 失败，保留本地提交下轮重试"
           fi
 
-      - name: 8. 清理旧工作流记录（保留最近若干次便于回溯）
+      - name: 8. 清理旧工作流记录（按 workflow 各留最近若干次，便于回溯断流）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/cleanup_workflow_runs.py "${{ github.repository }}" "$GITHUB_TOKEN" "${{ github.run_id }}"
+        run: python3 scripts/cleanup_workflow_runs.py "${{ github.repository }}" "$GITHUB_TOKEN" "${{ github.run_id }}" --keep-per-workflow 10

@@ -12,9 +12,15 @@
 - [x] P2 shell 示例滞后：改读 mirrors.json（原读 nodes.json，数据里根本没有 url_template），
       按 capabilities 过滤、模板自带协议时只填域名、curl 失败不写缓存
 
+## 本轮完成（2026-12-04，清理策略按 workflow 分组）
+- [x] `cleanup_workflow_runs.py` 原 `KEEP_RUNS=20` 跨 workflow 合计，Tests/Pages 一多就把
+      Health Check 挤到只剩 6 条（实测）。改为按 workflow 分组各留 `--keep-per-workflow`（默认 10）：
+      当前 run 与 queued/in_progress 一律不删，只删 completed；加 `--dry-run`、`--max-pages`、连续失败熔断
+- [x] 7 条离线用例：单流保留、跨流不再互相挤占、本次 run 在尾部、未完成不删、不足上限、
+      workflow 改名仍同组、空列表
+- [x] 对真实仓库 dry-run：27 条记录，Health Check 6 / Tests 7 / Pages 10，计划删除 4 条 Pages 旧记录
+
 ## 待办（下轮）
-- [ ] P0 `cleanup_workflow_runs.py` 的 `KEEP_RUNS=20` 是跨 workflow 的最近 20 条，
-      Tests/Pages 一多就把 Health Check 历史挤掉（实测只剩 6 条），回溯断流困难。按 workflow 分组保留
 - [ ] P2 `import_from_mirrorcn.py` 不在任何 workflow 里，确认是手动工具还是死脚本，别留悬空入口
 - [ ] P2 `sync_nodes` / 三个生成器 / `notify_feishu` / `cleanup_workflow_runs` 仍无测试
 - [ ] P2 仓库 topics、homepage 为空；页面无 description/OG
