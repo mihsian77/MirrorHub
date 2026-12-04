@@ -313,7 +313,7 @@ git clone https://gitclone.com/github.com/owner/repo.git
 ```
 
 `mirrors.json` 的 `contract` 是通用模板，但**不是每个节点都适用**。每个节点自带 `url_template`，
-优先按它拼；只有 `url_template_policy` 标为默认形态的节点才能套 `contract`。几条硬规则：
+优先按它拼；只有没带 `url_template` 的节点才套 `contract` 的默认模板。几条硬规则：
 
 - 模板自己写了 `https://`（如 jsDelivr 的 `https://{node_url}/gh/{owner}/{repo}@{ref}/{path}`）时，
   `{node_url}` 只填域名；没写协议的填完整 url（含 `https://`）
