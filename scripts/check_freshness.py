@@ -52,7 +52,7 @@ def main():
     args = ap.parse_args()
 
     status = load_json(STATUS_FILE, {})
-    checked_at = status.get("checked_at") or status.get("updated_at")
+    checked_at = status.get("checked_at")
     if not checked_at:
         print(f"[FAIL] {STATUS_FILE} 里没有 checked_at 字段")
         return 1
