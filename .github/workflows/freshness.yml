@@ -24,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 检查数据是否停更（超过 8 小时算陈旧）
+      - name: 检查数据是否停更（阈值默认 8 小时，见脚本 --max-age-hours）
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
-        run: python3 scripts/check_freshness.py --max-age-hours 8
+        run: python3 scripts/check_freshness.py
