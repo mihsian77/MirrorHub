@@ -43,6 +43,13 @@
   section{margin-bottom:34px}
 
   .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+
+  /* 数据陈旧提示：巡检由 GitHub schedule 触发，平台侧可能延迟甚至丢弃，页面自己兜一层 */
+  .stale{display:flex;gap:9px;align-items:flex-start;background:rgba(240,180,41,.1);
+    border:1px solid rgba(240,180,41,.35);border-radius:10px;padding:11px 14px;
+    margin:0 0 24px;font-size:12.5px;line-height:1.65;color:#f5cd6d}
+  .stale[hidden]{display:none}
+  .stale b{font-weight:600}
   .row{display:flex;gap:10px;flex-wrap:wrap}
   input[type=text]{flex:1;min-width:240px;background:#0f1219;border:1px solid var(--line);
     border-radius:10px;color:var(--txt);padding:11px 13px;font-size:13px;font-family:var(--mono);outline:none}
@@ -145,6 +152,8 @@
 
 <main class="wrap">
 
+  <div class="stale" id="staleBar" hidden></div>
+
   <!-- ===== 链接生成 ===== -->
   <section>
     <h2>加速链接生成</h2>
@@ -234,6 +243,22 @@
     return location.protocol === 'file:' ? 'https://raw.githubusercontent.com/mihsian77/MirrorHub/main/' : './';
   }
 
+  // 巡检是 GitHub schedule 触发，平台高峰期会延迟成小时、个别触发直接丢弃。
+  // 数据没更新时这里是唯一能提醒访问者「榜单可能失效」的地方。
+  const STALE_HOURS = 8;
+
+  function checkStale(ts){
+    const bar = $('staleBar');
+    const d = new Date(ts);
+    if(isNaN(d)){ bar.hidden = true; return; }
+    const ageH = (Date.now() - d.getTime()) / 3600000;
+    if(ageH <= STALE_HOURS){ bar.hidden = true; return; }
+    const h = Math.floor(ageH);
+    bar.innerHTML = '<span>⚠️</span><span>数据已经 <b>' + h + '</b> 小时没有更新（正常节奏是每六小时一轮），' +
+                    '节点状态可能已经失效。先生成链接逐个试连，别完全依赖这里的延迟排序。</span>';
+    bar.hidden = false;
+  }
+
   async function load(){
     $('updatedAt').textContent = '加载中';
     try{
@@ -241,6 +266,7 @@
       if(!res.ok) throw new Error('HTTP '+res.status);
       data = await res.json();
       $('updatedAt').textContent = fmtTime(data.updated_at);
+      checkStale(data.updated_at);
       renderStats();
       renderTable('all');
     }catch(e){
