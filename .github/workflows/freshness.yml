@@ -1,0 +1,30 @@
+name: Freshness Check
+
+# 巡检本身是 schedule 触发的，平台高峰期会延迟数小时甚至丢弃触发。
+# 那种情况没有 run 能失败，health-check 的 failure 告警不会响，数据静默停更。
+# 这里用独立触发点、独立 concurrency 检查 status.json 是否过期，过期就推送并把 run 标红。
+
+on:
+  schedule:
+    - cron: '30 */6 * * *'  # 与巡检的 0 */6 错开半小时，避免同时抢 runner
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freshness-check
+  cancel-in-progress: false
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 检查数据是否停更（超过 8 小时算陈旧）
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+        run: python3 scripts/check_freshness.py --max-age-hours 8
