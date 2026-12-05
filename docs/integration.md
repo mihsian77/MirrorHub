@@ -37,8 +37,8 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "usage_policy": "...",
-  "updated_at": "2026-10-07T03:07:24Z",
-  "total_online": 20,
+  "updated_at": "<本轮巡检时间>",
+  "total_online": "<在线节点数>",
   "nodes": [
     {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy",
      "latency_ms": 250, "bandwidth_mbps": null, "capabilities": ["raw", "release", "clone"], "verified": true}
@@ -67,8 +67,8 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
-  "count": 86,
-  "by_capability": {"raw": 80, "release": 61, "clone": 74, "api": 9},
+  "count": "<节点总数>",
+  "by_capability": {"raw": "<n>", "release": "<n>", "clone": "<n>", "api": "<n>"},
   "nodes": [
     {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com",
      "category": "universal_proxy", "latency_ms": 900,

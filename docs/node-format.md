@@ -5,8 +5,8 @@
 ```json
 {
   "version": "1.0",
-  "updated_at": "2026-10-06T00:00:00Z",
-  "total_nodes": 69,
+  "updated_at": "<本轮巡检时间>",
+  "total_nodes": "<节点总数>",
   "categories": {
     "universal_proxy": {
       "description": "通用前缀式代理",
@@ -40,6 +40,43 @@
 | `{repo}` | 仓库名 |
 | `{ref}` | 分支/tag/commit |
 | `{path}` | 文件路径 |
+
+## active-nodes.json 结构（一键接入）
+
+只收录通过内容校验的在线节点，按延迟排序。顶层为来源与策略元信息，`nodes` 为节点数组。
+
+### 顶层字段
+
+| 字段 | 说明 |
+|------|------|
+| `source` / `source_url` | 数据来源名称与仓库地址 |
+| `license` | 数据协议 |
+| `attribution_required` | 是否必须在 UI 显示来源声明 |
+| `attribution_text` / `attribution_url` | 来源声明文案与链接 |
+| `usage_policy` | 接入与二次分发条款 |
+| `schema_version` | 结构版本号 |
+| `contract` | 通用 URL 模板，按能力（`raw`/`release`/`clone`/`api`）区分 |
+| `verified_policy` | 收录校验口径 |
+| `selection_policy` | 节点挑选与注册域分散口径 |
+| `updated_at` | 本轮巡检更新时间 |
+| `total_verified` / `distinct_domains` / `total_online` | 校验通过总数 / 注册域数 / 在线节点数 |
+| `nodes` | 节点数组，字段见下表 |
+
+### 节点字段
+
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| `id` | ✅ | 唯一标识 |
+| `name` | ✅ | 显示名称 |
+| `domain` | ✅ | 节点域名 |
+| `apex` | ✅ | 注册域（apex domain） |
+| `category` | ✅ | 分类，取值见 `integration.md` 节点分类表 |
+| `latency_ms` | ✅ | 最近测速延迟（毫秒） |
+| `bandwidth_mbps` | ❌ | 实测带宽（Mbps），无数据为 `null` |
+| `capabilities` | ✅ | 巡检实测能力：`raw`/`release`/`clone`/`api` |
+| `verified` | ✅ | 是否通过内容校验 |
+
+> 该文件节点不带 `url` / `url_template`，用 `domain` 套 `contract` 模板拼接；按能力区分形态的节点见 `mirrors.json`。
 
 ## status.json 节点状态字段
 
