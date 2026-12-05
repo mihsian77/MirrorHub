@@ -54,6 +54,8 @@ EXCLUDE_DOMAINS = {
     "console.cloud.google.com", "deploy.workers.cloudflare.com",
     "dash.cloudflare.com", "dns.google", "domain.com", "addons.mozilla.org",
     "api.star-history.com", "docker-proxy.example.com", "crashmc.com",
+    # 误入榜单：非 GitHub 加速代理 / 成人内容站点
+    "web.archive.org", "adult.contents.fc2.com",
 }
 
 # 域名黑名单，命中直接跳过（用于 generic 提取的轻量预筛）
