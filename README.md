@@ -1,14 +1,14 @@
 # MirrorHub
 
-最全 GitHub 加速节点维护仓库。自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
+GitHub 加速节点维护仓库：自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
 
 > 🌐 网页版（贴链接直接生成加速地址、浏览节点看板、按仓库拉近期产物）：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **2026-12-05T06:11:53Z**，定时刷新。当前 ✅ **80** 通过校验 / ⚠️ **156** 不稳定 / ⚰️ **4980** 已失效归档。页面会提示数据是否已经陈旧。
+> 📊 数据自动更新于 **2026-12-05T06:11:53Z**，定时刷新。当前 ✅ **79** 通过校验 / ⚠️ **155** 不稳定 / ⚰️ **4980** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
-- **237 个节点**，4 大分类，榜单内节点均通过内容校验
+- **235 个节点**，4 大分类，榜单内节点均通过内容校验
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
@@ -97,14 +97,13 @@
 | 74 | 941ms | Git | 0.11 MB/s | `https://git.669966.xyz` | 通用代理 |
 | 75 | 974ms | Gitproxy | 0.15 MB/s | `https://gitproxy.127731.xyz` | 通用代理 |
 | 76 | 1315ms | Wget | 0.03 MB/s | `https://wget.la` | 通用代理 |
-| 77 | 1400ms | Web | 0.17 MB/s | `https://web.archive.org` | 通用代理 |
-| 78 | 1723ms | G | 0.21 MB/s | `https://g.blfrp.cn` | 通用代理 |
-| 79 | 2565ms | GH Nxnow | 0.03 MB/s | `https://gh.nxnow.top` | 通用代理 |
-| 80 | 3080ms | GHProxy MonkeyRay | 0.07 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
-| 81 | 7122ms | Proxy | 0.04 MB/s | `https://proxy.yaoyaoling.net` | 通用代理 |
+| 77 | 1723ms | G | 0.21 MB/s | `https://g.blfrp.cn` | 通用代理 |
+| 78 | 2565ms | GH Nxnow | 0.03 MB/s | `https://gh.nxnow.top` | 通用代理 |
+| 79 | 3080ms | GHProxy MonkeyRay | 0.07 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
+| 80 | 7122ms | Proxy | 0.04 MB/s | `https://proxy.yaoyaoling.net` | 通用代理 |
 
 
-### ⚠️ 不稳定节点（156 个）
+### ⚠️ 不稳定节点（155 个）
 
 最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
@@ -141,7 +140,6 @@
 | Console (`console-cloud-tencent-com`) | 13 次 |
 | Sonarcloud (`sonarcloud-io`) | 13 次 |
 | Electronforge (`electronforge-io`) | 13 次 |
-| Adult (`adult-contents-fc2-com`) | 13 次 |
 | Sina (`sina-dev`) | 11 次 |
 | Provider (`provider-com`) | 13 次 |
 | Tcl (`tcl-tk`) | 20 次 |
@@ -271,11 +269,11 @@
 
 | 分类 | 数量 | 用途 |
 |------|------|------|
-| `universal_proxy` | 230 | 通用，支持 release/archive/blob/raw/clone |
+| `universal_proxy` | 228 | 通用，支持 release/archive/blob/raw/clone |
 | `web_mirror` | 1 | GitHub 网页完整镜像，可直接浏览 |
 | `clone_specialized` | 1 | 仅 git clone 加速 |
 | `cdn_raw` | 5 | CDN 加速，仅 raw/blob 小文件 |
-| **合计** | **237** | |
+| **合计** | **235** | |
 
 已失效节点历史档案见 [graveyard.json](graveyard.json)（4980 个）。
 
