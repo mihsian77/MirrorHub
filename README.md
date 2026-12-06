@@ -4,11 +4,11 @@ GitHub 加速节点维护仓库：自动发现新节点、自动测速、自动�
 
 > 🌐 网页版（贴链接直接生成加速地址、浏览节点看板、按仓库拉近期产物）：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **2026-12-06T15:22:47Z**，定时刷新。当前 ✅ **75** 通过校验 / ⚠️ **157** 不稳定 / ⚰️ **5008** 已失效归档。页面会提示数据是否已经陈旧。
+> 📊 数据自动更新于 **2026-12-06T23:59:01Z**，定时刷新。当前 ✅ **74** 通过校验 / ⚠️ **156** 不稳定 / ⚰️ **5016** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
-- **233 个节点**，4 大分类，榜单内节点均通过内容校验
+- **231 个节点**，4 大分类，榜单内节点均通过内容校验
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
@@ -21,259 +21,257 @@ GitHub 加速节点维护仓库：自动发现新节点、自动测速、自动�
 
 | # | 延迟 | 名称 | 带宽 | 地址 | 分类 |
 |---|------|------|------|------|
-| 1 | 74ms | Edgeone | 2.81 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
-| 2 | 76ms | Cdn | 3.99 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
-| 3 | 77ms | V6 | 3.41 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
-| 4 | 78ms | V4 | 3.42 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
-| 5 | 87ms | Axisnow | 3.9 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
-| 6 | 94ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
-| 7 | 110ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
-| 8 | 113ms | Github | 3.21 MB/s | `https://github.880824.xyz` | 通用代理 |
-| 9 | 114ms | Git | 3.02 MB/s | `https://git.820828.xyz` | 通用代理 |
-| 10 | 115ms | Edgeone | 1.57 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
-| 11 | 115ms | Gh | 2.75 MB/s | `https://gh.996986.xyz` | 通用代理 |
-| 12 | 117ms | Cdn | 2.01 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
-| 13 | 117ms | Github | 2.79 MB/s | `https://github.zzrbk.xyz` | 通用代理 |
-| 14 | 117ms | Gp | 2.75 MB/s | `https://gp.871201.xyz` | 通用代理 |
-| 15 | 119ms | Github | 2.9 MB/s | `https://github.788787.xyz` | 通用代理 |
-| 16 | 122ms | Hub | 2.66 MB/s | `https://hub.ddayh.com` | 通用代理 |
-| 17 | 122ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
-| 18 | 125ms | Gh | 2.87 MB/s | `https://gh.198962.xyz` | 通用代理 |
-| 19 | 127ms | Gh | 2.7 MB/s | `https://gh.404cafe.fun` | 通用代理 |
-| 20 | 127ms | Git | 2.8 MB/s | `https://git.951959483.xyz` | 通用代理 |
-| 21 | 128ms | Github | 3.07 MB/s | `https://github.boringhex.top` | 通用代理 |
-| 22 | 128ms | Proxy | 3.09 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
-| 23 | 132ms | Github | 2.2 MB/s | `https://github.ihnic.com` | 通用代理 |
-| 24 | 136ms | Hk | 1.89 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
-| 25 | 137ms | Ghproxy | - | `https://ghproxy.imciel.com` | 通用代理 |
-| 26 | 138ms | Ghproxy | 3.32 MB/s | `https://ghproxy.xzhouqd.com` | 通用代理 |
-| 27 | 139ms | Jiashu | 2.95 MB/s | `https://jiashu.1win.eu.org` | 通用代理 |
-| 28 | 142ms | Tvv | 2.0 MB/s | `https://tvv.tw` | 通用代理 |
-| 29 | 145ms | GH Monlor | 1.56 MB/s | `https://gh.monlor.com` | 通用代理 |
-| 30 | 150ms | GH-Proxy | 2.43 MB/s | `https://gh-proxy.com` | 通用代理 |
-| 31 | 150ms | Github | 3.01 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
-| 32 | 157ms | Gh | 1.99 MB/s | `https://gh.chjina.com` | 通用代理 |
-| 33 | 160ms | Github | 3.16 MB/s | `https://github.mlmle.cn` | 通用代理 |
-| 34 | 161ms | GH-Proxy Org | 1.35 MB/s | `https://gh-proxy.org` | 通用代理 |
-| 35 | 164ms | FastGit CC | 1.54 MB/s | `https://fastgit.cc` | 通用代理 |
-| 36 | 171ms | Ggg | 3.19 MB/s | `https://ggg.clwap.dpdns.org` | 通用代理 |
-| 37 | 172ms | Github | 3.0 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
-| 38 | 173ms | Gh | 2.95 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
-| 39 | 183ms | Github | 2.46 MB/s | `https://github.crdz.eu.org` | 通用代理 |
-| 40 | 189ms | Fastfile | 2.26 MB/s | `https://fastfile.asfd.cn` | 通用代理 |
-| 41 | 190ms | V6 | 2.2 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
-| 42 | 190ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
-| 43 | 199ms | CrashMC CDN | 2.0 MB/s | `https://cdn.crashmc.com` | 通用代理 |
-| 44 | 216ms | Ghm | 0.71 MB/s | `https://ghm.078465.xyz` | 通用代理 |
-| 45 | 222ms | Gh | 0.73 MB/s | `https://gh.223456.xyz` | 通用代理 |
-| 46 | 240ms | Proxy | 1.76 MB/s | `https://proxy.gitwarp.top` | 通用代理 |
-| 47 | 242ms | Ghproxy | 0.77 MB/s | `https://ghproxy.vip` | 通用代理 |
-| 48 | 249ms | Ghproxy | 0.55 MB/s | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
-| 49 | 259ms | Getgit | 3.06 MB/s | `https://getgit.love8yun.eu.org` | 通用代理 |
-| 50 | 282ms | YYLX Git | 3.39 MB/s | `https://git.yylx.win` | 通用代理 |
-| 51 | 284ms | GHFast | 0.51 MB/s | `https://ghfast.top` | 通用代理 |
-| 52 | 310ms | Cfkua | 2.13 MB/s | `https://cfkua.wokaotianshi.eu.org` | 通用代理 |
-| 53 | 320ms | Gh | 0.77 MB/s | `https://gh.noki.icu` | 通用代理 |
-| 54 | 323ms | Ghproxy | 0.53 MB/s | `https://ghproxy.it` | 通用代理 |
-| 55 | 323ms | Ghproxy | 0.61 MB/s | `https://ghproxy.sakuramoe.dev` | 通用代理 |
-| 56 | 326ms | Github | 0.04 MB/s | `https://github.cnxiaobai.com` | 通用代理 |
-| 57 | 339ms | Ghproxy | 1.02 MB/s | `https://ghproxy.stevenzxs.cn` | 通用代理 |
-| 58 | 352ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
-| 59 | 378ms | Gh | 0.76 MB/s | `https://gh.noki.eu.org` | 通用代理 |
-| 60 | 399ms | Hub | 0.44 MB/s | `https://hub.glowp.xyz` | 通用代理 |
-| 61 | 447ms | Gh | 0.54 MB/s | `https://gh.39.al` | 通用代理 |
-| 62 | 481ms | Gh | - | `https://gh.dpik.top` | 通用代理 |
-| 63 | 566ms | GHProxy Net | - | `https://ghproxy.net` | 通用代理 |
-| 64 | 596ms | Free | - | `https://free.cn.eu.org` | 通用代理 |
-| 65 | 647ms | KKGitHub | - | `https://kkgithub.com` | 网页镜像 |
-| 66 | 669ms | Gh | 1.36 MB/s | `https://gh.sixyin.com` | 通用代理 |
-| 67 | 670ms | Github | 0.41 MB/s | `https://github.xxlab.tech` | 通用代理 |
-| 68 | 694ms | Ghproxy | 0.24 MB/s | `https://ghproxy.053000.xyz` | 通用代理 |
-| 69 | 771ms | Ednovas Mirror | 0.62 MB/s | `https://github.ednovas.xyz` | 通用代理 |
-| 70 | 805ms | Sina | 0.5 MB/s | `https://sina.dev` | 通用代理 |
-| 71 | 1009ms | Git | 0.11 MB/s | `https://git.669966.xyz` | 通用代理 |
-| 72 | 1228ms | Gitproxy | 0.17 MB/s | `https://gitproxy.127731.xyz` | 通用代理 |
-| 73 | 1467ms | Wget | 0.02 MB/s | `https://wget.la` | 通用代理 |
-| 74 | 1610ms | G | 0.18 MB/s | `https://g.blfrp.cn` | 通用代理 |
-| 75 | 3450ms | GHProxy MonkeyRay | 0.12 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
-| 76 | 3563ms | GH Nxnow | 0.32 MB/s | `https://gh.nxnow.top` | 通用代理 |
+| 1 | 71ms | V6 | 2.96 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
+| 2 | 74ms | Edgeone | 2.68 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
+| 3 | 78ms | V4 | 2.29 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
+| 4 | 82ms | Cdn | 2.81 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
+| 5 | 84ms | Axisnow | 2.83 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
+| 6 | 97ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
+| 7 | 109ms | Gh | 2.84 MB/s | `https://gh.996986.xyz` | 通用代理 |
+| 8 | 110ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
+| 9 | 112ms | Git | 2.31 MB/s | `https://git.820828.xyz` | 通用代理 |
+| 10 | 112ms | Github | 2.76 MB/s | `https://github.880824.xyz` | 通用代理 |
+| 11 | 113ms | Gp | 2.99 MB/s | `https://gp.871201.xyz` | 通用代理 |
+| 12 | 114ms | Github | 2.37 MB/s | `https://github.788787.xyz` | 通用代理 |
+| 13 | 114ms | Github | 2.73 MB/s | `https://github.zzrbk.xyz` | 通用代理 |
+| 14 | 115ms | Hub | 2.66 MB/s | `https://hub.ddayh.com` | 通用代理 |
+| 15 | 120ms | Edgeone | 1.97 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
+| 16 | 120ms | Gh | 0.99 MB/s | `https://gh.404cafe.fun` | 通用代理 |
+| 17 | 121ms | Git | 2.77 MB/s | `https://git.951959483.xyz` | 通用代理 |
+| 18 | 122ms | Cdn | 1.6 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
+| 19 | 122ms | Gh | 2.51 MB/s | `https://gh.198962.xyz` | 通用代理 |
+| 20 | 123ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
+| 21 | 126ms | Github | 2.99 MB/s | `https://github.ihnic.com` | 通用代理 |
+| 22 | 130ms | Github | 2.13 MB/s | `https://github.boringhex.top` | 通用代理 |
+| 23 | 134ms | Proxy | 2.84 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
+| 24 | 138ms | Jiashu | 2.91 MB/s | `https://jiashu.1win.eu.org` | 通用代理 |
+| 25 | 139ms | Github | 2.76 MB/s | `https://github.mlmle.cn` | 通用代理 |
+| 26 | 139ms | Tvv | 0.82 MB/s | `https://tvv.tw` | 通用代理 |
+| 27 | 140ms | Github | 2.4 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
+| 28 | 141ms | Hk | 1.39 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
+| 29 | 144ms | Ghproxy | 2.65 MB/s | `https://ghproxy.xzhouqd.com` | 通用代理 |
+| 30 | 150ms | GH Monlor | 0.99 MB/s | `https://gh.monlor.com` | 通用代理 |
+| 31 | 158ms | GH-Proxy | 1.6 MB/s | `https://gh-proxy.com` | 通用代理 |
+| 32 | 161ms | Ggg | 1.43 MB/s | `https://ggg.clwap.dpdns.org` | 通用代理 |
+| 33 | 161ms | Github | 2.77 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
+| 34 | 162ms | Github | 2.32 MB/s | `https://github.crdz.eu.org` | 通用代理 |
+| 35 | 166ms | V6 | 1.86 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
+| 36 | 170ms | Gh | 2.18 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
+| 37 | 172ms | GH-Proxy Org | 1.62 MB/s | `https://gh-proxy.org` | 通用代理 |
+| 38 | 179ms | FastGit CC | 1.2 MB/s | `https://fastgit.cc` | 通用代理 |
+| 39 | 185ms | Fastfile | 1.43 MB/s | `https://fastfile.asfd.cn` | 通用代理 |
+| 40 | 193ms | CrashMC CDN | 1.34 MB/s | `https://cdn.crashmc.com` | 通用代理 |
+| 41 | 194ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
+| 42 | 202ms | Getgit | 3.17 MB/s | `https://getgit.love8yun.eu.org` | 通用代理 |
+| 43 | 209ms | Gh | 1.39 MB/s | `https://gh.223456.xyz` | 通用代理 |
+| 44 | 226ms | Ghm | 0.82 MB/s | `https://ghm.078465.xyz` | 通用代理 |
+| 45 | 238ms | Ghproxy | 0.63 MB/s | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
+| 46 | 239ms | Ghproxy | 1.01 MB/s | `https://ghproxy.vip` | 通用代理 |
+| 47 | 252ms | Proxy | 1.01 MB/s | `https://proxy.gitwarp.top` | 通用代理 |
+| 48 | 265ms | YYLX Git | 1.13 MB/s | `https://git.yylx.win` | 通用代理 |
+| 49 | 277ms | Cfkua | 2.42 MB/s | `https://cfkua.wokaotianshi.eu.org` | 通用代理 |
+| 50 | 296ms | GHFast | 0.72 MB/s | `https://ghfast.top` | 通用代理 |
+| 51 | 306ms | Gh | 1.05 MB/s | `https://gh.noki.icu` | 通用代理 |
+| 52 | 327ms | Ghproxy | 0.66 MB/s | `https://ghproxy.it` | 通用代理 |
+| 53 | 327ms | Github | 0.34 MB/s | `https://github.cnxiaobai.com` | 通用代理 |
+| 54 | 338ms | Gh | 1.05 MB/s | `https://gh.noki.eu.org` | 通用代理 |
+| 55 | 341ms | Ghproxy | 1.06 MB/s | `https://ghproxy.stevenzxs.cn` | 通用代理 |
+| 56 | 346ms | Ghproxy | 0.45 MB/s | `https://ghproxy.sakuramoe.dev` | 通用代理 |
+| 57 | 378ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
+| 58 | 399ms | Hub | 0.36 MB/s | `https://hub.glowp.xyz` | 通用代理 |
+| 59 | 448ms | Gh | 0.61 MB/s | `https://gh.39.al` | 通用代理 |
+| 60 | 482ms | Gh | 0.79 MB/s | `https://gh.dpik.top` | 通用代理 |
+| 61 | 570ms | Github | 0.26 MB/s | `https://github.xxlab.tech` | 通用代理 |
+| 62 | 574ms | GHProxy Net | 0.11 MB/s | `https://ghproxy.net` | 通用代理 |
+| 63 | 582ms | Free | - | `https://free.cn.eu.org` | 通用代理 |
+| 64 | 640ms | KKGitHub | - | `https://kkgithub.com` | 网页镜像 |
+| 65 | 661ms | Gh | 0.94 MB/s | `https://gh.sixyin.com` | 通用代理 |
+| 66 | 721ms | Ghproxy | 0.28 MB/s | `https://ghproxy.053000.xyz` | 通用代理 |
+| 67 | 783ms | Ednovas Mirror | 0.14 MB/s | `https://github.ednovas.xyz` | 通用代理 |
+| 68 | 814ms | Sina | 0.79 MB/s | `https://sina.dev` | 通用代理 |
+| 69 | 1036ms | Git | 0.34 MB/s | `https://git.669966.xyz` | 通用代理 |
+| 70 | 1252ms | Gitproxy | 0.41 MB/s | `https://gitproxy.127731.xyz` | 通用代理 |
+| 71 | 1400ms | G | 0.2 MB/s | `https://g.blfrp.cn` | 通用代理 |
+| 72 | 1453ms | Wget | 0.03 MB/s | `https://wget.la` | 通用代理 |
+| 73 | 3484ms | GHProxy MonkeyRay | 0.08 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
+| 74 | 3570ms | GH Nxnow | 0.37 MB/s | `https://gh.nxnow.top` | 通用代理 |
+| 75 | 6819ms | Proxy | 0.04 MB/s | `https://proxy.yaoyaoling.net` | 通用代理 |
 
 
-### ⚠️ 不稳定节点（157 个）
+### ⚠️ 不稳定节点（156 个）
 
 最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
 | 节点 | 连续失败 |
 |------|---------|
-| GHFile Geekertao (`ghfile-geekertao-top`) | 1 次 |
-| GitClone (`gitclone-com`) | 5 次 |
-| Gh (`gh-idayer-com`) | 1 次 |
-| Gh (`gh-padao-fun`) | 4 次 |
-| Git (`git-tangbai-cc`) | 6 次 |
-| Kenyu (`kenyu-ggff-net`) | 12 次 |
-| Proxy (`proxy-yaoyaoling-net`) | 2 次 |
-| Yourdomain (`yourdomain-com`) | 16 次 |
-| Atomgit (`atomgit-com`) | 16 次 |
-| Semantic-release (`semantic-release-gitbook-io`) | 16 次 |
-| Proxy (`proxy-vvvv-ee`) | 2 次 |
-| Mimo (`mimo-mi-com`) | 16 次 |
-| Terranor (`terranor-no`) | 16 次 |
-| Manual (`manual-getsurfboard-com`) | 16 次 |
-| Code (`code-leez-tech`) | 20 次 |
-| Fastgpt (`fastgpt-leez-tech`) | 19 次 |
-| Status (`status-leez-tech`) | 20 次 |
-| Ark (`ark-intel-com`) | 22 次 |
-| Gitcode (`gitcode-com`) | 16 次 |
-| Ccgather (`ccgather-com`) | 16 次 |
-| Clayrune (`clayrune-io`) | 27 次 |
-| Demo-public (`demo-public-dev-scalebase-io`) | 16 次 |
-| Demo (`demo-whodb-com`) | 16 次 |
-| Hevolve (`hevolve-ai`) | 16 次 |
-| Internhack (`internhack-xyz`) | 16 次 |
-| Local-mcp (`local-mcp-com`) | 16 次 |
-| Memstack (`memstack-pro`) | 16 次 |
-| Os (`os-ryo-lu`) | 16 次 |
-| Sprite (`sprite-gorest-ai`) | 16 次 |
-| Caiji (`caiji-cyou`) | 16 次 |
-| Console (`console-cloud-tencent-com`) | 16 次 |
-| Sonarcloud (`sonarcloud-io`) | 16 次 |
-| Electronforge (`electronforge-io`) | 16 次 |
-| Provider (`provider-com`) | 16 次 |
-| Tcl (`tcl-tk`) | 23 次 |
-| Console (`console-tencentcloud-com`) | 16 次 |
-| Doc (`doc-libsodium-org`) | 16 次 |
-| Gh (`gh-ddlc-top`) | 6 次 |
-| Github (`github-dpik-top`) | 6 次 |
-| Cs (`cs-waikato-ac-nz`) | 16 次 |
-| Db (`db-jodd-org`) | 16 次 |
-| Developer (`developer-jdcloud-com`) | 16 次 |
-| Docs (`docs-chartsql-com`) | 16 次 |
-| Lagarto (`lagarto-jodd-org`) | 16 次 |
-| Lkkushan (`lkkushan-gitbook-io`) | 16 次 |
-| Maplesoft (`maplesoft-com`) | 16 次 |
-| Oci-pronghorn (`oci-pronghorn-gitbook-io`) | 16 次 |
-| Petite (`petite-jodd-org`) | 16 次 |
-| Primeton (`primeton-com`) | 16 次 |
-| Props (`props-jodd-org`) | 16 次 |
-| Proxetta (`proxetta-jodd-org`) | 16 次 |
-| Pulse-commerce (`pulse-commerce-com`) | 16 次 |
-| Wiki (`wiki-wocommunity-org`) | 16 次 |
-| Chatgpt (`chatgpt-com`) | 16 次 |
-| Jwebmp (`jwebmp-com`) | 16 次 |
-| 4kf9kfxujfhg2 (`4kf9kfxujfhg2-space-mcode-cn`) | 16 次 |
-| Ngrok (`ngrok-com`) | 16 次 |
-| R (`r-jina-ai`) | 15 次 |
-| Ghp (`ghp-keleyaa-com`) | 1 次 |
-| Aov (`aov-cc`) | 16 次 |
-| Opencv (`opencv-org`) | 16 次 |
-| Xget (`xget-xi-xu-me`) | 16 次 |
-| 53kf (`53kf-com`) | 16 次 |
-| Agent (`agent-xfyun-cn`) | 16 次 |
-| Agents (`agents-baidu-com`) | 16 次 |
-| Aidaxue (`aidaxue-com`) | 16 次 |
-| Aigc (`aigc-baidu-com`) | 16 次 |
-| Betteryeah (`betteryeah-com`) | 26 次 |
-| Biaodaren (`biaodaren-manaont-com`) | 16 次 |
-| Boomy (`boomy-com`) | 16 次 |
-| Chanjing (`chanjing-cc`) | 16 次 |
-| Chat (`chat-openai-com`) | 16 次 |
-| Chatglm (`chatglm-cn`) | 16 次 |
-| Claid (`claid-ai`) | 16 次 |
-| Class (`class-hujiang-com`) | 16 次 |
-| Danjuanapp (`danjuanapp-com`) | 16 次 |
-| Data (`data-xiguaji-com`) | 16 次 |
-| Designer (`designer-microsoft-com`) | 16 次 |
-| Dezgo (`dezgo-com`) | 16 次 |
-| Digen (`digen-ai`) | 16 次 |
-| Docmee (`docmee-cn`) | 16 次 |
-| Douchacha (`douchacha-com`) | 16 次 |
-| Eudic (`eudic-net`) | 18 次 |
-| Fanyi (`fanyi-xfyun-cn`) | 16 次 |
-| Fanyi (`fanyi-youdao-com`) | 16 次 |
-| Flowus (`flowus-cn`) | 16 次 |
-| Genmo (`genmo-ai`) | 25 次 |
-| Hiecho (`hiecho-youdao-com`) | 16 次 |
-| Icourse163 (`icourse163-org`) | 16 次 |
-| Koyfin (`koyfin-com`) | 16 次 |
-| Langgpt (`langgpt-ai`) | 16 次 |
-| Maas (`maas-xfyun-cn`) | 16 次 |
-| Miocai (`miocai-com`) | 16 次 |
-| Mixo (`mixo-io`) | 25 次 |
-| N (`n-cn`) | 16 次 |
-| One (`one-alimama-com`) | 16 次 |
-| Pdf365 (`pdf365-cn`) | 16 次 |
-| Polyv (`polyv-net`) | 16 次 |
-| Ppt (`ppt-101-com`) | 16 次 |
-| Publer (`publer-com`) | 16 次 |
-| Qian-gua (`qian-gua-com`) | 16 次 |
-| Reamaze (`reamaze-com`) | 16 次 |
-| Seekout (`seekout-com`) | 16 次 |
-| Sinoclick (`sinoclick-com`) | 16 次 |
-| Stepfun (`stepfun-com`) | 16 次 |
-| Tools (`tools-pdf24-org`) | 16 次 |
-| Tubebuddy (`tubebuddy-com`) | 16 次 |
-| Web (`web-baimiaoapp-com`) | 16 次 |
-| Wrd (`wrd-cn`) | 16 次 |
-| Wxb (`wxb-com`) | 16 次 |
-| Xd (`xd-newrank-cn`) | 16 次 |
-| Xiaohuazhuo (`xiaohuazhuo-com`) | 16 次 |
-| Xiaoi (`xiaoi-com`) | 16 次 |
-| Xinghuo (`xinghuo-xfyun-cn`) | 16 次 |
-| Yuanqi (`yuanqi-tencent-com`) | 16 次 |
-| Yunzhiai (`yunzhiai-cn`) | 17 次 |
-| Zh (`zh-d2l-ai`) | 27 次 |
-| Zhaopin (`zhaopin-com`) | 16 次 |
-| Zhibojiajia (`zhibojiajia-com`) | 16 次 |
-| Zj (`zj-xfyun-cn`) | 16 次 |
-| Zhipin (`zhipin-com`) | 16 次 |
-| Panjaya (`panjaya-ai`) | 16 次 |
-| Gitproxy (`gitproxy-mrhjx-cn`) | 6 次 |
-| Github-proxy (`github-proxy-memory-echoes-cn`) | 6 次 |
-| Ghproxy (`ghproxy-cxkpro-top`) | 6 次 |
-| Apifile (`apifile-woozooo-com`) | 24 次 |
-| Zlib (`zlib-net`) | 16 次 |
-| Doxygen (`doxygen-nl`) | 16 次 |
-| Ai-solutions (`ai-solutions-com`) | 16 次 |
-| Allatori (`allatori-com`) | 16 次 |
-| Dbvis (`dbvis-com`) | 16 次 |
-| Exceljava (`exceljava-com`) | 16 次 |
-| Itemanalysis (`itemanalysis-com`) | 16 次 |
-| Knopflerfish (`knopflerfish-org`) | 16 次 |
-| Randelshofer (`randelshofer-ch`) | 16 次 |
-| Richardsonsoftware (`richardsonsoftware-com`) | 16 次 |
-| Singularsys (`singularsys-com`) | 16 次 |
-| Voltactivedata (`voltactivedata-com`) | 16 次 |
-| Bito (`bito-ai`) | 16 次 |
-| Git (`git-blob42-xyz`) | 16 次 |
-| Cors (`cors-isteed-cc`) | 1 次 |
-| Langfuse (`langfuse-com`) | 16 次 |
-| Festive-clam-15f (`festive-clam-15f-notion-site`) | 16 次 |
-| Gofile (`gofile-io`) | 16 次 |
-| Paperscope (`paperscope-ai`) | 16 次 |
-| Higson (`higson-io`) | 16 次 |
-| Quantnet (`quantnet-com`) | 18 次 |
-| Privacy (`privacy-qq-com`) | 16 次 |
-| Benlester (`benlester-me`) | 16 次 |
-| Github-proxy (`github-proxy-com`) | 16 次 |
-| Preemptive (`preemptive-com`) | 16 次 |
-| Travis-ci (`travis-ci-com`) | 16 次 |
-| Gowinston (`gowinston-ai`) | 16 次 |
-| Img (`img-yourdomain-com`) | 16 次 |
-| Sora (`sora-chatgpt-com`) | 19 次 |
-| Nvaccess (`nvaccess-org`) | 16 次 |
-| Zhida (`zhida-zhihu-com`) | 16 次 |
+| GHFile Geekertao (`ghfile-geekertao-top`) | 2 次 |
+| GitClone (`gitclone-com`) | 6 次 |
+| Gh (`gh-idayer-com`) | 2 次 |
+| Gh (`gh-padao-fun`) | 5 次 |
+| Ghproxy (`ghproxy-imciel-com`) | 1 次 |
+| Git (`git-tangbai-cc`) | 7 次 |
+| Kenyu (`kenyu-ggff-net`) | 13 次 |
+| Yourdomain (`yourdomain-com`) | 17 次 |
+| Atomgit (`atomgit-com`) | 17 次 |
+| Semantic-release (`semantic-release-gitbook-io`) | 17 次 |
+| Proxy (`proxy-vvvv-ee`) | 3 次 |
+| Mimo (`mimo-mi-com`) | 17 次 |
+| Terranor (`terranor-no`) | 17 次 |
+| Manual (`manual-getsurfboard-com`) | 17 次 |
+| Code (`code-leez-tech`) | 21 次 |
+| Fastgpt (`fastgpt-leez-tech`) | 20 次 |
+| Status (`status-leez-tech`) | 21 次 |
+| Ark (`ark-intel-com`) | 23 次 |
+| Gitcode (`gitcode-com`) | 17 次 |
+| Ccgather (`ccgather-com`) | 17 次 |
+| Demo-public (`demo-public-dev-scalebase-io`) | 17 次 |
+| Demo (`demo-whodb-com`) | 17 次 |
+| Hevolve (`hevolve-ai`) | 17 次 |
+| Internhack (`internhack-xyz`) | 17 次 |
+| Local-mcp (`local-mcp-com`) | 17 次 |
+| Memstack (`memstack-pro`) | 17 次 |
+| Os (`os-ryo-lu`) | 17 次 |
+| Sprite (`sprite-gorest-ai`) | 17 次 |
+| Caiji (`caiji-cyou`) | 17 次 |
+| Console (`console-cloud-tencent-com`) | 17 次 |
+| Sonarcloud (`sonarcloud-io`) | 17 次 |
+| Electronforge (`electronforge-io`) | 17 次 |
+| Provider (`provider-com`) | 17 次 |
+| Tcl (`tcl-tk`) | 24 次 |
+| Console (`console-tencentcloud-com`) | 17 次 |
+| Doc (`doc-libsodium-org`) | 17 次 |
+| Gh (`gh-ddlc-top`) | 7 次 |
+| Github (`github-dpik-top`) | 7 次 |
+| Cs (`cs-waikato-ac-nz`) | 17 次 |
+| Db (`db-jodd-org`) | 17 次 |
+| Developer (`developer-jdcloud-com`) | 17 次 |
+| Docs (`docs-chartsql-com`) | 17 次 |
+| Lagarto (`lagarto-jodd-org`) | 17 次 |
+| Lkkushan (`lkkushan-gitbook-io`) | 17 次 |
+| Maplesoft (`maplesoft-com`) | 17 次 |
+| Oci-pronghorn (`oci-pronghorn-gitbook-io`) | 17 次 |
+| Petite (`petite-jodd-org`) | 17 次 |
+| Primeton (`primeton-com`) | 17 次 |
+| Props (`props-jodd-org`) | 17 次 |
+| Proxetta (`proxetta-jodd-org`) | 17 次 |
+| Pulse-commerce (`pulse-commerce-com`) | 17 次 |
+| Wiki (`wiki-wocommunity-org`) | 17 次 |
+| Chatgpt (`chatgpt-com`) | 17 次 |
+| Jwebmp (`jwebmp-com`) | 17 次 |
+| 4kf9kfxujfhg2 (`4kf9kfxujfhg2-space-mcode-cn`) | 17 次 |
+| Ngrok (`ngrok-com`) | 17 次 |
+| R (`r-jina-ai`) | 16 次 |
+| Gh (`gh-chjina-com`) | 1 次 |
+| Ghp (`ghp-keleyaa-com`) | 2 次 |
+| Aov (`aov-cc`) | 17 次 |
+| Opencv (`opencv-org`) | 17 次 |
+| Xget (`xget-xi-xu-me`) | 17 次 |
+| 53kf (`53kf-com`) | 17 次 |
+| Agent (`agent-xfyun-cn`) | 17 次 |
+| Agents (`agents-baidu-com`) | 17 次 |
+| Aidaxue (`aidaxue-com`) | 17 次 |
+| Aigc (`aigc-baidu-com`) | 17 次 |
+| Betteryeah (`betteryeah-com`) | 27 次 |
+| Biaodaren (`biaodaren-manaont-com`) | 17 次 |
+| Boomy (`boomy-com`) | 17 次 |
+| Chanjing (`chanjing-cc`) | 17 次 |
+| Chat (`chat-openai-com`) | 17 次 |
+| Chatglm (`chatglm-cn`) | 17 次 |
+| Claid (`claid-ai`) | 17 次 |
+| Class (`class-hujiang-com`) | 17 次 |
+| Danjuanapp (`danjuanapp-com`) | 17 次 |
+| Data (`data-xiguaji-com`) | 17 次 |
+| Designer (`designer-microsoft-com`) | 17 次 |
+| Dezgo (`dezgo-com`) | 17 次 |
+| Digen (`digen-ai`) | 17 次 |
+| Docmee (`docmee-cn`) | 17 次 |
+| Douchacha (`douchacha-com`) | 17 次 |
+| Eudic (`eudic-net`) | 19 次 |
+| Fanyi (`fanyi-xfyun-cn`) | 17 次 |
+| Fanyi (`fanyi-youdao-com`) | 17 次 |
+| Flowus (`flowus-cn`) | 17 次 |
+| Genmo (`genmo-ai`) | 26 次 |
+| Hiecho (`hiecho-youdao-com`) | 17 次 |
+| Icourse163 (`icourse163-org`) | 17 次 |
+| Koyfin (`koyfin-com`) | 17 次 |
+| Langgpt (`langgpt-ai`) | 17 次 |
+| Maas (`maas-xfyun-cn`) | 17 次 |
+| Miocai (`miocai-com`) | 17 次 |
+| Mixo (`mixo-io`) | 26 次 |
+| N (`n-cn`) | 17 次 |
+| One (`one-alimama-com`) | 17 次 |
+| Pdf365 (`pdf365-cn`) | 17 次 |
+| Polyv (`polyv-net`) | 17 次 |
+| Ppt (`ppt-101-com`) | 17 次 |
+| Publer (`publer-com`) | 17 次 |
+| Qian-gua (`qian-gua-com`) | 17 次 |
+| Reamaze (`reamaze-com`) | 17 次 |
+| Seekout (`seekout-com`) | 17 次 |
+| Sinoclick (`sinoclick-com`) | 17 次 |
+| Stepfun (`stepfun-com`) | 17 次 |
+| Tools (`tools-pdf24-org`) | 17 次 |
+| Tubebuddy (`tubebuddy-com`) | 17 次 |
+| Web (`web-baimiaoapp-com`) | 17 次 |
+| Wrd (`wrd-cn`) | 17 次 |
+| Wxb (`wxb-com`) | 17 次 |
+| Xd (`xd-newrank-cn`) | 17 次 |
+| Xiaohuazhuo (`xiaohuazhuo-com`) | 17 次 |
+| Xiaoi (`xiaoi-com`) | 17 次 |
+| Xinghuo (`xinghuo-xfyun-cn`) | 17 次 |
+| Yuanqi (`yuanqi-tencent-com`) | 17 次 |
+| Yunzhiai (`yunzhiai-cn`) | 18 次 |
+| Zhaopin (`zhaopin-com`) | 17 次 |
+| Zhibojiajia (`zhibojiajia-com`) | 17 次 |
+| Zj (`zj-xfyun-cn`) | 17 次 |
+| Zhipin (`zhipin-com`) | 17 次 |
+| Panjaya (`panjaya-ai`) | 17 次 |
+| Gitproxy (`gitproxy-mrhjx-cn`) | 7 次 |
+| Github-proxy (`github-proxy-memory-echoes-cn`) | 7 次 |
+| Ghproxy (`ghproxy-cxkpro-top`) | 7 次 |
+| Apifile (`apifile-woozooo-com`) | 25 次 |
+| Zlib (`zlib-net`) | 17 次 |
+| Doxygen (`doxygen-nl`) | 17 次 |
+| Ai-solutions (`ai-solutions-com`) | 17 次 |
+| Allatori (`allatori-com`) | 17 次 |
+| Dbvis (`dbvis-com`) | 17 次 |
+| Exceljava (`exceljava-com`) | 17 次 |
+| Itemanalysis (`itemanalysis-com`) | 17 次 |
+| Knopflerfish (`knopflerfish-org`) | 17 次 |
+| Randelshofer (`randelshofer-ch`) | 17 次 |
+| Richardsonsoftware (`richardsonsoftware-com`) | 17 次 |
+| Singularsys (`singularsys-com`) | 17 次 |
+| Voltactivedata (`voltactivedata-com`) | 17 次 |
+| Bito (`bito-ai`) | 17 次 |
+| Git (`git-blob42-xyz`) | 17 次 |
+| Cors (`cors-isteed-cc`) | 2 次 |
+| Langfuse (`langfuse-com`) | 17 次 |
+| Festive-clam-15f (`festive-clam-15f-notion-site`) | 17 次 |
+| Gofile (`gofile-io`) | 17 次 |
+| Paperscope (`paperscope-ai`) | 17 次 |
+| Higson (`higson-io`) | 17 次 |
+| Quantnet (`quantnet-com`) | 19 次 |
+| Privacy (`privacy-qq-com`) | 17 次 |
+| Benlester (`benlester-me`) | 17 次 |
+| Github-proxy (`github-proxy-com`) | 17 次 |
+| Preemptive (`preemptive-com`) | 17 次 |
+| Travis-ci (`travis-ci-com`) | 17 次 |
+| Gowinston (`gowinston-ai`) | 17 次 |
+| Img (`img-yourdomain-com`) | 17 次 |
+| Sora (`sora-chatgpt-com`) | 20 次 |
+| Nvaccess (`nvaccess-org`) | 17 次 |
+| Zhida (`zhida-zhihu-com`) | 17 次 |
 
 ## 节点分类
 
 | 分类 | 数量 | 用途 |
 |------|------|------|
-| `universal_proxy` | 226 | 通用，支持 release/archive/blob/raw/clone |
+| `universal_proxy` | 224 | 通用，支持 release/archive/blob/raw/clone |
 | `web_mirror` | 1 | GitHub 网页完整镜像，可直接浏览 |
 | `clone_specialized` | 1 | 仅 git clone 加速 |
 | `cdn_raw` | 5 | CDN 加速，仅 raw/blob 小文件 |
-| **合计** | **233** | |
+| **合计** | **231** | |
 
-已失效节点历史档案见 [graveyard.json](graveyard.json)（5008 个）。
+已失效节点历史档案见 [graveyard.json](graveyard.json)（5016 个）。
 
 ## 快速接入
 
