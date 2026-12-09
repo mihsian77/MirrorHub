@@ -185,10 +185,19 @@ git clone https://gitclone.com/github.com/owner/repo.git
 | Python | [examples/python/mirrorhub.py](examples/python/mirrorhub.py) | 单文件，import 即用 |
 | Shell | [examples/shell/mirrorhub.sh](examples/shell/mirrorhub.sh) | source 后调用函数 |
 
+## 接入项目
+
+使用 MirrorHub 数据的项目列在这里。接入后请在设置或关于页显示 `attribution_text`，
+提 PR 把项目加进表里即可。
+
+| 项目 | 用途 |
+|------|------|
+| EmuHub-CN | Android 端 Winlator/Wine 组件客户端，拉 `active-nodes.json` 做下载加速与节点轮换 |
+
 ## 自动维护机制
 
 ```
-每 6 小时（GitHub Actions）:
+定时跑（GitHub Actions；schedule 在平台高峰期会延迟甚至丢弃触发，实际间隔看 status.json 的 checked_at）:
   1. 同步节点 ← 从来源仓库拉取 + Code Search 发现新域名
   2. 测速所有节点（含待验证的）← 并发测 raw+release，比对返回内容；校验通过的再补测 clone / api
   3. 更新状态:
