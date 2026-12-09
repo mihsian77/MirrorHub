@@ -20,6 +20,8 @@ import time
 import urllib.error
 import urllib.request
 
+__version__ = "1.0.0"
+
 # 与 scripts/contract.py 的 URL_CONTRACT 保持同一形状：{node}/<原始 github url>
 RAW_SAMPLE = "https://raw.githubusercontent.com/octocat/Hello-World/master/README"
 RAW_TEXT = "Hello World!"
@@ -146,6 +148,7 @@ def main():
     ap.add_argument("--from", dest="from_file", help="从 mirrors.json 读节点（配合 --id）")
     ap.add_argument("--id", dest="node_id", help="只查某个节点 id")
     ap.add_argument("--timeout", type=int, default=10)
+    ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     args = ap.parse_args()
 
