@@ -2,7 +2,7 @@
 
 MirrorHub 的下载客户端。要解决的问题很具体：国内网络下拉 GitHub 的 Release 和 raw 文件，不想每次都先找能用的加速站。
 
-现在在阶段 1：核心逻辑和命令行已经能跑通，Android 界面还没接。代码放在 MirrorHub 仓库的 `client/` 下，不单独开仓库。
+阶段 1 的核心逻辑和命令行已经跑通；阶段 2 接上了 Android 壳（Compose，minSdk 26）。代码放在 MirrorHub 仓库的 `client/` 下，不单独开仓库。
 
 ## 能做什么
 
@@ -20,6 +20,17 @@ KOTLINC=/path/to/kotlinc LIBS=/path/to/jars bash client/build.sh
 ```
 
 产出 `client/build/mirrorhub-cli.jar`。jar 里打进了 Kotlin 运行时，跑的时候还要把 kotlinx 的 jar 放进 classpath。
+
+## 构建 APK
+
+需要 Android SDK（compileSdk 34）、JDK 17 和 Gradle 8.9：
+
+```
+cd client
+gradle :app:assembleDebug
+```
+
+APK 在 `client/app/build/outputs/apk/debug/`。本地没装 SDK 时，直接看 GitHub Actions 的 `Client build` 产物。
 
 ## 用法
 
