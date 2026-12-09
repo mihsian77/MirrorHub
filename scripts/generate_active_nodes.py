@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成 active-nodes.json
 只包含在线节点的完整信息（id, name, domain, category, latency_ms），按延迟升序排列。
-供其他项目（如 EmuHub-CN）远程拉取，一次请求即可获得可用节点列表。
+供其他项目远程拉取，一次请求即可获得可用节点列表。
 """
 import os
 import sys

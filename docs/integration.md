@@ -9,7 +9,7 @@ MirrorHub 节点数据采用 **MIT 协议**开源，欢迎自由接入使用，�
 1. **来源声明**：使用 MirrorHub 节点数据的产品，必须在设置/关于等用户可见的 UI 中显示来源声明，例如"节点由 MirrorHub 提供"并附仓库链接。
 2. **禁止冒充**：不得将 MirrorHub 节点库冒充为自有节点库，不得移除数据中的 `source` / `attribution_required` 字段。
 3. **二次分发**：基于 MirrorHub 数据二次分发或修改时，需保留 MIT 协议和版权声明。
-4. **合规接入列表**：欢迎提交 PR 将你的项目加入合规接入列表（见 README）。
+4. **登记**：接入后欢迎提 PR 在 README 的「接入项目」一节补一行，方便其他项目参考。
 
 `active-nodes.json` 中已嵌入 `attribution_required: true` 字段，请接入方读取该字段并在 UI 中显示 `attribution_text`。
 

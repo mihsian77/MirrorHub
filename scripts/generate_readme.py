@@ -194,12 +194,8 @@ git clone https://gitclone.com/github.com/owner/repo.git
 
 ## 接入项目
 
-使用 MirrorHub 数据的项目列在这里。接入后请在设置或关于页显示 `attribution_text`，
-提 PR 把项目加进表里即可。
-
-| 项目 | 用途 |
-|------|------|
-| EmuHub-CN | Android 端 Winlator/Wine 组件客户端，拉 `active-nodes.json` 做下载加速与节点轮换 |
+这里登记使用 MirrorHub 数据的外部项目，目前还没有登记在册的。接入方在设置或关于页
+显示 `attribution_text` 即可，欢迎提 PR 补一行。
 
 ## 自动维护机制
 
