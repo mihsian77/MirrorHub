@@ -82,7 +82,7 @@
 
 | 字段 | 说明 |
 |------|------|
-| `status` | `online`/`unstable`/`offline`/`dead`/`unverified` |
+| `status` | `online`/`unstable`/`offline`/`dead`/`unverified`。`online` 只表示连得上，不等于内容校验通过——web 镜像这类没有可比对的样本，只能测可达性 |
 | `latency_ms` | 最近一次测速延迟（毫秒） |
 | `avg_latency_ms` | 最近10次平均延迟 |
 | `consecutive_failures` | 连续失败次数 |
@@ -91,6 +91,13 @@
 | `last_check` | 最后检查时间 |
 | `first_failed_at` | 首次失败时间 |
 | `history` | 最近10次延迟记录 |
+
+## status.json 的 summary 怎么读
+
+`online` 是"能连上"的数量，包含 web 镜像这类无法做内容校验的节点；`verified` 是内容校验通过的数量。
+两者之间的差值单独记在 `unverified_online`。
+
+**接入方判断节点能不能用，看 `verified`，不要只看 `online`。**
 
 ## 状态流转
 

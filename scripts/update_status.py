@@ -214,6 +214,9 @@ def main():
         "total": len(status["nodes"]),
         "online": all_statuses.count("online"),
         "verified": sum(1 for e in status["nodes"].values() if e["status"] == "online" and e.get("verified")),
+        # online 含 web_mirror 这类只能测可达、无法做内容校验的节点；这个差值给下游识别用
+        "unverified_online": sum(1 for e in status["nodes"].values()
+                                 if e["status"] == "online" and not e.get("verified")),
         "unstable": all_statuses.count("unstable"),
         "offline": all_statuses.count("offline"),
         "dead": all_statuses.count("dead"),
