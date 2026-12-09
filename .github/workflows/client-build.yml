@@ -1,0 +1,42 @@
+name: Client build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "client/**"
+      - ".github/workflows/client-build.yml"
+  pull_request:
+    paths:
+      - "client/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 取 Kotlin 编译器
+        run: |
+          curl -fsSL -o kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
+          unzip -q kotlin.zip
+
+      - name: 取 kotlinx 依赖
+        run: |
+          mkdir -p libs
+          curl -fsSL -o libs/kotlinx-coroutines-core-jvm-1.8.1.jar \
+            https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.jar
+          curl -fsSL -o libs/kotlinx-serialization-core-jvm-1.6.3.jar \
+            https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.6.3/kotlinx-serialization-core-jvm-1.6.3.jar
+          curl -fsSL -o libs/kotlinx-serialization-json-jvm-1.6.3.jar \
+            https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.6.3/kotlinx-serialization-json-jvm-1.6.3.jar
+
+      - name: 编译并跑测试
+        run: KOTLINC="$PWD/kotlinc/bin/kotlinc" LIBS="$PWD/libs" bash client/build.sh
