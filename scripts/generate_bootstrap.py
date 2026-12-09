@@ -90,7 +90,7 @@ def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
         "fetch_path": FETCH_PATH,
         "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；"
                            "不要只用一个节点，也不要假设直连 GitHub 可用。",
-        "max_nodes": len(picked),
+        "count": len(picked),
         "nodes": [
             {
                 "id": n.get("id"),
@@ -110,7 +110,7 @@ def main():
     save_json(OUTPUT_FILE, payload)
 
     size = os.path.getsize(OUTPUT_FILE)
-    print(f"✅ bootstrap.json 已生成：{payload['max_nodes']} 个节点，{size} 字节")
+    print(f"✅ bootstrap.json 已生成：{payload['count']} 个节点，{size} 字节")
     for n in payload["nodes"]:
         print(f"   {n['latency_ms']}ms  {n['id']}  {n['url']}")
 

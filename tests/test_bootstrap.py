@@ -63,7 +63,7 @@ def test_spread_by_apex_across_limit():
 
 def test_empty_input_does_not_crash():
     payload = gb.build_payload({"nodes": []}, {"nodes": {}, "checked_at": "未知"})
-    assert payload["max_nodes"] == 0
+    assert payload["count"] == 0
     assert payload["nodes"] == []
     assert payload["fetch_path"].endswith("mirrors.json")
 

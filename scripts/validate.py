@@ -184,8 +184,8 @@ def main():
     try:
         boot = load_json_strict(BOOTSTRAP_FILE)
         b_nodes = boot.get("nodes", [])
-        if boot.get("max_nodes") != len(b_nodes):
-            errors.append(f"bootstrap max_nodes({boot.get('max_nodes')}) 与实际条目({len(b_nodes)})不一致")
+        if boot.get("count") != len(b_nodes):
+            errors.append(f"bootstrap count({boot.get('count')}) 与实际条目({len(b_nodes)})不一致")
         if not boot.get("fetch_path"):
             errors.append("bootstrap 缺少 fetch_path")
         if boot.get("attribution_required") is not True:
