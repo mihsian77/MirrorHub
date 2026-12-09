@@ -197,6 +197,11 @@ git clone https://gitclone.com/github.com/owner/repo.git
 这里登记使用 MirrorHub 数据的外部项目，目前还没有登记在册的。接入方在设置或关于页
 显示 `attribution_text` 即可，欢迎提 PR 补一行。
 
+## 客户端
+
+`client/` 下是下载客户端的核心实现（Kotlin/JVM）：读 bootstrap、按模板拼加速链接、并发测速、换节点续传下载。
+Android 界面还没接，现阶段可以直接当命令行工具用，编译方式见 `client/README.md`。
+
 ## 自动维护机制
 
 ```
