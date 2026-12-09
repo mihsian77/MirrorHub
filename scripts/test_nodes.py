@@ -47,6 +47,8 @@ BANDWIDTH_TIMEOUT = 15
 
 TIMEOUT = 10  # 秒
 MAX_WORKERS = 15
+# pending 存量可能上百，每轮全测会挤掉正式节点的测速预算；按入队时间先进先出，最老的优先
+MAX_PENDING_PER_RUN = 60
 
 # 忽略 SSL 证书错误（部分公益节点证书有问题）
 ctx = ssl.create_default_context()
@@ -348,7 +350,11 @@ def main():
     if os.path.exists(PENDING_FILE):
         with open(PENDING_FILE, "r", encoding="utf-8") as f:
             pending = json.load(f)
-        for node in pending.get("nodes", []):
+        pending_nodes = pending.get("nodes", [])
+        if len(pending_nodes) > MAX_PENDING_PER_RUN:
+            pending_nodes = sorted(pending_nodes, key=lambda n: n.get("added_at") or "")[:MAX_PENDING_PER_RUN]
+            print(f"pending 共 {len(pending.get('nodes', []))} 个，本轮只测最早入队的 {MAX_PENDING_PER_RUN} 个")
+        for node in pending_nodes:
             all_nodes.append((node["id"], node, node.get("category", "universal_proxy")))
 
     print(f"开始测速，共 {len(all_nodes)} 个节点，并发 {MAX_WORKERS}...")
