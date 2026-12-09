@@ -65,3 +65,13 @@ def test_graveyard_dedupes_by_id(tmp_path, monkeypatch):
     grave = _load(tmp_path, "GRAVEYARD_FILE")["nodes"]
     assert len([g for g in grave if g["id"] == "dup"]) == 1
     assert grave[0]["removed_at"] == "2026-11-20T00:00:00Z"
+
+
+def test_new_node_first_failure_stays_unverified(tmp_path, monkeypatch):
+    results = [{"id": "gp", "status": "offline", "verified": False, "fail_reason": "net_error"}]
+    _setup(tmp_path, monkeypatch, results=results, status={"nodes": {}, "summary": {}},
+           pending={"nodes": []}, graveyard={"nodes": []})
+
+    data = _load(tmp_path, "STATUS_FILE")
+    assert data["nodes"]["gp"]["status"] == "unverified"
+    assert data["summary"]["unverified"] == 1

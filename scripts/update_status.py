@@ -119,7 +119,9 @@ def main():
                     if old_status == "online":
                         changes.append({"id": nid, "type": "unstable", "from": "online", "to": "unstable", "failures": entry["consecutive_failures"]})
                 else:
-                    entry["status"] = "unstable" if entry["consecutive_failures"] > 0 else "unverified"
+                    # 失败但没到 unstable 阈值：验证通过过的算掉线，从没通过过的仍算未验证。
+                    # 原先按 failures>0 判，consecutive_failures 在这个分支必然 ≥1，unverified 永远不可达。
+                    entry["status"] = "unstable" if (entry.get("verified_at") or entry.get("history")) else "unverified"
 
     # graveyard 按 id 去重写入，同一域名反复死掉/回填会重复追加
     def graveyard_put(payload):
