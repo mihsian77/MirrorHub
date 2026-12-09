@@ -10,7 +10,7 @@
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
-  "max_nodes": 8,
+  "count": 8,
   "nodes": [
     {
       "id": "edgeone-gh-proxy-org",
