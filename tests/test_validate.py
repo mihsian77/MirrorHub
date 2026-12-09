@@ -84,3 +84,26 @@ def test_mirrors_without_attribution_fails(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         validate.main()
     assert exc.value.code == 1
+
+
+def test_unknown_template_placeholder_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
+    path = tmp_path / "NODES_FILE.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["categories"]["universal_proxy"]["nodes"][0]["url_template"] = "https://{node_url}/{github_url}/{ref}"
+    _write(path, payload)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
+
+
+def test_category_without_nodes_field_does_not_crash(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
+    path = tmp_path / "NODES_FILE.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["categories"]["universal_proxy"] = {"default_url_template": "{node_url}/{github_url}"}
+    payload["total_nodes"] = 0
+    _write(path, payload)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1

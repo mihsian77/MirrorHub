@@ -3,6 +3,7 @@
 检查 nodes.json / sources.json / pending.json 的格式正确性
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +23,14 @@ GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
 BOOTSTRAP_FILE = os.path.join(HERE, "..", "bootstrap.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
+# url_template 的占位符按类别限定：测试脚本对每类只喂其中一部分，多写一个就 KeyError。
+# 这里跟 test_nodes.build_test_urls 的实现对齐，改那边记得同步。
+ALLOWED_TEMPLATE_FIELDS = {"node_url", "github_url", "owner", "repo", "ref", "path"}
+TEMPLATE_FIELDS_BY_CATEGORY = {
+    "universal_proxy": {"node_url", "github_url", "path"},
+    "cdn_raw": {"node_url", "owner", "repo", "ref", "path"},
+    "clone_specialized": {"node_url", "owner", "repo"},
+}
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
 
 
@@ -59,6 +68,28 @@ def main():
                         if nid in all_ids:
                             errors.append(f"重复的节点 ID: {nid}")
                         all_ids.add(nid)
+                    # 检查 url_template 占位符：巡检按类别只提供部分字段，多一个就整轮崩
+                    tpl = node.get("url_template") or ""
+                    if tpl:
+                        ph = set(re.findall(r"\{(\w+)\}", tpl))
+                        unknown = ph - ALLOWED_TEMPLATE_FIELDS
+                        if unknown:
+                            errors.append(
+                                f"节点 {nid} 的 url_template 含未知占位符 {sorted(unknown)}，"
+                                "只支持 node_url/github_url/owner/repo/ref/path")
+                        allowed = TEMPLATE_FIELDS_BY_CATEGORY.get(cat_name)
+                        if allowed:
+                            extra = ph - allowed
+                            if extra:
+                                errors.append(
+                                    f"节点 {nid} 的 url_template 含该类别用不到的占位符 {sorted(extra)}，"
+                                    f"巡检拼接时会 KeyError（{cat_name} 只支持 {sorted(allowed)}）")
+                        if cat_name == "universal_proxy":
+                            if "github_url" in ph and "path" in ph:
+                                errors.append(f"节点 {nid} 的 url_template 同时含 github_url 和 path，巡检只走一种分支")
+                            elif not ({"github_url", "path"} & ph):
+                                errors.append(f"节点 {nid} 的 url_template 拼不出任意 URL（缺 github_url 或 path）")
+
                     # 检查 URL 格式
                     url = node.get("url", "")
                     if url and not url.startswith(("http://", "https://")) and "." not in url:
@@ -110,7 +141,7 @@ def main():
         for name, c in config["categories"].items():
             if is_contract_form(c.get("default_url_template")):
                 contract_cats.add(name)
-            for n in c["nodes"]:
+            for n in c.get("nodes", []):
                 node_urls[n["id"]] = n["url"]
     try:
         active = load_json_strict(ACTIVE_FILE)
