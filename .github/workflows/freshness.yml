@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: write      # 陈旧时调 API 手动触发巡检
 
 concurrency:
   group: freshness-check
@@ -24,7 +25,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 检查数据是否停更（阈值默认 8 小时，见脚本 --max-age-hours）
+      - name: 检查数据是否停更，陈旧就补跑一轮
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
-        run: python3 scripts/check_freshness.py
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_freshness.py --dispatch --repo "${{ github.repository }}"
