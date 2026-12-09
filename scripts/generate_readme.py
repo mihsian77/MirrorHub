@@ -62,19 +62,26 @@ def main():
         bw_txt = f"{bw} MB/s" if bw else "-"
         online_table += f"| {i} | {lat}ms | {name} | {bw_txt} | `{url}` | {label} |\n"
 
-    # 生成不稳定节点表格（如果有的话）
+    # 生成不稳定节点表格：只列失败次数最多的前 20，全量放 status.json，README 不至于被长表淹没
     unstable_section = ""
+    SHOW_UNSTABLE = 20
     if unstable:
+        unstable.sort(key=lambda x: -x[2])
+        head = unstable[:SHOW_UNSTABLE]
+        more = len(unstable) - len(head)
+        title = f"{len(unstable)} 个，列失败最多的 {len(head)} 个" if more > 0 else f"{len(unstable)} 个"
         unstable_section = f"""
-### ⚠️ 不稳定节点（{len(unstable)} 个）
+### ⚠️ 不稳定节点（{title}）
 
 最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
 | 节点 | 连续失败 |
 |------|---------|
 """
-        for nid, name, fails in unstable:
+        for nid, name, fails in head:
             unstable_section += f"| {name} (`{nid}`) | {fails} 次 |\n"
+        if more > 0:
+            unstable_section += f"\n其余 {more} 个从略，完整列表见 [status.json](status.json)。\n"
 
     # 分类统计表格
     cat_table = ""
