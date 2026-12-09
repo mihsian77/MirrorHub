@@ -47,6 +47,9 @@ jobs:
       - name: 4c. 生成 mirrors.json（能力矩阵，供多形态客户端接入）
         run: python3 scripts/generate_mirrors.py
 
+      - name: 4d. 生成 bootstrap.json（客户端冷启动引导，几 KB）
+        run: python3 scripts/generate_bootstrap.py
+
       - name: 5. 校验配置
         run: python3 scripts/validate.py
 

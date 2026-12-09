@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""生成 bootstrap.json —— 客户端冷启动用的小体积引导文件
+
+问题：目标用户的网络环境常常连 GitHub Pages / raw 都打不开，客户端启动时如果
+第一步就要拉 mirrors.json（几十 KB，还要先找到可用节点），很容易直接卡死。
+
+做法：巡检时额外产出一份几 KB 的引导文件，只放最稳的几条通用代理。
+客户端先用其中一条拼 fetch_path 去拉完整的 mirrors.json；全挂就用安装包里
+自带的数据快照。这样冷启动不依赖任何单点。
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from jsonio import load_json, save_json
+from contract import SCHEMA_VERSION
+from domain_utils import spread_by_apex
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
+STATUS_FILE = os.path.join(HERE, "..", "status.json")
+OUTPUT_FILE = os.path.join(HERE, "..", "bootstrap.json")
+
+MAX_BOOTSTRAP_NODES = 8
+MIN_HISTORY = 2          # 至少跑过两轮，避免刚发现的节点被当成"最稳"
+FETCH_PATH = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+
+
+def select_nodes(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES, min_history=MIN_HISTORY):
+    """挑能拼任意 URL、且跑过若干轮的通用代理，按延迟取前几条"""
+    status_nodes = (status or {}).get("nodes", {}) or {}
+    candidates = []
+    for n in (mirrors or {}).get("nodes", []) or []:
+        if n.get("category") != "universal_proxy":
+            continue
+        if "raw" not in (n.get("capabilities") or []):
+            continue
+        tpl = n.get("url_template") or ""
+        if "{github_url}" not in tpl:
+            continue
+        hist = (status_nodes.get(n.get("id")) or {}).get("history") or []
+        if len(hist) < min_history:
+            continue
+        candidates.append(n)
+
+    # 全是新节点时不能交出空文件，退化成不卡轮次
+    if not candidates:
+        for n in (mirrors or {}).get("nodes", []) or []:
+            if n.get("category") == "universal_proxy" and \
+                    "raw" in (n.get("capabilities") or []) and \
+                    "{github_url}" in (n.get("url_template") or ""):
+                candidates.append(n)
+
+    candidates.sort(key=lambda x: x.get("latency_ms") or 99999)
+    # 按注册域分散：同域多个子域一起挂的情况很常见（gh-proxy.org 下面就有好几条），
+    # 冷启动把 8 条名额都压在同一个域上等于只有一个节点。
+    return spread_by_apex(candidates, max_nodes, key=lambda x: x.get("domain") or x.get("url"))
+
+
+def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
+    picked = select_nodes(mirrors, status, max_nodes)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "MirrorHub",
+        "source_url": "https://github.com/mihsian77/MirrorHub",
+        "license": "MIT",
+        "attribution_required": True,
+        "attribution_text": "节点由 MirrorHub 提供",
+        "attribution_url": "https://github.com/mihsian77/MirrorHub",
+        "updated_at": (status or {}).get("checked_at", "未知"),
+        "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；"
+                   "全部失败时回退到安装包内置的数据快照。",
+        "fetch_path": FETCH_PATH,
+        "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；"
+                           "不要只用一个节点，也不要假设直连 GitHub 可用。",
+        "max_nodes": len(picked),
+        "nodes": [
+            {
+                "id": n.get("id"),
+                "url": n.get("url"),
+                "url_template": n.get("url_template"),
+                "latency_ms": n.get("latency_ms"),
+            }
+            for n in picked
+        ],
+    }
+
+
+def main():
+    mirrors = load_json(MIRRORS_FILE, {"nodes": []})
+    status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
+    payload = build_payload(mirrors, status)
+    save_json(OUTPUT_FILE, payload)
+
+    size = os.path.getsize(OUTPUT_FILE)
+    print(f"✅ bootstrap.json 已生成：{payload['max_nodes']} 个节点，{size} 字节")
+    for n in payload["nodes"]:
+        print(f"   {n['latency_ms']}ms  {n['id']}  {n['url']}")
+
+
+if __name__ == "__main__":
+    main()

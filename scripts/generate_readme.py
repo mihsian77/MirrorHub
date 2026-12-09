@@ -125,7 +125,11 @@ GitHub 加速节点维护仓库：自动发现新节点、自动测速、自动�
 
 ### 1. 拉取配置
 
+连 GitHub raw 都打不开的环境，先拿 `bootstrap.json`（几 KB，只放最稳的几条通用代理）：
+用它里面的节点拼 `fetch_path` 去拉完整清单，全挂再退回你自己打包时内置的快照。
+
 ```
+冷启动用:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/bootstrap.json
 随手能用:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
 按能力挑:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
 全量清单:  https://raw.githubusercontent.com/mihsian77/MirrorHub/main/nodes.json
@@ -193,7 +197,7 @@ git clone https://gitclone.com/github.com/owner/repo.git
      - 内容校验连错两轮 → 直接退役进 graveyard（落地页伪装不必等网络超时）
      - 网络类连续失败多轮 → 移入 graveyard
      - 不稳定节点测速成功 → 恢复 online
-  4. 自动重新生成本 README（节点排行实时更新）
+  4. 自动重新生成本 README（节点排行实时更新）、active-nodes、mirrors、bootstrap
   5. 按平均延迟排序
   6. 状态变化 → 飞书推送
   7. 提交所有更新回仓库

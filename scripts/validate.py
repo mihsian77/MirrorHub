@@ -19,6 +19,7 @@ MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
 INTEGRATION_DOC = os.path.join(HERE, "..", "docs", "integration.md")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
+BOOTSTRAP_FILE = os.path.join(HERE, "..", "bootstrap.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
@@ -146,6 +147,38 @@ def main():
         warnings.append("active-nodes.json 不存在，跳过校验")
     except Exception as e:
         errors.append(f"active-nodes.json 解析失败: {e}")
+
+    # 3c2. 校验 bootstrap.json：冷启动文件必须能拼任意 URL，且不超出声明的条数
+    print("校验 bootstrap.json...")
+    try:
+        boot = load_json_strict(BOOTSTRAP_FILE)
+        b_nodes = boot.get("nodes", [])
+        if boot.get("max_nodes") != len(b_nodes):
+            errors.append(f"bootstrap max_nodes({boot.get('max_nodes')}) 与实际条目({len(b_nodes)})不一致")
+        if not boot.get("fetch_path"):
+            errors.append("bootstrap 缺少 fetch_path")
+        if boot.get("attribution_required") is not True:
+            errors.append("bootstrap 缺少 attribution_required=true")
+        try:
+            m_cat = {x.get("id"): x.get("category") for x in load_json_strict(MIRRORS_FILE).get("nodes", [])}
+        except Exception:
+            m_cat = {}
+        b_ids = set()
+        for n in b_nodes:
+            nid = n.get("id", "?")
+            if nid in b_ids:
+                errors.append(f"bootstrap 重复节点: {nid}")
+            b_ids.add(nid)
+            tpl = n.get("url_template") or ""
+            if "{github_url}" not in tpl:
+                errors.append(f"bootstrap 节点 {nid} 的模板拼不出任意 URL: {tpl}")
+            if m_cat.get(nid) and m_cat[nid] != "universal_proxy":
+                errors.append(f"bootstrap 混入非通用代理节点: {nid}")
+        print(f"  冷启动节点数: {len(b_nodes)}")
+    except FileNotFoundError:
+        warnings.append("bootstrap.json 不存在，跳过校验")
+    except Exception as e:
+        errors.append(f"bootstrap.json 解析失败: {e}")
 
     # 3c. 校验 mirrors.json：能力矩阵必须与状态一致，且不能混入未校验节点
     print("校验 mirrors.json...")

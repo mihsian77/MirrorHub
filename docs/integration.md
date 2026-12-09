@@ -15,6 +15,20 @@ MirrorHub 节点数据采用 **MIT 协议**开源，欢迎自由接入使用，�
 
 ---
 
+## 0. 冷启动（连不上 GitHub 时）
+
+如果运行环境连 raw.githubusercontent.com 都打不开（国内常见），直接拉 `mirrors.json` 会卡在第一步。
+先取 `bootstrap.json` —— 几 KB，只放最稳的若干条通用代理：
+
+```
+https://raw.githubusercontent.com/mihsian77/MirrorHub/main/bootstrap.json
+```
+
+拿到后按 `latency_ms` 升序，用节点自己的 `url_template` 拼 `fetch_path`（即 mirrors.json 的地址）
+逐条尝试，单条超时或内容不符就换下一条。全部失败再回退到你打包时内置的数据快照。
+
+**不要把 bootstrap 当成节点清单来用**：它只有几条，作用是帮你拿到完整数据；也不要假设直连 GitHub 可用。
+
 ## 1. 配置文件地址
 
 ### 推荐：active-nodes.json（一键接入）
