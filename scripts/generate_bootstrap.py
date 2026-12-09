@@ -23,7 +23,23 @@ OUTPUT_FILE = os.path.join(HERE, "..", "bootstrap.json")
 
 MAX_BOOTSTRAP_NODES = 8
 MIN_HISTORY = 2          # 至少跑过两轮，避免刚发现的节点被当成"最稳"
+MAX_PER_TLD = 2          # 同一 TLD 最多占几条：.xyz 那批已知多半同后端，别把名额押上去
 FETCH_PATH = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+
+
+def limit_by_tld(items, limit, max_per_tld=MAX_PER_TLD):
+    """按 TLD 限流。apex 分散挡不住「不同注册域指向同一后端」的情况，
+    已知 .xyz 簇就是这种，这里用 TLD 配额兜一层，宁可延迟略高也别押注单一后端。"""
+    out, counts = [], {}
+    for it in items:
+        tld = (it.get("domain") or "").rsplit(".", 1)[-1].lower()
+        if counts.get(tld, 0) >= max_per_tld:
+            continue
+        out.append(it)
+        counts[tld] = counts.get(tld, 0) + 1
+        if len(out) >= limit:
+            break
+    return out
 
 
 def select_nodes(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES, min_history=MIN_HISTORY):
@@ -54,7 +70,8 @@ def select_nodes(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES, min_history=MIN
     candidates.sort(key=lambda x: x.get("latency_ms") or 99999)
     # 按注册域分散：同域多个子域一起挂的情况很常见（gh-proxy.org 下面就有好几条），
     # 冷启动把 8 条名额都压在同一个域上等于只有一个节点。
-    return spread_by_apex(candidates, max_nodes, key=lambda x: x.get("domain") or x.get("url"))
+    spread = spread_by_apex(candidates, max_nodes * 3, key=lambda x: x.get("domain") or x.get("url"))
+    return limit_by_tld(spread, max_nodes)
 
 
 def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):

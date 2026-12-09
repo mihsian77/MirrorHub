@@ -74,3 +74,17 @@ def test_payload_keeps_attribution_and_time():
     assert payload["attribution_required"] is True
     assert payload["updated_at"] == "2026-12-09T03:18:10Z"
     assert payload["schema_version"] == "1"
+
+
+def test_tld_quota_limits_same_suffix_cluster():
+    # 12 条 .xyz（不同注册域、不同 apex）不能占满 8 个名额
+    nodes = [_node(f"xyz{i}", f"https://h{i}.{1000+i}.xyz", f"{1000+i}.xyz", lat=10 + i)
+             for i in range(12)]
+    nodes += [_node("c1", "https://a.com", "a.com", lat=200),
+              _node("o1", "https://b.org", "b.org", lat=210),
+              _node("t1", "https://c.top", "c.top", lat=220)]
+    hist = {n["id"]: 4 for n in nodes}
+    picked = gb.select_nodes({"nodes": nodes}, _status(hist), max_nodes=8)
+    tlds = [n["domain"].rsplit(".", 1)[-1] for n in picked]
+    assert tlds.count("xyz") <= gb.MAX_PER_TLD
+    assert len(picked) == 5      # 12 条 xyz 只取 2 条，再补 3 条其他 TLD
