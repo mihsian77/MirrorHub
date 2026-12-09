@@ -59,6 +59,7 @@
 | `verified_policy` | 收录校验口径 |
 | `selection_policy` | 节点挑选与注册域分散口径 |
 | `updated_at` | 本轮巡检更新时间 |
+| `freshness_hours` | 超过这么多小时没更新就算陈旧；页面和巡检告警用同一个值 |
 | `total_verified` / `distinct_domains` / `total_online` | 校验通过总数 / 注册域数 / 在线节点数 |
 | `nodes` | 节点数组，字段见下表 |
 

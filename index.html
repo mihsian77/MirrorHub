@@ -245,17 +245,18 @@
 
   // 巡检是 GitHub schedule 触发，平台高峰期会延迟成小时、个别触发直接丢弃。
   // 数据没更新时这里是唯一能提醒访问者「榜单可能失效」的地方。
-  const STALE_HOURS = 8;
+  // 阈值不从页面写死，跟 mirrors.json 的 freshness_hours 走，避免和后端脚本各改各的。
+  const DEFAULT_STALE_HOURS = 14;
 
-  function checkStale(ts){
+  function checkStale(ts, staleHours){
     const bar = $('staleBar');
     const d = new Date(ts);
     if(isNaN(d)){ bar.hidden = true; return; }
     const ageH = (Date.now() - d.getTime()) / 3600000;
-    if(ageH <= STALE_HOURS){ bar.hidden = true; return; }
+    if(ageH <= (staleHours || DEFAULT_STALE_HOURS)){ bar.hidden = true; return; }
     const h = Math.floor(ageH);
-    bar.innerHTML = '<span>⚠️</span><span>数据已经 <b>' + h + '</b> 小时没有更新（正常节奏是每六小时一轮），' +
-                    '节点状态可能已经失效。先生成链接逐个试连，别完全依赖这里的延迟排序。</span>';
+    bar.innerHTML = '<span>⚠️</span><span>数据已经 <b>' + h + '</b> 小时没有更新（巡检由 GitHub 定时触发，' +
+                    '可能延迟数小时），节点状态可能已经失效。先生成链接逐个试连，别完全依赖这里的延迟排序。</span>';
     bar.hidden = false;
   }
 
@@ -266,7 +267,7 @@
       if(!res.ok) throw new Error('HTTP '+res.status);
       data = await res.json();
       $('updatedAt').textContent = fmtTime(data.updated_at);
-      checkStale(data.updated_at);
+      checkStale(data.updated_at, data.freshness_hours);
       renderStats();
       renderTable('all');
     }catch(e){

@@ -17,6 +17,9 @@ NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
 OUTPUT_FILE = os.path.join(HERE, "..", "mirrors.json")
 
+# 与 scripts/check_freshness.py 的 --max-age-hours 默认值保持一致：页面据此判断数据是否陈旧
+FRESHNESS_HOURS = 14
+
 
 
 
@@ -76,6 +79,7 @@ def main():
                                "没带 url_template 的节点才套 contract 里的默认模板；cdn_raw（jsDelivr 这类）"
                                "用 /gh/{owner}/{repo}@{ref}/{path}，套默认模板会 404。",
         "count": len(nodes),
+        "freshness_hours": FRESHNESS_HOURS,
         "by_capability": by_cap,
         "nodes": nodes,
     }
