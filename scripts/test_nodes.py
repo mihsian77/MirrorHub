@@ -245,7 +245,35 @@ def measure_bandwidth(proxy_url: str, category: str, template: str = None) -> fl
     return round(total_bytes / 1024 / 1024 / elapsed, 2)
 
 
+def _exception_result(node_id: str, category: str, exc: Exception) -> dict:
+    """单节点测试抛出异常时的兜底结果：按离线记，别让整轮巡检跟着挂"""
+    return {
+        "id": node_id,
+        "category": category,
+        "test_url": None,
+        "test_urls": [],
+        "capabilities": [],
+        "status": "offline",
+        "verified": False,
+        "latency_ms": None,
+        "http_status": None,
+        "error": f"test_error: {str(exc)[:90]}",
+        "fail_reason": "exception",
+        "succeeded_url": None,
+        "bandwidth_mbps": None,
+    }
+
+
 def test_node(node_id: str, node: dict, category: str) -> dict:
+    """单节点测试入口，异常一律转成离线结果"""
+    try:
+        return _test_node(node_id, node, category)
+    except Exception as e:
+        print(f"  ⚠️ {node_id} 测试异常，按离线处理: {e}")
+        return _exception_result(node_id, category, e)
+
+
+def _test_node(node_id: str, node: dict, category: str) -> dict:
     """测试单个节点：任一测试 URL 内容校验通过即判 online 且 verified"""
     pairs = build_test_urls(node, category)
     result = {
@@ -327,9 +355,13 @@ def main():
 
     results = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = {executor.submit(test_node, nid, node, cat): nid for nid, node, cat in all_nodes}
+        futures = {executor.submit(test_node, nid, node, cat): (nid, cat) for nid, node, cat in all_nodes}
         for future in as_completed(futures):
-            result = future.result()
+            nid, cat = futures[future]
+            try:
+                result = future.result()
+            except Exception as e:
+                result = _exception_result(nid, cat, e)
             results.append(result)
             if result["status"] == "online" and result["verified"]:
                 icon = "✅"

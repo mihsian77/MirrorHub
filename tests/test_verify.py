@@ -41,3 +41,12 @@ def test_json_kind():
     body = b'{"ok": true, "items": []}'
     assert test_nodes._verify(body, {"kind": "json", "require": ["items"]}) == (True, None)
     assert test_nodes._verify(body, {"kind": "json", "require": ["missing"]}) == (False, "content_mismatch")
+
+
+def test_bad_template_isolated_as_offline():
+    # 占位符多写一个就会让 format 抛 KeyError，不能拖垮整轮巡检
+    node = {"id": "bad", "url": "https://bad.example.com",
+            "url_template": "https://{node_url}/{github_url}/{ref}"}
+    r = test_nodes.test_node("bad", node, "universal_proxy")
+    assert r["status"] == "offline"
+    assert r["fail_reason"] == "exception"
