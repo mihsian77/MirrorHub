@@ -246,7 +246,29 @@ def main():
     # 3d. 校验 status.json 状态语义：verified 只在 online 时成立
     print("校验 status.json...")
     try:
-        statuses = load_json_strict(STATUS_FILE).get("nodes", {})
+        status_doc = load_json_strict(STATUS_FILE)
+        statuses = status_doc.get("nodes", {})
+        summary = status_doc.get("summary") or {}
+        # summary 是对外展示的数字来源，跟节点实际状态漂了就是 README 和页面一起错
+        expected = {
+            "total": len(statuses),
+            "online": sum(1 for e in statuses.values() if e.get("status") == "online"),
+            "verified": sum(1 for e in statuses.values() if e.get("status") == "online" and e.get("verified")),
+            "unstable": sum(1 for e in statuses.values() if e.get("status") == "unstable"),
+            "offline": sum(1 for e in statuses.values() if e.get("status") == "offline"),
+            "dead": sum(1 for e in statuses.values() if e.get("status") == "dead"),
+            "unverified": sum(1 for e in statuses.values() if e.get("status") == "unverified"),
+        }
+        if not summary:
+            warnings.append("status.json 缺少 summary，跳过一致性校验")
+        else:
+            for key, val in expected.items():
+                if summary.get(key) != val:
+                    errors.append(f"status.summary.{key}({summary.get(key)}) 与节点实际({val})不一致")
+            if "unverified_online" in summary:
+                uo = sum(1 for e in statuses.values() if e.get("status") == "online" and not e.get("verified"))
+                if summary["unverified_online"] != uo:
+                    errors.append(f"status.summary.unverified_online({summary['unverified_online']}) 与实际({uo})不一致")
         stale = [nid for nid, e in statuses.items() if e.get("verified") and e.get("status") != "online"]
         if stale:
             errors.append(f"status 里 verified=true 但状态不是 online: {stale[:5]}（共 {len(stale)} 个）")
