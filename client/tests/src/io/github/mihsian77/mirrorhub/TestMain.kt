@@ -1,0 +1,96 @@
+package io.github.mihsian77.mirrorhub
+
+import kotlin.system.exitProcess
+
+private var passed = 0
+private var failed = 0
+
+private fun check(name: String, cond: Boolean, detail: String = "") {
+    if (cond) {
+        passed++
+    } else {
+        failed++
+        println("FAIL  $name  $detail")
+    }
+}
+
+private fun eq(name: String, expected: Any?, actual: Any?) = check(name, expected == actual, "expected=$expected actual=$actual")
+
+fun main() {
+    // GitHubUrl 解析
+    val raw = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/README")
+    eq("raw.kind", GitHubUrl.Kind.RAW, raw.kind)
+    eq("raw.owner", "octocat", raw.owner)
+    eq("raw.ref", "master", raw.ref)
+    eq("raw.path", "README", raw.path)
+
+    val release = GitHubUrl.parse("https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt")
+    eq("release.kind", GitHubUrl.Kind.RELEASE, release.kind)
+    eq("release.ref", "v2.0.0", release.ref)
+    eq("release.path", "gh_2.0.0_checksums.txt", release.path)
+
+    val blob = GitHubUrl.parse("https://github.com/torvalds/linux/blob/master/README?plain=1")
+    eq("blob.kind", GitHubUrl.Kind.BLOB, blob.kind)
+    eq("blob.path", "README", blob.path)
+
+    val repo = GitHubUrl.parse("https://github.com/octocat/Hello-World.git")
+    eq("repo.kind", GitHubUrl.Kind.REPO, repo.kind)
+    eq("repo.name", "Hello-World", repo.repo)
+
+    eq("unknown", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("https://example.com/foo").kind)
+    eq("empty", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("").kind)
+
+    // 模板拼接
+    val target = GitHubUrl.parse("https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt")
+    eq(
+        "tpl.github_url",
+        "https://gh.example.com/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        LinkBuilder.build("https://gh.example.com/", "{node_url}/{github_url}", target),
+    )
+
+    val jsd = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/README")
+    eq(
+        "tpl.cdn_raw",
+        "https://cdn.jsdelivr.net/gh/octocat/Hello-World@master/README",
+        LinkBuilder.build("cdn.jsdelivr.net", "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}", jsd),
+    )
+
+    eq(
+        "tpl.none",
+        "https://gh.example.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        LinkBuilder.build("https://gh.example.com", null, jsd),
+    )
+
+    eq("normalize.domain", "https://cdn.jsdelivr.net", LinkBuilder.normalize("cdn.jsdelivr.net"))
+    eq("normalize.slash", "https://gh.example.com", LinkBuilder.normalize("https://gh.example.com/"))
+    eq("cap.release", "release", LinkBuilder.capabilityFor(target))
+    eq("cap.repo", "clone", LinkBuilder.capabilityFor(repo))
+
+    // bootstrap 解析与排序
+    val boot = BootstrapLoader.parse(
+        """
+        {"schema_version":"1","source":"MirrorHub","count":2,"fetch_path":"https://x/mirrors.json",
+         "updated_at":"2026-12-09T03:18:10Z","unknown_field":1,
+         "nodes":[{"id":"b","url":"https://b.com","latency_ms":200},{"id":"a","url":"https://a.com","latency_ms":100}]}
+        """.trimIndent()
+    )
+    eq("boot.count", 2, boot.count)
+    eq("boot.fetch", "https://x/mirrors.json", boot.fetchPath)
+    eq("boot.defaultFreshness", 14, boot.freshnessHours)
+    eq("boot.order", listOf("a", "b"), BootstrapLoader.probeOrder(boot.nodes).map { it.id })
+    eq(
+        "boot.fetchUrls",
+        listOf("https://x/mirrors.json", "https://fallback/mirrors.json"),
+        BootstrapLoader.fetchUrls(boot, "https://fallback/mirrors.json"),
+    )
+    eq("boot.fetchUrls.dedup", 1, BootstrapLoader.fetchUrls(boot, "https://x/mirrors.json").size)
+    eq("boot.fetchUrls.null", 1, BootstrapLoader.fetchUrls(null, "https://fallback/mirrors.json").size)
+
+    // 缺字段时不能抛
+    val empty = BootstrapLoader.parse("{}")
+    eq("boot.empty", 0, empty.count)
+    eq("boot.empty.nodes", 0, empty.nodes.size)
+
+    println("$passed passed, $failed failed")
+    if (failed > 0) exitProcess(1)
+}
