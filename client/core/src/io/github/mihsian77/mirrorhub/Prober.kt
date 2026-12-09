@@ -58,7 +58,17 @@ object Prober {
             if (code !in 200..299) {
                 ProbeResult(candidate.id, link, false, latency, code, "HTTP $code")
             } else {
-                val body = conn.inputStream.use { it.readNBytes(64) }
+                // readNBytes 是 Java 9 API，minSdk 26 上没有，手动读满 64 字节
+                val body = conn.inputStream.use { input ->
+                    val buf = ByteArray(64)
+                    var n = 0
+                    while (n < buf.size) {
+                        val r = input.read(buf, n, buf.size - n)
+                        if (r < 0) break
+                        n += r
+                    }
+                    buf.copyOf(n)
+                }
                 val text = String(body, Charsets.UTF_8).trim()
                 if (text == EXPECT) {
                     ProbeResult(candidate.id, link, true, latency, code, null)
