@@ -440,6 +440,7 @@ private fun NodeLine(row: NodeRow) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthorScreen(author: AuthorView, state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
     Scaffold(
