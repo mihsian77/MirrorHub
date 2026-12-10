@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标前景：三根下落箭头进托盘，示意"多节点汇聚下载"，四周边距留够，裁成圆形也不缺角 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 左箭头 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,36 h6 v18 h-6 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,54 h12 l-6,9 z" />
+    <!-- 中箭头（长） -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,30 h6 v27 h-6 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,57 h12 l-6,9 z" />
+    <!-- 右箭头 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M72,36 h6 v18 h-6 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M69,54 h12 l-6,9 z" />
+    <!-- 托盘 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,72 h52 v5 a4,4 0 0 1 -4,4 h-44 a4,4 0 0 1 -4,-4 z" />
+</vector>
