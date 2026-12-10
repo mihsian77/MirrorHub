@@ -91,6 +91,19 @@ fun main() {
     eq("boot.empty", 0, empty.count)
     eq("boot.empty.nodes", 0, empty.nodes.size)
 
+    // 收藏目标解析
+    eq("fav.author", "author" to "mihsian77", FavoriteTarget.parse("mihsian77"))
+    eq("fav.repo", "repo" to "mihsian77/MirrorHub", FavoriteTarget.parse("mihsian77/MirrorHub"))
+    eq("fav.url.repo", "repo" to "mihsian77/MirrorHub", FavoriteTarget.parse("https://github.com/mihsian77/MirrorHub"))
+    eq("fav.url.author", "author" to "mihsian77", FavoriteTarget.parse("https://github.com/mihsian77"))
+    eq("fav.tag.url", "repo" to "mihsian77/MirrorHub", FavoriteTarget.parse("https://github.com/mihsian77/MirrorHub/releases/tag/data-v1"))
+    eq("fav.api.repo", "repo" to "mihsian77/MirrorHub", FavoriteTarget.parse("https://api.github.com/repos/mihsian77/MirrorHub/releases"))
+    eq("fav.api.user", "author" to "mihsian77", FavoriteTarget.parse("https://api.github.com/users/mihsian77"))
+    eq("fav.dotgit", "repo" to "mihsian77/MirrorHub", FavoriteTarget.parse("github.com/mihsian77/MirrorHub.git"))
+    eq("fav.empty", null, FavoriteTarget.parse("   "))
+    eq("fav.foreign.host", null, FavoriteTarget.parse("https://example.com/foo"))
+    eq("fav.bare.host", null, FavoriteTarget.parse("https://example.com"))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

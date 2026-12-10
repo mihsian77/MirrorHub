@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,6 +52,7 @@ fun MirrorHubApp(vm: MainViewModel = viewModel()) {
                 }
                 item { InputCard(state, vm) }
                 item { NodeCard(state, vm) }
+                item { FavoriteCard(state, vm) }
                 item { HistoryCard(state) }
             }
         }
@@ -176,6 +178,113 @@ private fun HistoryCard(state: UiState) {
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun FavoriteCard(state: UiState, vm: MainViewModel) {
+    Card {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("收藏", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (state.favorites.isNotEmpty()) {
+                    Button(onClick = vm::refreshFavorites, enabled = !state.favChecking) {
+                        Text(if (state.favChecking) "检查中" else "刷新")
+                    }
+                }
+            }
+            if (state.favorites.isEmpty()) {
+                Text(
+                    "填作者名或 owner/repo。作者有新仓库、项目有新 tag 会标出来。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.favorites.forEach { FavLine(it) }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.favInput,
+                    onValueChange = vm::onFavInputChange,
+                    modifier = Modifier.weight(1f),
+                    label = { Text("作者或项目") },
+                    singleLine = true,
+                )
+                Button(onClick = vm::addFavorite) { Text("收藏") }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.tokenInput,
+                    onValueChange = vm::onTokenInputChange,
+                    modifier = Modifier.weight(1f),
+                    label = { Text("GitHub token（可选）") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Button(onClick = vm::saveToken) { Text(if (state.tokenSaved) "更新" else "保存") }
+            }
+            Text(
+                if (state.tokenSaved) {
+                    "已存下 token，请求会带上"
+                } else {
+                    "不填的话每小时 60 次额度，收藏多了容易撞限流"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state.favMessage?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavLine(fav: Favorite) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                fav.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (fav.isAuthor) "作者" else "项目",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (fav.updates.isNotEmpty()) {
+            Text(
+                "有新内容：" + fav.updates.joinToString("、"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else if (fav.error != null) {
+            Text(
+                fav.error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else if (fav.checkedAt > 0) {
+            Text(
+                "没有新内容 · " + fmtTime(fav.checkedAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
