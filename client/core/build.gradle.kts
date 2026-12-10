@@ -5,6 +5,8 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    // 源码沿用阶段 1 的 core/src 布局，不改成 src/main/kotlin
+    sourceSets["main"].kotlin.srcDir("src")
 }
 
 dependencies {
