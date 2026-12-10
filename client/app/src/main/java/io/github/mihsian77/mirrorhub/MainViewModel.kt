@@ -25,6 +25,7 @@ data class NodeRow(
     val url: String,
     val urlTemplate: String? = null,
     val latencyMs: Int? = null,
+    val capabilities: List<String> = emptyList(),
     val ok: Boolean? = null,
     val error: String? = null,
 )
@@ -38,10 +39,28 @@ data class HistoryRow(
     val at: Long,
 )
 
+/** 下载目录里的一个真实文件，文件管理页按 category 分组显示。 */
+data class FileRow(
+    val name: String,
+    val path: String,
+    val bytes: Long,
+    val at: Long,
+    val category: String,
+)
+
 data class AuthorView(
     val name: String,
     val loading: Boolean = false,
     val repos: List<GitHubApi.RepoItem> = emptyList(),
+    val error: String? = null,
+)
+
+/** 一个项目的仓库页：Release 和 tag 列表，点资产直接下载。 */
+data class RepoView(
+    val fullName: String,
+    val loading: Boolean = false,
+    val releases: List<GitHubApi.ReleaseItem> = emptyList(),
+    val tags: List<String> = emptyList(),
     val error: String? = null,
 )
 
@@ -54,7 +73,10 @@ data class UiState(
     val progressBytes: Long = 0,
     val lastMessage: String? = null,
     val error: String? = null,
+    val msgSeq: Long = 0,
     val history: List<HistoryRow> = emptyList(),
+    val files: List<FileRow> = emptyList(),
+    val fileFilter: String? = null,
     val favInput: String = "",
     val favorites: List<Favorite> = emptyList(),
     val favChecking: Boolean = false,
@@ -62,6 +84,7 @@ data class UiState(
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
     val authorView: AuthorView? = null,
+    val repoView: RepoView? = null,
 )
 
 private const val PREFS = "mirrorhub"
@@ -76,6 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val state = _state.asStateFlow()
 
     private var endpoints: List<GitHubApi.ApiEndpoint> = emptyList()
+    private var mirrorCandidates: List<Candidate> = emptyList()
 
     init {
         loadEndpoints()
@@ -83,26 +107,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadHistory()
         loadFavorites()
         loadToken()
+        refreshFiles()
     }
 
     fun selectTab(tab: Int) {
-        _state.update { it.copy(tab = tab, authorView = null, lastMessage = null) }
+        _state.update { it.copy(tab = tab, authorView = null, repoView = null, lastMessage = null, error = null) }
+    }
+
+    /** 通用提示，带 msgSeq 保证同样文案重复触发也会弹。 */
+    fun message(text: String) = emit(text)
+
+    private fun emit(text: String?, isError: Boolean = false) {
+        _state.update {
+            it.copy(
+                lastMessage = if (isError) null else text,
+                error = if (isError) text else null,
+                msgSeq = it.msgSeq + 1,
+            )
+        }
     }
 
     private fun loadEndpoints() {
         viewModelScope.launch {
-            endpoints = withContext(Dispatchers.IO) {
+            val text = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = getApplication<Application>().assets
+                    getApplication<Application>().assets
                         .open("mirrors.json").bufferedReader().use { it.readText() }
-                    GitHubApi.endpointsFromMirrorsJson(text)
-                }.getOrDefault(emptyList())
-            }
+                }.getOrNull()
+            } ?: return@launch
+            endpoints = GitHubApi.endpointsFromMirrorsJson(text)
+            mirrorCandidates = GitHubApi.candidatesFromMirrorsJson(text)
         }
     }
 
     fun onInputChange(value: String) {
-        _state.update { it.copy(input = value, error = null) }
+        _state.update { it.copy(input = value) }
     }
 
     private fun loadBootstrap() {
@@ -113,29 +152,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 BootstrapLoader.parse(text)
             }
             val rows = BootstrapLoader.probeOrder(loaded.nodes).map {
-                NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs)
+                NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs, listOf("raw"))
             }
             _state.update { it.copy(nodes = rows) }
         }
     }
 
-    private fun candidates(): List<Candidate> =
-        _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, listOf("raw")) }
+    /** 下载用的候选节点：先按目标该用的能力筛，没匹配的就全量兜底，延迟快的在前。 */
+    private fun candidatesFor(target: GitHubUrl): List<Candidate> {
+        val cap = LinkBuilder.capabilityFor(target)
+        val boot = _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
+        val all = (mirrorCandidates + boot).distinctBy { it.id }
+        val matched = all.filter { it.capabilities.isEmpty() || it.capabilities.contains(cap) }
+        val use = if (matched.isNotEmpty()) matched else all
+        return use.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+    }
 
     fun probe() {
         if (_state.value.probing) return
         viewModelScope.launch {
-            _state.update { it.copy(probing = true, error = null) }
+            _state.update { it.copy(probing = true) }
             try {
-                val results = Prober.probeAll(candidates())
+                val candidates = mirrorCandidates.ifEmpty {
+                    _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
+                }
+                val results = Prober.probeAll(candidates)
                 val byId = results.associateBy { it.id }
-                val rows = _state.value.nodes.map { row ->
-                    val r = byId[row.id]
-                    row.copy(latencyMs = r?.latencyMs?.toInt() ?: row.latencyMs, ok = r?.ok, error = r?.error)
+                val rows = candidates.map { c ->
+                    val r = byId[c.id]
+                    NodeRow(
+                        c.id, c.url, c.urlTemplate,
+                        r?.latencyMs?.toInt() ?: c.latencyMs,
+                        c.capabilities, r?.ok, r?.error,
+                    )
                 }
                 _state.update { it.copy(nodes = rows, probing = false) }
             } catch (e: Exception) {
-                _state.update { it.copy(probing = false, error = "测速失败: ${e.message}") }
+                _state.update { it.copy(probing = false) }
+                emit("测速失败: ${e.message}", true)
             }
         }
     }
@@ -144,33 +198,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         if (s.downloading) return
         if (s.input.isBlank()) {
-            _state.update { it.copy(error = "先粘贴一个 GitHub 链接") }
+            emit("先粘贴一个 GitHub 链接", true)
             return
         }
         val target = try {
             GitHubUrl.parse(s.input)
         } catch (e: Exception) {
-            _state.update { it.copy(error = "链接解析失败: ${e.message}") }
+            emit("链接解析失败: ${e.message}", true)
             return
         }
-        if (target.kind == GitHubUrl.Kind.UNKNOWN) {
-            _state.update { it.copy(error = "认不出这个地址，支持 Release、raw、blob 和仓库地址") }
-            return
+        when (target.kind) {
+            GitHubUrl.Kind.UNKNOWN -> emit("认不出这个地址，支持 Release、raw、blob 和仓库地址", true)
+            GitHubUrl.Kind.REPO -> {
+                emit("仓库地址没有单个文件，已打开它的文件列表")
+                openRepo("${target.owner}/${target.repo}")
+            }
+            else -> {
+                val fileName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: "${target.repo}-${target.ref ?: "file"}"
+                startDownload(s.input, target, fileName)
+            }
         }
+    }
 
+    /** Release 资产的下载入口。 */
+    fun downloadAsset(url: String, name: String) {
+        if (_state.value.downloading) return
+        val target = try {
+            GitHubUrl.parse(url)
+        } catch (e: Exception) {
+            emit("链接解析失败", true)
+            return
+        }
+        startDownload(url, target, name.ifBlank { url.substringAfterLast('/') })
+    }
+
+    private fun startDownload(link: String, target: GitHubUrl, fileName: String) {
         viewModelScope.launch {
-            _state.update { it.copy(downloading = true, progressBytes = 0, error = null, lastMessage = null) }
+            _state.update { it.copy(downloading = true, progressBytes = 0) }
             try {
                 val outDir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
                 outDir.mkdirs()
-                val fileName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-                    ?: "${target.repo}-${target.ref ?: "file"}"
                 val outFile = File(outDir, fileName)
 
                 var lastUpdate = 0L
                 val result = withContext(Dispatchers.IO) {
                     Downloader.download(
-                        target, candidates(), outFile,
+                        target, candidatesFor(target), outFile,
                         onProgress = { bytes ->
                             if (bytes - lastUpdate >= 512 * 1024) {
                                 lastUpdate = bytes
@@ -183,26 +257,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     addHistory(
                         HistoryRow(
                             title = fileName,
-                            url = s.input,
+                            url = link,
                             file = result.file.absolutePath,
                             bytes = result.bytes,
                             nodeId = result.nodeId,
                             at = System.currentTimeMillis(),
                         )
                     )
+                    refreshFiles()
+                    // 下载完直接落到文件管理页，文件就在眼前，不会"下了找不到"
                     _state.update {
                         it.copy(
                             downloading = false,
                             progressBytes = result.bytes,
-                            lastMessage = "下载完成：$fileName",
                             tab = TAB_DOWNLOADS,
+                            authorView = null,
+                            repoView = null,
                         )
                     }
+                    emit("下载完成：$fileName，已在「文件」页")
                 } else {
-                    _state.update { it.copy(downloading = false, error = "下载失败：${result.error}") }
+                    _state.update { it.copy(downloading = false) }
+                    emit("下载失败：${result.error}", true)
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(downloading = false, error = "下载失败：${e.message}") }
+                _state.update { it.copy(downloading = false) }
+                emit("下载失败：${e.message}", true)
             }
         }
     }
@@ -210,21 +290,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openFile(path: String) {
         val file = File(path)
         if (!file.exists()) {
-            _state.update { it.copy(lastMessage = "文件不在了，可能被清理掉了") }
+            emit("文件不在了，可能被清理掉了")
+            refreshFiles()
             return
         }
         val ok = FileOpener.open(getApplication(), file)
-        _state.update { it.copy(lastMessage = if (ok) null else "没有能打开这种文件的应用，可以试试分享") }
+        if (!ok) emit("没有能打开这种文件的应用，可以试试分享")
     }
 
     fun shareFile(path: String) {
         val file = File(path)
         if (!file.exists()) {
-            _state.update { it.copy(lastMessage = "文件不在了，可能被清理掉了") }
+            emit("文件不在了，可能被清理掉了")
+            refreshFiles()
             return
         }
-        if (!FileOpener.share(getApplication(), file)) {
-            _state.update { it.copy(lastMessage = "分享失败") }
+        if (!FileOpener.share(getApplication(), file)) emit("分享失败")
+    }
+
+    fun deleteFile(path: String) {
+        val f = File(path)
+        val ok = !f.exists() || f.delete()
+        refreshFiles()
+        emit(if (ok) "已删除 ${f.name}" else "删不掉这个文件")
+    }
+
+    fun setFileFilter(category: String?) {
+        _state.update { it.copy(fileFilter = category) }
+    }
+
+    /** 扫下载目录出真实文件列表，下载管理页的数据来源。 */
+    fun refreshFiles() {
+        viewModelScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                val dir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
+                (dir.listFiles() ?: emptyArray())
+                    .filter { it.isFile }
+                    .sortedByDescending { it.lastModified() }
+                    .map { FileRow(it.name, it.absolutePath, it.length(), it.lastModified(), FileCategory.of(it.name)) }
+            }
+            _state.update { it.copy(files = rows) }
         }
     }
 
@@ -241,6 +346,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeAuthor() {
         _state.update { it.copy(authorView = null) }
+    }
+
+    /** 项目仓库页：拉 Release（带资产）和 tag。 */
+    fun openRepo(fullName: String) {
+        _state.update { it.copy(repoView = RepoView(fullName = fullName, loading = true)) }
+        viewModelScope.launch {
+            val parts = fullName.split('/', limit = 2)
+            if (parts.size < 2) {
+                _state.update { it.copy(repoView = RepoView(fullName, false, error = "项目名要写成 owner/repo")) }
+                return@launch
+            }
+            val rels = withContext(Dispatchers.IO) { GitHubApi.releases(parts[0], parts[1], endpoints, token()) }
+            val tgs = withContext(Dispatchers.IO) { GitHubApi.tags(parts[0], parts[1], endpoints, token()) }
+            val err = if (rels.isEmpty() && tgs.isEmpty()) {
+                "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败"
+            } else null
+            _state.update { it.copy(repoView = RepoView(fullName, false, rels, tgs, err)) }
+        }
+    }
+
+    fun retryRepo() {
+        _state.value.repoView?.fullName?.let { openRepo(it) }
+    }
+
+    fun closeRepo() {
+        _state.update { it.copy(repoView = null) }
     }
 
     private fun prefs() = getApplication<Application>()
@@ -332,6 +463,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { it.copy(favorites = list, favInput = "", favMessage = msg) }
         }
+    }
+
+    fun removeFavorite(key: String) {
+        val list = _state.value.favorites.filterNot { it.key == key }
+        saveFavorites(list)
+        _state.update { it.copy(favorites = list, favMessage = "已取消收藏") }
     }
 
     fun refreshFavorites() {

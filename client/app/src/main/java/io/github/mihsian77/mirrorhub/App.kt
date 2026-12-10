@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
@@ -66,30 +67,18 @@ fun MirrorHubApp(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.lastMessage, state.error) {
+    LaunchedEffect(state.msgSeq) {
         val msg = state.error ?: state.lastMessage ?: return@LaunchedEffect
         snackbar.showSnackbar(msg)
     }
 
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors) {
+        val repo = state.repoView
         val author = state.authorView
-        if (author != null) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text(author.name) },
-                        navigationIcon = {
-                            IconButton(onClick = vm::closeAuthor) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                AuthorContent(author, Modifier.fillMaxSize().padding(padding))
-            }
-        } else {
-            Scaffold(
+        when {
+            repo != null -> RepoScreen(repo, state, vm, snackbar)
+            author != null -> AuthorScreen(author, state, vm, snackbar)
+            else -> Scaffold(
                 topBar = { TopAppBar(title = { Text(tabTitle(state.tab)) }) },
                 bottomBar = { AppNav(state.tab, vm::selectTab) },
                 snackbarHost = { SnackbarHost(snackbar) },
@@ -108,7 +97,7 @@ fun MirrorHubApp(vm: MainViewModel = viewModel()) {
 
 private fun tabTitle(tab: Int): String = when (tab) {
     TAB_HOME -> "加速下载"
-    TAB_DOWNLOADS -> "下载文件"
+    TAB_DOWNLOADS -> "文件管理"
     TAB_FAVORITES -> "收藏"
     else -> "节点"
 }
@@ -117,7 +106,7 @@ private fun tabTitle(tab: Int): String = when (tab) {
 private fun AppNav(selected: Int, onSelect: (Int) -> Unit) {
     NavigationBar {
         NavItem(TAB_HOME, selected, onSelect, "加速", Icons.Default.Home)
-        NavItem(TAB_DOWNLOADS, selected, onSelect, "下载", Icons.Default.List)
+        NavItem(TAB_DOWNLOADS, selected, onSelect, "文件", Icons.Default.List)
         NavItem(TAB_FAVORITES, selected, onSelect, "收藏", Icons.Default.Star)
         NavItem(TAB_NODES, selected, onSelect, "节点", Icons.Default.Settings)
     }
@@ -146,7 +135,7 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "贴 GitHub 链接，按节点顺序下载，失败自动换下一个。",
+            "贴 GitHub 链接，按节点顺序下载，失败自动换下一个。仓库地址会打开它的文件列表。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -183,16 +172,72 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 
 @Composable
 private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
-    if (state.history.isEmpty()) {
-        EmptyHint("下载完成后文件会出现在这里，点一下就能用别的应用打开。", modifier)
+    val files = state.files
+    if (files.isEmpty()) {
+        EmptyHint("下载完成的文件会出现在这里，按类型分组，点一下就能用别的应用打开。", modifier)
         return
     }
+    val grouped = files.groupBy { it.category }
+    val filtered = state.fileFilter?.let { f -> grouped[f] ?: emptyList() } ?: files
     LazyColumn(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(state.history) { row ->
-            DownloadItem(row, vm, showActions = true)
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChipText("全部", state.fileFilter == null) { vm.setFileFilter(null) }
+                FileCategory.ORDER.forEach { cat ->
+                    val n = grouped[cat]?.size ?: 0
+                    if (n > 0) FilterChipText("$cat $n", state.fileFilter == cat) { vm.setFileFilter(cat) }
+                }
+            }
+        }
+        items(filtered) { row ->
+            FileCard(row, vm)
+        }
+    }
+}
+
+@Composable
+private fun FilterChipText(label: String, selected: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FileCard(row: FileRow, vm: MainViewModel) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                row.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${row.category} · ${fmtBytes(row.bytes)} · ${fmtTime(row.at)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.openFile(row.path) }) { Text("打开") }
+                IconButton(onClick = { vm.shareFile(row.path) }) {
+                    Icon(Icons.Default.Share, contentDescription = "分享")
+                }
+                IconButton(onClick = { vm.deleteFile(row.path) }) {
+                    Icon(Icons.Default.Delete, contentDescription = "删除")
+                }
+            }
         }
     }
 }
@@ -236,7 +281,7 @@ private fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "收藏作者可以看他的仓库列表；收藏项目会盯着新 tag。",
+            "收藏作者看他的仓库列表，收藏项目盯新 tag。点条目进详情看文件。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -292,7 +337,7 @@ private fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifie
 private fun FavoriteItem(fav: Favorite, vm: MainViewModel) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable {
-            if (fav.isAuthor) vm.openAuthor(fav.name)
+            if (fav.isAuthor) vm.openAuthor(fav.name) else vm.openRepo(fav.name)
         },
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -305,10 +350,17 @@ private fun FavoriteItem(fav: Favorite, vm: MainViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    if (fav.isAuthor) "作者 · 点开看仓库" else "项目",
+                    if (fav.isAuthor) "作者" else "项目",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                IconButton(onClick = { vm.removeFavorite(fav.key) }) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "取消收藏",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             when {
                 fav.updates.isNotEmpty() -> Text(
@@ -377,6 +429,11 @@ private fun NodeLine(row: NodeRow) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Text(
+            row.capabilities.joinToString("/") { it },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         row.error?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
@@ -384,7 +441,26 @@ private fun NodeLine(row: NodeRow) {
 }
 
 @Composable
-private fun AuthorContent(author: AuthorView, modifier: Modifier) {
+private fun AuthorScreen(author: AuthorView, state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(author.name) },
+                navigationIcon = {
+                    IconButton(onClick = vm::closeAuthor) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        AuthorContent(author, vm, Modifier.fillMaxSize().padding(padding))
+    }
+}
+
+@Composable
+private fun AuthorContent(author: AuthorView, vm: MainViewModel, modifier: Modifier) {
     when {
         author.loading -> Column(
             modifier = modifier.padding(24.dp),
@@ -394,13 +470,14 @@ private fun AuthorContent(author: AuthorView, modifier: Modifier) {
             CircularProgressIndicator()
             Text("正在拉仓库列表…", style = MaterialTheme.typography.bodySmall)
         }
-        author.error != null -> Column(modifier = modifier.padding(24.dp)) {
+        author.error != null -> Column(modifier = modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(author.error, color = MaterialTheme.colorScheme.error)
             Text(
                 "接口请求先走 api 节点，全失败才直连。都不通的时候多半是网络或限流，填个 token 再试。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Button(onClick = { vm.openAuthor(author.name) }) { Text("重试") }
         }
         else -> LazyColumn(
             modifier = modifier.padding(16.dp),
@@ -408,13 +485,13 @@ private fun AuthorContent(author: AuthorView, modifier: Modifier) {
         ) {
             item {
                 Text(
-                    "共 ${author.repos.size} 个仓库，按最近提交排序",
+                    "共 ${author.repos.size} 个仓库，按最近提交排序，点仓库看 Release 文件",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             items(author.repos) { repo ->
-                Card {
+                Card(modifier = Modifier.fillMaxWidth().clickable { vm.openRepo(repo.fullName) }) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -424,7 +501,11 @@ private fun AuthorContent(author: AuthorView, modifier: Modifier) {
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (repo.isFork) Text("fork", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (repo.isFork) Text(
+                                "fork",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         repo.description?.takeIf { it.isNotBlank() }?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -435,6 +516,122 @@ private fun AuthorContent(author: AuthorView, modifier: Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(repo.fullName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = vm::closeRepo) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        when {
+            repo.loading -> Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator()
+                Text("正在拉 Release 和 tag…", style = MaterialTheme.typography.bodySmall)
+            }
+            repo.releases.isEmpty() && repo.tags.isEmpty() -> Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(repo.error ?: "这个项目还没有 Release 和 tag", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = vm::retryRepo) { Text("重试") }
+            }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (repo.releases.isNotEmpty()) {
+                    item {
+                        Text("Release", style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(repo.releases) { rel ->
+                        ReleaseCard(rel, state, vm)
+                    }
+                }
+                if (repo.tags.isNotEmpty()) {
+                    item {
+                        Text("Tag", style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(repo.tags) { tag ->
+                        Text(
+                            tag,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseCard(rel: GitHubApi.ReleaseItem, state: UiState, vm: MainViewModel) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    rel.tagName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (rel.prerelease) Text(
+                    "预发布",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    rel.publishedAt?.take(10) ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (rel.assets.isEmpty()) {
+                Text(
+                    "没有附件文件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            rel.assets.forEach { asset ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            asset.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            fmtBytes(asset.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = { vm.downloadAsset(asset.downloadUrl, asset.name) },
+                        enabled = !state.downloading,
+                    ) { Text("下载") }
                 }
             }
         }
