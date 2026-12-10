@@ -6,7 +6,7 @@
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
-  "updated_at": "2026-12-10T09:39:09Z",
+  "updated_at": "2026-12-10T13:09:26Z",
   "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
   "selection_policy": "只收录通用前缀代理（域名 + 原始 GitHub URL 拼法），可用 contract 里的模板直接拼接；CDN 直连类节点（URL 形态不同）只在 mirrors.json 提供。按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
   "schema_version": "1",
@@ -16,7 +16,7 @@
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
-  "total_verified": 31,
+  "total_verified": 30,
   "distinct_domains": 20,
   "total_online": 20,
   "nodes": [
@@ -26,8 +26,8 @@
       "domain": "v6.gh-proxy.org",
       "apex": "gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 86,
-      "bandwidth_mbps": 3.32,
+      "latency_ms": 78,
+      "bandwidth_mbps": 4.03,
       "capabilities": [
         "raw",
         "release",
@@ -42,8 +42,8 @@
       "domain": "cdn.gh-proxy.com",
       "apex": "gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 116,
-      "bandwidth_mbps": 3.19,
+      "latency_ms": 113,
+      "bandwidth_mbps": 2.25,
       "capabilities": [
         "raw",
         "release",
@@ -53,28 +53,13 @@
       "verified": true
     },
     {
-      "id": "gp-871201-xyz",
-      "name": "Gp",
-      "domain": "gp.871201.xyz",
-      "apex": "871201.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 124,
-      "bandwidth_mbps": 3.51,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true
-    },
-    {
       "id": "github-788787-xyz",
       "name": "Github",
       "domain": "github.788787.xyz",
       "apex": "788787.xyz",
       "category": "universal_proxy",
-      "latency_ms": 126,
-      "bandwidth_mbps": 2.23,
+      "latency_ms": 125,
+      "bandwidth_mbps": 3.0,
       "capabilities": [
         "raw",
         "release",
@@ -83,13 +68,28 @@
       "verified": true
     },
     {
-      "id": "gh-198962-xyz",
-      "name": "Gh",
-      "domain": "gh.198962.xyz",
-      "apex": "198962.xyz",
+      "id": "gp-871201-xyz",
+      "name": "Gp",
+      "domain": "gp.871201.xyz",
+      "apex": "871201.xyz",
       "category": "universal_proxy",
-      "latency_ms": 127,
-      "bandwidth_mbps": 3.29,
+      "latency_ms": 126,
+      "bandwidth_mbps": 2.62,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true
+    },
+    {
+      "id": "gh-996986-xyz",
+      "name": "Gh",
+      "domain": "gh.996986.xyz",
+      "apex": "996986.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 131,
+      "bandwidth_mbps": 2.9,
       "capabilities": [
         "raw",
         "release",
@@ -104,7 +104,7 @@
       "apex": "404cafe.fun",
       "category": "universal_proxy",
       "latency_ms": 131,
-      "bandwidth_mbps": 3.83,
+      "bandwidth_mbps": 2.88,
       "capabilities": [
         "raw",
         "release",
@@ -113,13 +113,13 @@
       "verified": true
     },
     {
-      "id": "gh-996986-xyz",
-      "name": "Gh",
-      "domain": "gh.996986.xyz",
-      "apex": "996986.xyz",
+      "id": "ghproxy-imciel-com",
+      "name": "Ghproxy",
+      "domain": "ghproxy.imciel.com",
+      "apex": "imciel.com",
       "category": "universal_proxy",
-      "latency_ms": 133,
-      "bandwidth_mbps": 3.17,
+      "latency_ms": 134,
+      "bandwidth_mbps": null,
       "capabilities": [
         "raw",
         "release",
@@ -134,22 +134,7 @@
       "apex": "zzrbk.xyz",
       "category": "universal_proxy",
       "latency_ms": 134,
-      "bandwidth_mbps": 3.43,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true
-    },
-    {
-      "id": "github-880824-xyz",
-      "name": "Github",
-      "domain": "github.880824.xyz",
-      "apex": "880824.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 136,
-      "bandwidth_mbps": 3.72,
+      "bandwidth_mbps": 2.81,
       "capabilities": [
         "raw",
         "release",
@@ -163,8 +148,8 @@
       "domain": "git.820828.xyz",
       "apex": "820828.xyz",
       "category": "universal_proxy",
-      "latency_ms": 138,
-      "bandwidth_mbps": 3.83,
+      "latency_ms": 140,
+      "bandwidth_mbps": 2.63,
       "capabilities": [
         "raw",
         "release",
@@ -178,8 +163,23 @@
       "domain": "git.951959483.xyz",
       "apex": "951959483.xyz",
       "category": "universal_proxy",
-      "latency_ms": 138,
-      "bandwidth_mbps": 3.71,
+      "latency_ms": 140,
+      "bandwidth_mbps": 3.22,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true
+    },
+    {
+      "id": "github-880824-xyz",
+      "name": "Github",
+      "domain": "github.880824.xyz",
+      "apex": "880824.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 140,
+      "bandwidth_mbps": 2.74,
       "capabilities": [
         "raw",
         "release",
@@ -194,7 +194,7 @@
       "apex": "ddayh.com",
       "category": "universal_proxy",
       "latency_ms": 140,
-      "bandwidth_mbps": 3.1,
+      "bandwidth_mbps": 2.49,
       "capabilities": [
         "raw",
         "release",
@@ -203,13 +203,13 @@
       "verified": true
     },
     {
-      "id": "ghproxy-imciel-com",
-      "name": "Ghproxy",
-      "domain": "ghproxy.imciel.com",
-      "apex": "imciel.com",
+      "id": "gh-198962-xyz",
+      "name": "Gh",
+      "domain": "gh.198962.xyz",
+      "apex": "198962.xyz",
       "category": "universal_proxy",
-      "latency_ms": 144,
-      "bandwidth_mbps": null,
+      "latency_ms": 142,
+      "bandwidth_mbps": 2.99,
       "capabilities": [
         "raw",
         "release",
@@ -224,7 +224,7 @@
       "apex": "shiina-rimo.cafe",
       "category": "universal_proxy",
       "latency_ms": 144,
-      "bandwidth_mbps": 3.73,
+      "bandwidth_mbps": 2.99,
       "capabilities": [
         "raw",
         "release",
@@ -239,7 +239,7 @@
       "apex": "baguoyuyan.com",
       "category": "universal_proxy",
       "latency_ms": 147,
-      "bandwidth_mbps": 3.55,
+      "bandwidth_mbps": 3.01,
       "capabilities": [
         "raw",
         "release",
@@ -253,8 +253,8 @@
       "domain": "github.ihnic.com",
       "apex": "ihnic.com",
       "category": "universal_proxy",
-      "latency_ms": 154,
-      "bandwidth_mbps": 3.63,
+      "latency_ms": 151,
+      "bandwidth_mbps": 3.65,
       "capabilities": [
         "raw",
         "release",
@@ -268,8 +268,8 @@
       "domain": "github.lsdfxdk.nyc.mn",
       "apex": "nyc.mn",
       "category": "universal_proxy",
-      "latency_ms": 157,
-      "bandwidth_mbps": 2.79,
+      "latency_ms": 152,
+      "bandwidth_mbps": 2.55,
       "capabilities": [
         "raw",
         "release",
@@ -283,8 +283,8 @@
       "domain": "github.boringhex.top",
       "apex": "boringhex.top",
       "category": "universal_proxy",
-      "latency_ms": 160,
-      "bandwidth_mbps": 3.49,
+      "latency_ms": 159,
+      "bandwidth_mbps": 3.04,
       "capabilities": [
         "raw",
         "release",
@@ -299,7 +299,7 @@
       "apex": "mlmle.cn",
       "category": "universal_proxy",
       "latency_ms": 165,
-      "bandwidth_mbps": 3.32,
+      "bandwidth_mbps": 3.07,
       "capabilities": [
         "raw",
         "release",
@@ -313,8 +313,8 @@
       "domain": "github.1ms.xx.kg",
       "apex": "xx.kg",
       "category": "universal_proxy",
-      "latency_ms": 167,
-      "bandwidth_mbps": 2.65,
+      "latency_ms": 168,
+      "bandwidth_mbps": 2.86,
       "capabilities": [
         "raw",
         "release",

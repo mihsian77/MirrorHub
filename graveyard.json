@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-10T09:39:09Z",
+  "updated_at": "2026-12-10T13:09:26Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -87672,6 +87672,40 @@
       "source": "auto_sync",
       "removed_at": "2026-12-10T09:39:09Z",
       "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "code-leez-tech",
+      "name": "Code",
+      "url": "https://code.leez.tech",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-10T13:09:26Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-11-29T06:01:21Z"
+    },
+    {
+      "id": "status-leez-tech",
+      "name": "Status",
+      "url": "https://status.leez.tech",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-10T13:09:26Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-11-29T06:01:21Z"
     }
   ]
 }
