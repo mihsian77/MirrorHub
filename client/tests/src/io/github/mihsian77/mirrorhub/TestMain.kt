@@ -136,6 +136,29 @@ fun main() {
     eq("cat.so", FileCategory.OTHER, FileCategory.of("libfoo.so"))
     eq("cat.noext", FileCategory.OTHER, FileCategory.of("LICENSE"))
 
+    // 版本合并：Release 在前，只有 tag 的补源码包，重复 tag 不出两行
+    val merged = GitHubApi.versionEntries(
+        "a", "b",
+        releases = rels,
+        tags = listOf("v1.3-rc1", "v1.2", "v1.1", "v1.0"),
+    )
+    eq("ver.count", 4, merged.size)
+    eq("ver.order", listOf("v1.2", "v1.1", "v1.3-rc1", "v1.0"), merged.map { it.tag })
+    eq("ver.release.first", true, merged[0].fromRelease)
+    eq("ver.tagonly", false, merged[2].fromRelease)
+    eq("ver.tagonly.zip", "https://github.com/a/b/archive/refs/tags/v1.3-rc1.zip", merged[2].sourceZip)
+    eq("ver.tagonly.tar", "https://github.com/a/b/archive/refs/tags/v1.0.tar.gz", merged[3].sourceTar)
+    eq("ver.tagonly.assets", 0, merged[2].assets.size)
+
+    // 仓库信息解析
+    val info = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement("""{"full_name":"a/b","description":"d","stargazers_count":7,"pushed_at":"2026-12-01T00:00:00Z"}"""),
+        "a/b",
+    )
+    eq("info.name", "a/b", info?.fullName)
+    eq("info.stars", 7, info?.stars)
+    eq("info.bad", null, GitHubApi.parseRepoInfo(json.parseToJsonElement("[]"), "a/b"))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

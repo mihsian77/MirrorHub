@@ -55,12 +55,12 @@ data class AuthorView(
     val error: String? = null,
 )
 
-/** 一个项目的仓库页：Release 和 tag 列表，点资产直接下载。 */
+/** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */
 data class RepoView(
     val fullName: String,
     val loading: Boolean = false,
-    val releases: List<GitHubApi.ReleaseItem> = emptyList(),
-    val tags: List<String> = emptyList(),
+    val info: GitHubApi.RepoInfo? = null,
+    val versions: List<GitHubApi.VersionEntry> = emptyList(),
     val error: String? = null,
 )
 
@@ -348,7 +348,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(authorView = null) }
     }
 
-    /** 项目仓库页：拉 Release（带资产）和 tag。 */
+    /** 项目仓库页：拉仓库信息、Release（带资产）和 tag，合成一张完整版本表。 */
     fun openRepo(fullName: String) {
         _state.update { it.copy(repoView = RepoView(fullName = fullName, loading = true)) }
         viewModelScope.launch {
@@ -357,12 +357,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(repoView = RepoView(fullName, false, error = "项目名要写成 owner/repo")) }
                 return@launch
             }
-            val rels = withContext(Dispatchers.IO) { GitHubApi.releases(parts[0], parts[1], endpoints, token()) }
-            val tgs = withContext(Dispatchers.IO) { GitHubApi.tags(parts[0], parts[1], endpoints, token()) }
-            val err = if (rels.isEmpty() && tgs.isEmpty()) {
+            val (owner, repo) = parts
+            val data = withContext(Dispatchers.IO) {
+                val info = GitHubApi.repoInfo(owner, repo, endpoints, token())
+                val rels = GitHubApi.releases(owner, repo, endpoints, token())
+                val tgs = GitHubApi.tags(owner, repo, endpoints, token())
+                Triple(info, rels, tgs)
+            }
+            val (info, rels, tgs) = data
+            val versions = GitHubApi.versionEntries(owner, repo, rels, tgs)
+            val err = if (versions.isEmpty()) {
                 "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败"
             } else null
-            _state.update { it.copy(repoView = RepoView(fullName, false, rels, tgs, err)) }
+            _state.update {
+                it.copy(repoView = RepoView(fullName, false, info, versions, err))
+            }
         }
     }
 
