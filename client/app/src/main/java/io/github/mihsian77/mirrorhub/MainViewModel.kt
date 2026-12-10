@@ -32,9 +32,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var mirrorCandidates: List<Candidate> = emptyList()
     @Volatile private var downloadCancelled = false
 
+    private val store by lazy { MirrorStore(getApplication<Application>()) }
+    private var snapshotText: String = ""
+    @Volatile private var refreshing = false
+
     init {
-        loadEndpoints()
-        loadBootstrap()
+        loadSnapshot()
         loadHistory()
         loadFavorites()
         loadToken()
@@ -58,30 +61,98 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun loadEndpoints() {
+    /**
+     * 先读缓存快照，缓存没有或坏了用安装包里那份；读完顺手判断要不要去拉新的。
+     * 启动路径不阻塞界面，节点列表先按手里的数据渲染出来。
+     */
+    private fun loadSnapshot() {
         viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().assets
-                        .open("mirrors.json").bufferedReader().use { it.readText() }
-                }.getOrNull()
-            } ?: return@launch
-            endpoints = GitHubApi.endpointsFromMirrorsJson(text)
-            mirrorCandidates = GitHubApi.candidatesFromMirrorsJson(text)
+            val (cached, asset) = withContext(Dispatchers.IO) {
+                store.read() to readAsset("mirrors.json")
+            }
+            val text = PoolRefresh.pickSnapshot(cached, asset)
+            if (text.isNotBlank()) {
+                applySnapshot(text)
+            } else {
+                loadBootstrapRows()
+            }
+            maybeRefresh(force = false)
         }
     }
+
+    /** 换上一份新快照：接口节点、下载候选、节点页列表、数据时间一起更新 */
+    private fun applySnapshot(text: String) {
+        snapshotText = text
+        endpoints = GitHubApi.endpointsFromMirrorsJson(text)
+        mirrorCandidates = GitHubApi.candidatesFromMirrorsJson(text)
+        val total = mirrorCandidates.size
+        val rows = mirrorCandidates
+            .sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+            .map { NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+        val at = PoolRefresh.updatedAt(text)
+        _state.update { s ->
+            s.copy(
+                nodes = if (rows.isNotEmpty()) rows else s.nodes,
+                dataUpdatedAt = at?.toEpochMilli(),
+                dataStale = PoolRefresh.isStale(at, Instant.now()),
+                poolTotal = total,
+            )
+        }
+    }
+
+    /**
+     * 快照超过 TTL 才拉；force 是节点页上手动点的。
+     * 代理节点按延迟升序试，拿到比手上旧的不换，全部失败就继续用缓存。
+     */
+    private fun maybeRefresh(force: Boolean) {
+        if (refreshing) return
+        val current = PoolRefresh.updatedAt(snapshotText)
+        if (!force && !PoolRefresh.isStale(current, Instant.now())) return
+        refreshing = true
+        _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            try {
+                val bootstrap = withContext(Dispatchers.IO) {
+                    runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
+                }
+                val urls = PoolRefresh.fetchUrls(bootstrap)
+                val got = withContext(Dispatchers.IO) {
+                    urls.firstNotNullOfOrNull { url ->
+                        val text = GitHubApi.getText(url, connectTimeoutMs = 5_000, readTimeoutMs = 8_000)
+                        text?.takeIf { PoolRefresh.isNewer(it, snapshotText) }
+                    }
+                }
+                if (got != null) {
+                    store.write(got)
+                    applySnapshot(got)
+                    emit("节点数据已更新")
+                } else if (force) {
+                    emit("没拉到新节点，先用本地这份", true)
+                }
+            } finally {
+                refreshing = false
+                _state.update { it.copy(refreshing = false) }
+            }
+        }
+    }
+
+    /** 节点页的刷新按钮 */
+    fun refreshPool() = maybeRefresh(force = true)
+
+    private fun readAsset(name: String): String = runCatching {
+        getApplication<Application>().assets.open(name).bufferedReader().use { it.readText() }
+    }.getOrDefault("")
 
     fun onInputChange(value: String) {
         _state.update { it.copy(input = value) }
     }
 
-    private fun loadBootstrap() {
+    /** 快照一份都读不出来时，至少把 bootstrap 的 8 个节点列出来 */
+    private fun loadBootstrapRows() {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                val text = getApplication<Application>().assets
-                    .open("bootstrap.json").bufferedReader().use { it.readText() }
-                BootstrapLoader.parse(text)
-            }
+                runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
+            } ?: return@launch
             val rows = BootstrapLoader.probeOrder(loaded.nodes).map {
                 NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs, listOf("raw"))
             }

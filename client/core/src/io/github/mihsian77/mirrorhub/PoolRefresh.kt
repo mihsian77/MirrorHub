@@ -1,0 +1,68 @@
+package io.github.mihsian77.mirrorhub
+
+import java.time.Instant
+
+/**
+ * 节点池快照的刷新策略。
+ *
+ * bootstrap.json 里那批节点只负责把 mirrors.json 代理出来，直连地址留作最后兜底；
+ * 快照新旧看文件自带的 updated_at，不看文件里藏了多久。
+ */
+object PoolRefresh {
+
+    const val DEFAULT_FETCH_PATH = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+
+    /** 超过这个小时数才去拉，避免每次启动都打一遍节点 */
+    const val TTL_HOURS = 12
+
+    /** 代理节点最多试几个，试完再直连 */
+    const val MAX_FETCH_NODES = 4
+
+    fun updatedAt(text: String): Instant? =
+        runCatching { json.decodeFromString<Mirrors>(text).updatedAt }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    /** 缺 updated_at 或解析不了按过期处理，宁可多拉一次 */
+    fun isStale(updatedAt: Instant?, now: Instant, ttlHours: Int = TTL_HOURS): Boolean =
+        updatedAt == null || now.isAfter(updatedAt.plusSeconds(ttlHours * 3600L))
+
+    /** 能用的快照：能解析出节点 */
+    fun isUsable(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val mirrors = runCatching { json.decodeFromString<Mirrors>(text) }.getOrNull() ?: return false
+        return mirrors.nodes.isNotEmpty()
+    }
+
+    /** 拉回来的比手上的旧就不换，防止节点回了份历史文件把新数据盖掉 */
+    fun isNewer(candidate: String, current: String?): Boolean {
+        if (!isUsable(candidate)) return false
+        if (current.isNullOrBlank()) return true
+        val c = updatedAt(candidate) ?: return false
+        val cur = updatedAt(current) ?: return true
+        return c.isAfter(cur)
+    }
+
+    /** 缓存与内置快照谁新用谁，缓存坏了退回内置 */
+    fun pickSnapshot(cached: String?, asset: String): String {
+        val cache = cached ?: return asset
+        if (!isUsable(cache)) return asset
+        val c = updatedAt(cache) ?: return asset
+        val a = updatedAt(asset) ?: return cache
+        return if (c.isBefore(a)) asset else cache
+    }
+
+    /** 代理地址 = 节点地址 + 目标地址，节点按延迟升序，最多 MAX_FETCH_NODES 个，最后补直连 */
+    fun fetchUrls(bootstrap: Bootstrap?, defaultTarget: String = DEFAULT_FETCH_PATH): List<String> {
+        val target = bootstrap?.fetchPath?.takeIf { it.isNotBlank() } ?: defaultTarget
+        val proxied = BootstrapLoader.probeOrder(bootstrap?.nodes ?: emptyList())
+            .asSequence()
+            .map { it.url.trim() }
+            .filter { it.isNotEmpty() }
+            .map { "${it.trimEnd('/')}/$target" }
+            .take(MAX_FETCH_NODES)
+            .toList()
+        return (proxied + target).distinct()
+    }
+}

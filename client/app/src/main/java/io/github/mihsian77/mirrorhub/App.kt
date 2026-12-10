@@ -730,7 +730,11 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "共 ${state.nodes.size} 个节点",
+                    if (state.poolTotal > state.nodes.size) {
+                        "共 ${state.nodes.size} 个节点，池内 ${state.poolTotal}"
+                    } else {
+                        "共 ${state.nodes.size} 个节点"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
@@ -738,8 +742,35 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                state.dataUpdatedAt?.let { at ->
+                    Text(
+                        if (state.dataStale) "数据 ${fmtTime(at)} · 已过期" else "数据 ${fmtTime(at)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.dataStale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Button(onClick = vm::probe, enabled = !state.probing) {
+            OutlinedButton(
+                onClick = vm::refreshPool,
+                enabled = !state.refreshing,
+                modifier = Modifier.height(40.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                if (state.refreshing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("刷新")
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = vm::probe,
+                enabled = !state.probing,
+                modifier = Modifier.height(40.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
                 if (state.probing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),

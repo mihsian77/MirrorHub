@@ -159,6 +159,35 @@ fun main() {
     eq("info.stars", 7, info?.stars)
     eq("info.bad", null, GitHubApi.parseRepoInfo(json.parseToJsonElement("[]"), "a/b"))
 
+    // 节点池快照：新鲜度、可用性、新旧取舍
+    val snapNew = """{"updated_at":"2026-12-10T09:39:09Z","nodes":[{"id":"a","url":"https://a"}]}"""
+    val snapOld = """{"updated_at":"2026-12-09T20:00:56Z","nodes":[{"id":"b","url":"https://b"}]}"""
+    val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+    eq("pool.at", java.time.Instant.parse("2026-12-10T09:39:09Z"), PoolRefresh.updatedAt(snapNew))
+    eq("pool.at.bad", null, PoolRefresh.updatedAt("""{"nodes":[]}"""))
+    eq("pool.fresh", false, PoolRefresh.isStale(PoolRefresh.updatedAt(snapNew), now, 24))
+    eq("pool.stale", true, PoolRefresh.isStale(PoolRefresh.updatedAt(snapOld), now, 14))
+    eq("pool.stale.null", true, PoolRefresh.isStale(null, now))
+    eq("pool.usable", true, PoolRefresh.isUsable(snapNew))
+    eq("pool.usable.empty", false, PoolRefresh.isUsable("""{"updated_at":"2026-12-10T09:39:09Z","nodes":[]}"""))
+    eq("pool.usable.bad", false, PoolRefresh.isUsable("""{"nodes":"""))
+    eq("pool.newer", true, PoolRefresh.isNewer(snapNew, snapOld))
+    eq("pool.newer.same", false, PoolRefresh.isNewer(snapNew, snapNew))
+    eq("pool.newer.than.empty", true, PoolRefresh.isNewer(snapNew, ""))
+    eq("pool.pick.cache", snapNew, PoolRefresh.pickSnapshot(snapNew, snapOld))
+    eq("pool.pick.asset", snapNew, PoolRefresh.pickSnapshot(snapOld, snapNew))
+    eq("pool.pick.noCache", snapNew, PoolRefresh.pickSnapshot(null, snapNew))
+
+    val bootForFetch = BootstrapLoader.parse(
+        """{"fetch_path":"https://raw.example/mirrors.json","nodes":[
+           {"id":"slow","url":"https://slow","latency_ms":300},
+           {"id":"fast","url":"https://fast/","latency_ms":50}]}"""
+    )
+    val urls = PoolRefresh.fetchUrls(bootForFetch)
+    eq("pool.fetch.order", "https://fast/https://raw.example/mirrors.json", urls[0])
+    eq("pool.fetch.tail", "https://raw.example/mirrors.json", urls.last())
+    eq("pool.fetch.count", 3, urls.size)
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }
