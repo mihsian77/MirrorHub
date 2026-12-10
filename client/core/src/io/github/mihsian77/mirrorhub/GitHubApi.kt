@@ -21,6 +21,9 @@ import java.net.URLEncoder
 object GitHubApi {
     const val API = "https://api.github.com"
 
+    /** 一次接口请求最多试几个代理节点，全挂就别硬等，走直连 */
+    const val MAX_ENDPOINT_TRIES = 6
+
     /** 一个能代理 API 的节点。 */
     data class ApiEndpoint(val id: String, val base: String)
 
@@ -95,41 +98,77 @@ object GitHubApi {
         return mirrors.toCandidates()
     }
 
-    private fun getRaw(url: String, token: String?): String? {
+    /** 一次请求的结果：code 0 表示连不上，此时 text 为空 */
+    private class Raw(val code: Int, val text: String?)
+
+    private fun getRaw(
+        url: String,
+        token: String?,
+        connectTimeoutMs: Int = 10_000,
+        readTimeoutMs: Int = 15_000,
+    ): Raw {
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "GET"
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "MirrorHub-Client")
             if (!token.isNullOrBlank()) {
                 conn.setRequestProperty("Authorization", "Bearer $token")
             }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            if (code !in 200..299) return Raw(code, null)
+            Raw(code, conn.inputStream.bufferedReader().use { it.readText() })
         } catch (e: Exception) {
-            null
+            Raw(0, null)
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun body(url: String, token: String?): JsonElement? {
-        val text = getRaw(url, token) ?: return null
-        val el = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return null
-        // 节点出错时可能回一段 200 的 HTML 或 {"message": ...}，别当数据用
-        if (el is JsonObject && el["message"] != null) return null
-        return el
+    /** 原样取一段文本，用来拉节点池这类非 JSON 接口的地址 */
+    fun getText(
+        url: String,
+        token: String? = null,
+        connectTimeoutMs: Int = 10_000,
+        readTimeoutMs: Int = 15_000,
+    ): String? = getRaw(url, token, connectTimeoutMs, readTimeoutMs).text
+
+    /**
+     * 200 里塞了 `message` 是节点自己报的错（限流、仓库不存在之类），换下一个未必更好；
+     * 4xx 说明地址本身有问题，重试同一条路径没意义。
+     */
+    private fun body(url: String, token: String?): Pair<JsonElement?, Boolean> {
+        val raw = getRaw(url, token)
+        if (raw.text == null) return null to (raw.code == 0 || raw.code >= 500)
+        val el = runCatching { json.parseToJsonElement(raw.text) }.getOrNull()
+        if (el is JsonObject && el["message"] != null) return null to true
+        return el to false
     }
 
-    /** 按节点顺序试，最后直连。path 不带前导斜杠，例如 `users/foo/repos`。 */
+    /** 请求路径固定时，节点反复连不上就别每次都从它开始 */
+    private val deadEndpoints: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** 本次要试的节点：跳过已经确认连不上的，最多 MAX_ENDPOINT_TRIES 个 */
+    fun liveEndpoints(
+        endpoints: List<ApiEndpoint>,
+        dead: Set<String> = deadEndpoints,
+        limit: Int = MAX_ENDPOINT_TRIES,
+    ): List<ApiEndpoint> = endpoints.filterNot { it.base in dead }.take(limit)
+
+    /**
+     * 按节点顺序试，最后直连。path 不带前导斜杠，例如 `users/foo/repos`。
+     * 连不上或 5xx 的节点记下来，本次运行内不再重试；返回了 404 之类的说明节点本身是通的。
+     */
     fun fetch(path: String, endpoints: List<ApiEndpoint>, token: String? = null): JsonElement? {
         val p = path.trimStart('/')
-        for (e in endpoints) {
-            body("${e.base}/https://api.github.com/$p", token)?.let { return it }
+        for (e in liveEndpoints(endpoints)) {
+            val (el, failed) = body("${e.base}/https://api.github.com/$p", token)
+            if (failed) deadEndpoints.add(e.base) else deadEndpoints.remove(e.base)
+            if (el != null) return el
         }
-        return body("$API/$p", token)
+        return body("$API/$p", token).first
     }
 
     /** 作者名下的仓库，按最近 push 排序；fork 自行看 isFork。 */

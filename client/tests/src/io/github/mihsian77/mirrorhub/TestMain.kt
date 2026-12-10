@@ -188,6 +188,11 @@ fun main() {
     eq("pool.fetch.tail", "https://raw.example/mirrors.json", urls.last())
     eq("pool.fetch.count", 3, urls.size)
 
+    // 接口节点：跳过连不上的，限制尝试数量
+    val eps = (1..8).map { GitHubApi.ApiEndpoint("n$it", "https://n$it") }
+    eq("api.live.limit", 6, GitHubApi.liveEndpoints(eps, emptySet()).size)
+    eq("api.live.skip", listOf("https://n2", "https://n3"), GitHubApi.liveEndpoints(eps, setOf("https://n1")).take(2).map { it.base })
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }
