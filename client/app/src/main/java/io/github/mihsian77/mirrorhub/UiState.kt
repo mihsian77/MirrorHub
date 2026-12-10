@@ -1,0 +1,78 @@
+package io.github.mihsian77.mirrorhub
+
+/**
+ * 界面状态与列表模型。
+ * 单独放一个文件，不碰 Android API，桌面端预览可以直接编译同一份代码。
+ */
+
+const val TAB_HOME = 0
+const val TAB_DOWNLOADS = 1
+const val TAB_FAVORITES = 2
+const val TAB_NODES = 3
+
+data class NodeRow(
+    val id: String,
+    val url: String,
+    val urlTemplate: String? = null,
+    val latencyMs: Int? = null,
+    val capabilities: List<String> = emptyList(),
+    val ok: Boolean? = null,
+    val error: String? = null,
+)
+
+data class HistoryRow(
+    val title: String,
+    val url: String,
+    val file: String,
+    val bytes: Long,
+    val nodeId: String?,
+    val at: Long,
+)
+
+/** 下载目录里的一个真实文件，文件管理页按 category 分组显示。 */
+data class FileRow(
+    val name: String,
+    val path: String,
+    val bytes: Long,
+    val at: Long,
+    val category: String,
+)
+
+data class AuthorView(
+    val name: String,
+    val loading: Boolean = false,
+    val repos: List<GitHubApi.RepoItem> = emptyList(),
+    val error: String? = null,
+)
+
+/** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */
+data class RepoView(
+    val fullName: String,
+    val loading: Boolean = false,
+    val info: GitHubApi.RepoInfo? = null,
+    val versions: List<GitHubApi.VersionEntry> = emptyList(),
+    val error: String? = null,
+)
+
+data class UiState(
+    val tab: Int = TAB_HOME,
+    val input: String = "",
+    val nodes: List<NodeRow> = emptyList(),
+    val probing: Boolean = false,
+    val downloading: Boolean = false,
+    val progressBytes: Long = 0,
+    val lastMessage: String? = null,
+    val error: String? = null,
+    val msgSeq: Long = 0,
+    val history: List<HistoryRow> = emptyList(),
+    val files: List<FileRow> = emptyList(),
+    val fileFilter: String? = null,
+    val favInput: String = "",
+    val favorites: List<Favorite> = emptyList(),
+    val favChecking: Boolean = false,
+    val favMessage: String? = null,
+    val tokenInput: String = "",
+    val tokenSaved: Boolean = false,
+    val authorView: AuthorView? = null,
+    val repoView: RepoView? = null,
+)
