@@ -33,6 +33,21 @@ object GitHubApi {
         val stars: Int = 0,
     )
 
+    /** Release 里的一个可下载文件。 */
+    data class ReleaseAsset(
+        val name: String,
+        val size: Long,
+        val downloadUrl: String,
+    )
+
+    /** 一个 Release：tag、发布时间和它挂的文件。 */
+    data class ReleaseItem(
+        val tagName: String,
+        val publishedAt: String?,
+        val prerelease: Boolean,
+        val assets: List<ReleaseAsset>,
+    )
+
     /** 从 mirrors.json 里挑出 capabilities 含 api 的节点，按延迟从快到慢。 */
     fun apiEndpoints(mirrors: Mirrors?): List<ApiEndpoint> {
         if (mirrors == null) return emptyList()
@@ -51,6 +66,12 @@ object GitHubApi {
     fun endpointsFromMirrorsJson(text: String): List<ApiEndpoint> {
         val mirrors = runCatching { json.decodeFromString<Mirrors>(text) }.getOrNull()
         return apiEndpoints(mirrors)
+    }
+
+    /** mirrors.json 原文折成下载用的候选节点，解析失败就当没有。 */
+    fun candidatesFromMirrorsJson(text: String): List<Candidate> {
+        val mirrors = runCatching { json.decodeFromString<Mirrors>(text) }.getOrNull() ?: return emptyList()
+        return mirrors.toCandidates()
     }
 
     private fun getRaw(url: String, token: String?): String? {
@@ -100,10 +121,10 @@ object GitHubApi {
         val el = fetch("users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage", endpoints, token)
             ?: return emptyList()
         val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
-        return arr.mapNotNull { item ->
+        return arr.mapNotNull repo@{ item ->
             val o = item.jsonObject
-            val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            RepoItem(
+            val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return@repo null
+            return@repo RepoItem(
                 fullName = name,
                 createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull,
                 pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
@@ -114,17 +135,66 @@ object GitHubApi {
         }
     }
 
+    /** 解析 /releases 的返回，抽出来是为了能单测。 */
+    fun parseReleases(el: JsonElement): List<ReleaseItem> {
+        val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull rel@{ item ->
+            val o = runCatching { item.jsonObject }.getOrNull() ?: return@rel null
+            val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@rel null
+            val assets = runCatching { o["assets"]?.jsonArray }.getOrNull()?.mapNotNull asset@{ a ->
+                val ao = runCatching { a.jsonObject }.getOrNull() ?: return@asset null
+                val name = ao["name"]?.jsonPrimitive?.contentOrNull ?: return@asset null
+                val url = ao["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@asset null
+                ReleaseAsset(name, ao["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L, url)
+            } ?: emptyList()
+            ReleaseItem(
+                tagName = tag,
+                publishedAt = o["published_at"]?.jsonPrimitive?.contentOrNull,
+                prerelease = o["prerelease"]?.jsonPrimitive?.booleanOrNull ?: false,
+                assets = assets,
+            )
+        }
+    }
+
+    /** 解析 /tags 的返回，只留名字。 */
+    fun parseTagNames(el: JsonElement): List<String> {
+        val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull { runCatching { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+    }
+
+    /** 项目的 Release 列表，最新的在前。 */
+    fun releases(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 10,
+    ): List<ReleaseItem> {
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/releases?per_page=$perPage", endpoints, token)
+            ?: return emptyList()
+        return parseReleases(el)
+    }
+
+    /** 项目的 tag 名列表，最新的在前。 */
+    fun tags(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 20,
+    ): List<String> {
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage", endpoints, token)
+            ?: return emptyList()
+        return parseTagNames(el)
+    }
+
     /** 项目最新的 tag 名，没有 tag 或请求全失败返回 null。 */
     fun latestTag(
         owner: String,
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-    ): String? {
-        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=10", endpoints, token) ?: return null
-        val arr = runCatching { el.jsonArray }.getOrNull() ?: return null
-        return arr.firstOrNull()?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
-    }
+    ): String? = tags(owner, repo, endpoints, token, perPage = 10).firstOrNull()
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 }

@@ -104,6 +104,38 @@ fun main() {
     eq("fav.foreign.host", null, FavoriteTarget.parse("https://example.com/foo"))
     eq("fav.bare.host", null, FavoriteTarget.parse("https://example.com"))
 
+    // Release 与 tag 解析
+    val relJson = json.parseToJsonElement(
+        """
+        [{"tag_name":"v1.2","published_at":"2026-12-01T00:00:00Z","prerelease":true,
+          "assets":[{"name":"app.apk","size":1234,"browser_download_url":"https://github.com/a/b/releases/download/v1.2/app.apk"},
+                    {"no_name":1}]},
+         {"tag_name":"v1.1"},
+         {"no_tag":true}]
+        """.trimIndent()
+    )
+    val rels = GitHubApi.parseReleases(relJson)
+    eq("rel.count", 2, rels.size)
+    eq("rel.tag", "v1.2", rels[0].tagName)
+    eq("rel.pre", true, rels[0].prerelease)
+    eq("rel.assets", 1, rels[0].assets.size)
+    eq("rel.asset.size", 1234L, rels[0].assets[0].size)
+    eq("rel.asset.url", "https://github.com/a/b/releases/download/v1.2/app.apk", rels[0].assets[0].downloadUrl)
+    eq("rel.empty.assets", 0, rels[1].assets.size)
+    eq("rel.bad", 0, GitHubApi.parseReleases(json.parseToJsonElement("{}")).size)
+
+    val tagJson = json.parseToJsonElement("""[{"name":"v2"},{"name":"v1"},{"x":1}]""")
+    eq("tags", listOf("v2", "v1"), GitHubApi.parseTagNames(tagJson))
+    eq("tags.bad", emptyList<String>(), GitHubApi.parseTagNames(json.parseToJsonElement("[]")))
+
+    // 文件分类
+    eq("cat.apk", FileCategory.APK, FileCategory.of("MirrorHub.apk"))
+    eq("cat.zip", FileCategory.ARCHIVE, FileCategory.of("data-v1.zip"))
+    eq("cat.png", FileCategory.IMAGE, FileCategory.of("screenshot.PNG"))
+    eq("cat.md", FileCategory.DOC, FileCategory.of("README.md"))
+    eq("cat.so", FileCategory.OTHER, FileCategory.of("libfoo.so"))
+    eq("cat.noext", FileCategory.OTHER, FileCategory.of("LICENSE"))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }
