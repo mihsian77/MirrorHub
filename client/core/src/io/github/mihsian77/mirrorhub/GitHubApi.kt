@@ -40,12 +40,33 @@ object GitHubApi {
         val downloadUrl: String,
     )
 
-    /** 一个 Release：tag、发布时间和它挂的文件。 */
+    /** 一个 Release：tag、发布时间、说明和它挂的文件。 */
     data class ReleaseItem(
         val tagName: String,
         val publishedAt: String?,
         val prerelease: Boolean,
+        val notes: String?,
         val assets: List<ReleaseAsset>,
+    )
+
+    /** 项目基本信息，仓库页顶部用。 */
+    data class RepoInfo(
+        val fullName: String,
+        val description: String?,
+        val stars: Int,
+        val pushedAt: String?,
+    )
+
+    /** 一个版本行：Release 的带资产，只有 tag 的带源码包地址。 */
+    data class VersionEntry(
+        val tag: String,
+        val fromRelease: Boolean,
+        val publishedAt: String?,
+        val prerelease: Boolean,
+        val notes: String?,
+        val assets: List<ReleaseAsset>,
+        val sourceZip: String,
+        val sourceTar: String,
     )
 
     /** 从 mirrors.json 里挑出 capabilities 含 api 的节点，按延迟从快到慢。 */
@@ -151,9 +172,81 @@ object GitHubApi {
                 tagName = tag,
                 publishedAt = o["published_at"]?.jsonPrimitive?.contentOrNull,
                 prerelease = o["prerelease"]?.jsonPrimitive?.booleanOrNull ?: false,
+                notes = o["body"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                 assets = assets,
             )
         }
+    }
+
+    /** 解析单个仓库信息。 */
+    fun parseRepoInfo(el: JsonElement, fallbackName: String): RepoInfo? {
+        val o = runCatching { el.jsonObject }.getOrNull() ?: return null
+        return RepoInfo(
+            fullName = o["full_name"]?.jsonPrimitive?.contentOrNull ?: fallbackName,
+            description = o["description"]?.jsonPrimitive?.contentOrNull,
+            stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+            pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
+        )
+    }
+
+    /** 仓库基本信息。 */
+    fun repoInfo(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+    ): RepoInfo? {
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}", endpoints, token) ?: return null
+        return parseRepoInfo(el, "$owner/$repo")
+    }
+
+    /** tag 的源码包地址，Release 没挂文件时的兜底下载。 */
+    fun sourceZip(owner: String, repo: String, tag: String): String =
+        "https://github.com/$owner/$repo/archive/refs/tags/$tag.zip"
+
+    fun sourceTar(owner: String, repo: String, tag: String): String =
+        "https://github.com/$owner/$repo/archive/refs/tags/$tag.tar.gz"
+
+    /**
+     * 把 Release 和 tag 合成一张版本表。
+     * Release 在前（带说明和文件），只有 tag 的排后面（只能下源码包），
+     * 两边有重复 tag 时以 Release 为准，不重复出两行。
+     */
+    fun versionEntries(
+        owner: String,
+        repo: String,
+        releases: List<ReleaseItem>,
+        tags: List<String>,
+    ): List<VersionEntry> {
+        val seen = LinkedHashSet<String>()
+        val out = mutableListOf<VersionEntry>()
+        for (r in releases) {
+            if (!seen.add(r.tagName)) continue
+            out += VersionEntry(
+                tag = r.tagName,
+                fromRelease = true,
+                publishedAt = r.publishedAt,
+                prerelease = r.prerelease,
+                notes = r.notes,
+                assets = r.assets,
+                sourceZip = sourceZip(owner, repo, r.tagName),
+                sourceTar = sourceTar(owner, repo, r.tagName),
+            )
+        }
+        for (t in tags) {
+            if (!seen.add(t)) continue
+            out += VersionEntry(
+                tag = t,
+                fromRelease = false,
+                publishedAt = null,
+                prerelease = false,
+                notes = null,
+                assets = emptyList(),
+                sourceZip = sourceZip(owner, repo, t),
+                sourceTar = sourceTar(owner, repo, t),
+            )
+        }
+        return out
     }
 
     /** 解析 /tags 的返回，只留名字。 */
@@ -168,7 +261,7 @@ object GitHubApi {
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-        perPage: Int = 10,
+        perPage: Int = 100,
     ): List<ReleaseItem> {
         val el = fetch("repos/${enc(owner)}/${enc(repo)}/releases?per_page=$perPage", endpoints, token)
             ?: return emptyList()
@@ -181,7 +274,7 @@ object GitHubApi {
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-        perPage: Int = 20,
+        perPage: Int = 100,
     ): List<String> {
         val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage", endpoints, token)
             ?: return emptyList()
