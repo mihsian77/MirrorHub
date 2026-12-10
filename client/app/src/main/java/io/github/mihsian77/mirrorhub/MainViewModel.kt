@@ -15,6 +15,11 @@ import org.json.JSONObject
 import java.io.File
 import java.time.Instant
 
+const val TAB_HOME = 0
+const val TAB_DOWNLOADS = 1
+const val TAB_FAVORITES = 2
+const val TAB_NODES = 3
+
 data class NodeRow(
     val id: String,
     val url: String,
@@ -33,11 +38,18 @@ data class HistoryRow(
     val at: Long,
 )
 
+data class AuthorView(
+    val name: String,
+    val loading: Boolean = false,
+    val repos: List<GitHubApi.RepoItem> = emptyList(),
+    val error: String? = null,
+)
+
 data class UiState(
+    val tab: Int = TAB_HOME,
     val input: String = "",
     val nodes: List<NodeRow> = emptyList(),
     val probing: Boolean = false,
-    val probeDone: Boolean = false,
     val downloading: Boolean = false,
     val progressBytes: Long = 0,
     val lastMessage: String? = null,
@@ -49,11 +61,12 @@ data class UiState(
     val favMessage: String? = null,
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
+    val authorView: AuthorView? = null,
 )
 
 private const val PREFS = "mirrorhub"
 private const val KEY_HISTORY = "history"
-private const val MAX_HISTORY = 20
+private const val MAX_HISTORY = 50
 private const val KEY_FAVORITES = "favorites"
 private const val KEY_TOKEN = "github_token"
 
@@ -62,11 +75,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state = _state.asStateFlow()
 
+    private var endpoints: List<GitHubApi.ApiEndpoint> = emptyList()
+
     init {
+        loadEndpoints()
         loadBootstrap()
         loadHistory()
         loadFavorites()
         loadToken()
+    }
+
+    fun selectTab(tab: Int) {
+        _state.update { it.copy(tab = tab, authorView = null, lastMessage = null) }
+    }
+
+    private fun loadEndpoints() {
+        viewModelScope.launch {
+            endpoints = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = getApplication<Application>().assets
+                        .open("mirrors.json").bufferedReader().use { it.readText() }
+                    GitHubApi.endpointsFromMirrorsJson(text)
+                }.getOrDefault(emptyList())
+            }
+        }
     }
 
     fun onInputChange(value: String) {
@@ -93,7 +125,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun probe() {
         if (_state.value.probing) return
         viewModelScope.launch {
-            _state.update { it.copy(probing = true, probeDone = false, error = null) }
+            _state.update { it.copy(probing = true, error = null) }
             try {
                 val results = Prober.probeAll(candidates())
                 val byId = results.associateBy { it.id }
@@ -101,7 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val r = byId[row.id]
                     row.copy(latencyMs = r?.latencyMs?.toInt() ?: row.latencyMs, ok = r?.ok, error = r?.error)
                 }
-                _state.update { it.copy(nodes = rows, probing = false, probeDone = true) }
+                _state.update { it.copy(nodes = rows, probing = false) }
             } catch (e: Exception) {
                 _state.update { it.copy(probing = false, error = "测速失败: ${e.message}") }
             }
@@ -148,13 +180,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 if (result.ok) {
-                    _state.update {
-                        it.copy(
-                            downloading = false,
-                            progressBytes = result.bytes,
-                            lastMessage = "已保存到 ${result.file.absolutePath}",
-                        )
-                    }
                     addHistory(
                         HistoryRow(
                             title = fileName,
@@ -165,13 +190,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             at = System.currentTimeMillis(),
                         )
                     )
+                    _state.update {
+                        it.copy(
+                            downloading = false,
+                            progressBytes = result.bytes,
+                            lastMessage = "下载完成：$fileName",
+                            tab = TAB_DOWNLOADS,
+                        )
+                    }
                 } else {
-                    _state.update { it.copy(downloading = false, error = "下载失败: ${result.error}") }
+                    _state.update { it.copy(downloading = false, error = "下载失败：${result.error}") }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(downloading = false, error = "下载失败: ${e.message}") }
+                _state.update { it.copy(downloading = false, error = "下载失败：${e.message}") }
             }
         }
+    }
+
+    fun openFile(path: String) {
+        val file = File(path)
+        if (!file.exists()) {
+            _state.update { it.copy(lastMessage = "文件不在了，可能被清理掉了") }
+            return
+        }
+        val ok = FileOpener.open(getApplication(), file)
+        _state.update { it.copy(lastMessage = if (ok) null else "没有能打开这种文件的应用，可以试试分享") }
+    }
+
+    fun shareFile(path: String) {
+        val file = File(path)
+        if (!file.exists()) {
+            _state.update { it.copy(lastMessage = "文件不在了，可能被清理掉了") }
+            return
+        }
+        if (!FileOpener.share(getApplication(), file)) {
+            _state.update { it.copy(lastMessage = "分享失败") }
+        }
+    }
+
+    fun openAuthor(name: String) {
+        _state.update { it.copy(authorView = AuthorView(name = name, loading = true)) }
+        viewModelScope.launch {
+            val repos = withContext(Dispatchers.IO) {
+                GitHubApi.ownerRepos(name, endpoints, token())
+            }
+            val error = if (repos.isEmpty()) "没拉到仓库列表，节点和直连都没成功" else null
+            _state.update { it.copy(authorView = AuthorView(name, false, repos, error)) }
+        }
+    }
+
+    fun closeAuthor() {
+        _state.update { it.copy(authorView = null) }
     }
 
     private fun prefs() = getApplication<Application>()
@@ -243,7 +312,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val knownTag = if (type == "repo") {
                 val parts = name.split('/', limit = 2)
-                withContext(Dispatchers.IO) { GitHubApi.latestTag(parts[0], parts[1], token()) }
+                withContext(Dispatchers.IO) { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
             } else null
             val list = s.favorites + Favorite(
                 key = key,
@@ -286,9 +355,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun checkAuthor(fav: Favorite, now: Long): Favorite {
-        val repos = GitHubApi.ownerRepos(fav.name, token())
+        val repos = GitHubApi.ownerRepos(fav.name, endpoints, token())
         if (repos.isEmpty()) {
-            return fav.copy(error = "没拉到仓库列表，可能是限流或名字不对", checkedAt = now)
+            return fav.copy(error = "没拉到仓库列表，节点和直连都没成功", checkedAt = now)
         }
         val since = Instant.ofEpochSecond(fav.baselineAt / 1000).toString()
         val fresh = repos.mapNotNull { r ->
@@ -302,9 +371,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun checkRepo(fav: Favorite, now: Long): Favorite {
         val parts = fav.name.split('/', limit = 2)
         if (parts.size < 2) return fav.copy(error = "项目名要写成 owner/repo", checkedAt = now)
-        val tag = GitHubApi.latestTag(parts[0], parts[1], token())
+        val tag = GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
         if (tag == null) {
-            return fav.copy(error = "没拿到 tag，可能限流或者项目没打过 tag", checkedAt = now)
+            return fav.copy(error = "没拿到 tag，可能项目没打过 tag，或者节点都失败了", checkedAt = now)
         }
         return when {
             fav.knownTag == null -> fav.copy(knownTag = tag, updates = emptyList(), error = null, checkedAt = now)
