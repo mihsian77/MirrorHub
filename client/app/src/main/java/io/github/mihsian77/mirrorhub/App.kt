@@ -33,8 +33,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -134,25 +136,38 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            "贴 GitHub 链接，按节点顺序下载，失败自动换下一个。仓库地址会打开它的文件列表。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primary,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "MirrorHub",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                Text(
+                    "GitHub 加速下载，节点坏了自动换下一个",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                )
+            }
+        }
         OutlinedTextField(
             value = state.input,
             onValueChange = vm::onInputChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("GitHub 链接") },
-            placeholder = { Text("https://github.com/...") },
+            placeholder = { Text("https://github.com/owner/repo/releases/download/...") },
+            supportingText = { Text("Release、raw、blob 地址直接下；仓库地址看它的版本列表") },
             singleLine = true,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = vm::probe, enabled = !state.probing) {
-                Text(if (state.probing) "测速中" else "测速")
-            }
             Button(onClick = vm::download, enabled = !state.downloading && state.input.isNotBlank()) {
                 Text(if (state.downloading) "下载中" else "下载")
+            }
+            Button(onClick = vm::probe, enabled = !state.probing) {
+                Text(if (state.probing) "测速中" else "测速")
             }
         }
         if (state.downloading) {
@@ -183,6 +198,13 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item {
+            Text(
+                "共 ${files.size} 个文件 · ${fmtBytes(files.sumOf { it.bytes })}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -396,6 +418,11 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 Text(if (state.probing) "测速中" else "测速")
             }
         }
+        Text(
+            "共 ${state.nodes.size} 个节点 · 可用 ${state.nodes.count { it.ok == true }} · 测完按延迟排",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (state.nodes.isEmpty()) {
             Text("没读到内置节点清单", style = MaterialTheme.typography.bodySmall)
         }
@@ -430,9 +457,11 @@ private fun NodeLine(row: NodeRow) {
             )
         }
         Text(
-            row.capabilities.joinToString("/") { it },
+            row.url.removePrefix("https://") + "  ·  " + row.capabilities.joinToString("/"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         row.error?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -546,9 +575,9 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CircularProgressIndicator()
-                Text("正在拉 Release 和 tag…", style = MaterialTheme.typography.bodySmall)
+                Text("正在拉版本列表…", style = MaterialTheme.typography.bodySmall)
             }
-            repo.releases.isEmpty() && repo.tags.isEmpty() -> Column(
+            repo.versions.isEmpty() -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -559,25 +588,18 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (repo.releases.isNotEmpty()) {
-                    item {
-                        Text("Release", style = MaterialTheme.typography.titleMedium)
-                    }
-                    items(repo.releases) { rel ->
-                        ReleaseCard(rel, state, vm)
-                    }
+                repo.info?.let { info ->
+                    item { RepoInfoCard(info) }
                 }
-                if (repo.tags.isNotEmpty()) {
-                    item {
-                        Text("Tag", style = MaterialTheme.typography.titleMedium)
-                    }
-                    items(repo.tags) { tag ->
-                        Text(
-                            tag,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                item {
+                    Text(
+                        "版本 ${repo.versions.size} 个：Release 带文件，只有 tag 的下源码包",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(repo.versions) { v ->
+                    VersionCard(v, state, vm)
                 }
             }
         }
@@ -585,36 +607,49 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
 }
 
 @Composable
-private fun ReleaseCard(rel: GitHubApi.ReleaseItem, state: UiState, vm: MainViewModel) {
+private fun RepoInfoCard(info: GitHubApi.RepoInfo) {
     Card {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            info.description?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                "★ ${info.stars} · 最近提交 ${info.pushedAt?.take(10) ?: "—"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionCard(v: GitHubApi.VersionEntry, state: UiState, vm: MainViewModel) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    rel.tagName,
-                    style = MaterialTheme.typography.bodyMedium,
+                    v.tag,
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (rel.prerelease) Text(
-                    "预发布",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                VersionBadge(v)
+                v.publishedAt?.take(10)?.let {
+                    Spacer(Modifier.width(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            v.notes?.let { notes ->
                 Text(
-                    rel.publishedAt?.take(10) ?: "",
+                    notes.trim(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (rel.assets.isEmpty()) {
-                Text(
-                    "没有附件文件",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            rel.assets.forEach { asset ->
+            v.assets.forEach { asset ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -635,7 +670,37 @@ private fun ReleaseCard(rel: GitHubApi.ReleaseItem, state: UiState, vm: MainView
                     ) { Text("下载") }
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { vm.downloadAsset(v.sourceZip, "${v.tag}.zip") },
+                    enabled = !state.downloading,
+                ) { Text("源码 zip") }
+                OutlinedButton(
+                    onClick = { vm.downloadAsset(v.sourceTar, "${v.tag}.tar.gz") },
+                    enabled = !state.downloading,
+                ) { Text("tar.gz") }
+            }
         }
+    }
+}
+
+@Composable
+private fun VersionBadge(v: GitHubApi.VersionEntry) {
+    val (label, color) = when {
+        v.prerelease -> "预发布" to Color(0xFFB26A00)
+        v.fromRelease -> "正式版" to Color(0xFF1B7F3B)
+        else -> "tag" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = color.copy(alpha = 0.12f),
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+        )
     }
 }
 
