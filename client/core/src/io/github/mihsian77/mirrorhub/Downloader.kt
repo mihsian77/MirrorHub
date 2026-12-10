@@ -12,6 +12,7 @@ data class DownloadResult(
     val bytes: Long,
     val nodeId: String?,
     val error: String?,
+    val cancelled: Boolean = false,
 )
 
 /**
@@ -22,13 +23,16 @@ object Downloader {
 
     private class RestartNeeded : Exception()
 
+    private class Cancelled : Exception()
+
     fun download(
         target: GitHubUrl,
         candidates: List<Candidate>,
         outFile: File,
         timeoutMs: Int = 20000,
         attemptsPerNode: Int = 2,
-        onProgress: ((Long) -> Unit)? = null,
+        onProgress: ((written: Long, total: Long?) -> Unit)? = null,
+        shouldCancel: (() -> Boolean)? = null,
     ): DownloadResult {
         if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点")
         outFile.parentFile?.mkdirs()
@@ -41,8 +45,11 @@ object Downloader {
                 attempts++
                 try {
                     val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
-                    fetchOnce(link, outFile, timeoutMs, onProgress)
+                    fetchOnce(link, outFile, timeoutMs, onProgress, shouldCancel)
                     return DownloadResult(true, outFile, outFile.length(), candidate.id, null)
+                } catch (e: Cancelled) {
+                    // 取消不算失败，已下的部分留着，下次同链接还能 Range 续传
+                    return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, candidate.id, "已取消", true)
                 } catch (e: RestartNeeded) {
                     // 服务端不认本地那段（416），文件已删，同一节点重来一次
                     if (restarts++ >= 1) {
@@ -62,7 +69,8 @@ object Downloader {
         link: String,
         out: File,
         timeoutMs: Int,
-        onProgress: ((Long) -> Unit)?,
+        onProgress: ((written: Long, total: Long?) -> Unit)?,
+        shouldCancel: (() -> Boolean)?,
     ) {
         var conn: HttpURLConnection? = null
         try {
@@ -86,16 +94,19 @@ object Downloader {
             val append = code == 206 && existing > 0
             if (!append) out.delete()
             var written = if (append) existing else 0L
+            val length = conn.contentLengthLong
+            val total = if (length > 0) (if (append) existing + length else length) else null
 
             conn.inputStream.use { input ->
                 FileOutputStream(out, append).use { output ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        if (shouldCancel?.invoke() == true) throw Cancelled()
                         val n = input.read(buf)
                         if (n < 0) break
                         output.write(buf, 0, n)
                         written += n
-                        onProgress?.invoke(written)
+                        onProgress?.invoke(written, total)
                     }
                 }
             }

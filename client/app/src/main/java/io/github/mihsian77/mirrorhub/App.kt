@@ -306,7 +306,7 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     ) {
         item { BrandHeader() }
         item { LinkCard(state, vm) }
-        if (state.downloading) item { ProgressCard(state) }
+        if (state.downloading) item { ProgressCard(state, vm) }
         item {
             SectionHeader(
                 "最近下载",
@@ -393,14 +393,54 @@ private fun LinkCard(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun ProgressCard(state: UiState) {
+private fun ProgressCard(state: UiState, vm: MainViewModel) {
+    val total = state.totalBytes
+    val fraction = if (total != null && total > 0) {
+        (state.progressBytes.toFloat() / total).coerceIn(0f, 1f)
+    } else null
+
     AppCard {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        Text(
-            "已下载 ${fmtBytes(state.progressBytes)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    state.downloadName ?: "正在下载",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (total != null) {
+                        "${fmtBytes(state.progressBytes)} / ${fmtBytes(total)}"
+                    } else {
+                        "已下载 ${fmtBytes(state.progressBytes)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                fraction?.let { "${(it * 100).toInt()}%" } ?: "…",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (fraction != null) {
+            LinearProgressIndicator(
+                progress = fraction,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (state.speedBytes > 0) "${fmtBytes(state.speedBytes)}/s" else "连接中…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { vm.cancelDownload() }) { Text("取消") }
+        }
     }
 }
 

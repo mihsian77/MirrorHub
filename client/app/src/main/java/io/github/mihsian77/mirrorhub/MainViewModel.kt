@@ -28,6 +28,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var endpoints: List<GitHubApi.ApiEndpoint> = emptyList()
     private var mirrorCandidates: List<Candidate> = emptyList()
+    @Volatile private var downloadCancelled = false
 
     init {
         loadEndpoints()
@@ -161,24 +162,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startDownload(url, target, name.ifBlank { url.substringAfterLast('/') })
     }
 
+    /** 取消当前下载：留半截文件，下次同一链接还能 Range 续传。 */
+    fun cancelDownload() {
+        downloadCancelled = true
+    }
+
     private fun startDownload(link: String, target: GitHubUrl, fileName: String) {
         viewModelScope.launch {
-            _state.update { it.copy(downloading = true, progressBytes = 0) }
+            downloadCancelled = false
+            _state.update {
+                it.copy(
+                    downloading = true,
+                    downloadName = fileName,
+                    progressBytes = 0,
+                    totalBytes = null,
+                    speedBytes = 0,
+                )
+            }
             try {
                 val outDir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
                 outDir.mkdirs()
                 val outFile = File(outDir, fileName)
 
-                var lastUpdate = 0L
+                // 300ms 一档算速度，太密会刷爆界面，太稀看着像卡住
+                var windowAt = System.nanoTime()
+                var windowBytes = 0L
                 val result = withContext(Dispatchers.IO) {
                     Downloader.download(
                         target, candidatesFor(target), outFile,
-                        onProgress = { bytes ->
-                            if (bytes - lastUpdate >= 512 * 1024) {
-                                lastUpdate = bytes
-                                _state.update { it.copy(progressBytes = bytes) }
+                        onProgress = { bytes, total ->
+                            val now = System.nanoTime()
+                            val elapsedMs = (now - windowAt) / 1_000_000
+                            if (elapsedMs >= 300) {
+                                val speed = (bytes - windowBytes) * 1000 / elapsedMs
+                                windowAt = now
+                                windowBytes = bytes
+                                _state.update {
+                                    it.copy(
+                                        progressBytes = bytes,
+                                        totalBytes = total ?: it.totalBytes,
+                                        speedBytes = speed,
+                                    )
+                                }
                             }
                         },
+                        shouldCancel = { downloadCancelled },
                     )
                 }
                 if (result.ok) {
@@ -198,14 +226,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             downloading = false,
                             progressBytes = result.bytes,
+                            totalBytes = result.bytes,
+                            speedBytes = 0,
                             tab = TAB_DOWNLOADS,
                             authorView = null,
                             repoView = null,
                         )
                     }
                     emit("下载完成：$fileName，已在「文件」页")
+                } else if (result.cancelled) {
+                    _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
+                    emit("已取消，已下的部分留着，下次续传")
                 } else {
-                    _state.update { it.copy(downloading = false) }
+                    _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
                     emit("下载失败：${result.error}", true)
                 }
             } catch (e: Exception) {

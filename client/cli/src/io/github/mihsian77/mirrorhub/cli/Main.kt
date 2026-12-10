@@ -117,9 +117,10 @@ private fun cmdDownload(args: List<String>) {
     val started = System.nanoTime()
     val result = Downloader.download(
         GitHubUrl.parse(url), nodes, File(out),
-        onProgress = { bytes ->
+        onProgress = { bytes, total ->
             val mb = bytes / 1024.0 / 1024.0
-            print("\r%.1f MB".format(mb))
+            val tail = total?.let { " / %.1f MB".format(it / 1024.0 / 1024.0) } ?: ""
+            print("\r%.1f MB$tail".format(mb))
         },
     )
     println()
