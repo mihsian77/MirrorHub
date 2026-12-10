@@ -11,6 +11,8 @@ from domain_utils import apex, spread_by_apex
 from jsonio import load_json, save_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, is_contract_form
 
+skipped_non_allowlisted = 0  # 白名单外被跳过的节点计数
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = os.path.join(HERE, "..", "nodes.json")
 STATUS_FILE = os.path.join(HERE, "..", "status.json")
@@ -18,11 +20,17 @@ OUTPUT_FILE = os.path.join(HERE, "..", "active-nodes.json")
 
 MAX_NODES = 20  # 最多返回 20 个最快的在线节点
 
+# 域名后缀（注册域）白名单：不在此表的域名一律不进清单（防自动收录带入陌生域名）。
+# 与 scripts/sign_active_nodes.py 的签发终检、App 侧 DOMAIN_SUFFIX_ALLOWLIST 同源。
+ALLOWLIST_FILE = os.path.join(HERE, "scripts", "domain_allowlist.json")
+
 
 
 
 def main():
+    global skipped_non_allowlisted
     config = load_json(NODES_FILE, {"categories": {}})
+    allowed_apex = set(load_json(ALLOWLIST_FILE, {"allowed_apex": []}).get("allowed_apex") or [])
     status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
 
     # 展平所有节点；只收「域名 + 原始 URL」形态的类目
@@ -45,6 +53,9 @@ def main():
         # 从 url 提取 domain
         domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
         if domain in seen_domains:
+            continue
+        if allowed_apex and apex(domain) not in allowed_apex:
+            skipped_non_allowlisted += 1
             continue
         seen_domains.add(domain)
         active.append({
@@ -86,6 +97,8 @@ def main():
     save_json(OUTPUT_FILE, output)
 
     print("✅ active-nodes.json 已生成")
+    if skipped_non_allowlisted:
+        print(f"  ⚠️ 白名单外跳过: {skipped_non_allowlisted} 个（见 scripts/domain_allowlist.json）")
     print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个（覆盖 {distinct_apexes} 个注册域）")
     print(f"  更新时间: {output['updated_at']}")
     if active:

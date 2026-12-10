@@ -44,6 +44,13 @@ jobs:
       - name: 4b. 生成 active-nodes.json（供外部项目接入）
         run: python3 scripts/generate_active_nodes.py
 
+      - name: 4e. 签名 active-nodes.json（Ed25519，客户端内置公钥验签）
+        env:
+          DATA_SIGNING_KEY: ${{ secrets.DATA_SIGNING_KEY }}
+        run: |
+          pip install -q cryptography
+          python3 scripts/sign_active_nodes.py
+
       - name: 4c. 生成 mirrors.json（能力矩阵，供多形态客户端接入）
         run: python3 scripts/generate_mirrors.py
 
