@@ -2,6 +2,8 @@ package io.github.mihsian77.mirrorhub
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -342,6 +344,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeRepo() {
         _state.update { it.copy(repoView = null) }
+    }
+
+    fun isFavorited(key: String): Boolean = _state.value.favorites.any { it.key == key }
+
+    /** 仓库页直接收藏/取消，省得回收藏页再手输一遍。 */
+    fun toggleRepoFavorite(fullName: String) {
+        val key = "repo:$fullName"
+        if (isFavorited(key)) {
+            removeFavorite(key)
+            return
+        }
+        val parts = fullName.split('/', limit = 2)
+        if (parts.size < 2) return
+        viewModelScope.launch {
+            val tag = withContext(Dispatchers.IO) {
+                GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
+            }
+            val list = _state.value.favorites + Favorite(
+                key = key,
+                type = "repo",
+                name = fullName,
+                baselineAt = System.currentTimeMillis(),
+                knownTag = tag,
+                updates = emptyList(),
+                checkedAt = 0,
+                error = null,
+            )
+            saveFavorites(list)
+            _state.update {
+                it.copy(
+                    favorites = list,
+                    favMessage = if (tag == null) "已收藏，没拿到当前 tag，下次刷新先记基线" else "已收藏",
+                )
+            }
+            emit(if (tag == null) "已收藏，没拿到当前 tag" else "已收藏 $fullName")
+        }
+    }
+
+    fun openInBrowser(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            getApplication<Application>().startActivity(intent)
+        } catch (e: Exception) {
+            emit("没有能打开这个链接的应用", true)
+        }
     }
 
     private fun prefs() = getApplication<Application>()

@@ -1018,7 +1018,14 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 repo.info?.let { info ->
-                    item { RepoInfoCard(info) }
+                    item {
+                        RepoInfoCard(
+                            info = info,
+                            favorited = state.favorites.any { it.key == "repo:${repo.fullName}" },
+                            onToggleFavorite = { vm.toggleRepoFavorite(repo.fullName) },
+                            onOpenBrowser = { vm.openInBrowser("https://github.com/${repo.fullName}") },
+                        )
+                    }
                 }
                 item {
                     Text(
@@ -1036,7 +1043,12 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
 }
 
 @Composable
-private fun RepoInfoCard(info: GitHubApi.RepoInfo) {
+private fun RepoInfoCard(
+    info: GitHubApi.RepoInfo,
+    favorited: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpenBrowser: () -> Unit,
+) {
     AppCard {
         info.description?.takeIf { it.isNotBlank() }?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium)
@@ -1046,6 +1058,22 @@ private fun RepoInfoCard(info: GitHubApi.RepoInfo) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = onToggleFavorite,
+                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp),
+            ) {
+                Text(if (favorited) "已收藏" else "收藏", style = MaterialTheme.typography.labelLarge)
+            }
+            OutlinedButton(
+                onClick = onOpenBrowser,
+                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp),
+            ) {
+                Text("浏览器打开", style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
