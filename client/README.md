@@ -32,6 +32,17 @@ gradle :app:assembleDebug
 
 APK 在 `client/app/build/outputs/apk/debug/`。本地没装 SDK 时，直接看 GitHub Actions 的 `Client build` 产物。
 
+## 收藏
+
+收藏分两类，各自查各自的：
+
+- 作者：填 `owner` 或 `github.com/owner`。检查时拉作者名下仓库，创建时间晚于收藏时间、且不是 fork 的，算新项目。
+- 项目：填 `owner/repo` 或项目链接。检查时拉最新 tag，和上次记下的不一样就算有新发布。
+
+项目第一次收藏会先记下当前 tag 当基线，不会把已有的报成新的；作者收藏也是拿收藏时间当基线。
+
+查的是 `api.github.com`，不走节点池——节点只代理文件，不代理接口。不带 token 每小时只有 60 次，收藏多了会撞限流，界面上可以填一个 token，只存在本机。
+
 ## 用法
 
 ```
