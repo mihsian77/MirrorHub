@@ -275,7 +275,7 @@ private fun FavLine(fav: Favorite) {
             )
         } else if (fav.error != null) {
             Text(
-                fav.error,
+                fav.error.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
