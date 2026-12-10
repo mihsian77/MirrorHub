@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -123,7 +124,7 @@ private fun AppNav(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun NavItem(
+private fun RowScope.NavItem(
     tab: Int,
     selected: Int,
     onSelect: (Int) -> Unit,
