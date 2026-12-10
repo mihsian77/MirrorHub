@@ -22,7 +22,7 @@ MAX_NODES = 20  # 最多返回 20 个最快的在线节点
 
 # 域名后缀（注册域）白名单：不在此表的域名一律不进清单（防自动收录带入陌生域名）。
 # 与 scripts/sign_active_nodes.py 的签发终检、App 侧 DOMAIN_SUFFIX_ALLOWLIST 同源。
-ALLOWLIST_FILE = os.path.join(HERE, "scripts", "domain_allowlist.json")
+ALLOWLIST_FILE = os.path.join(HERE, "domain_allowlist.json")
 
 
 
