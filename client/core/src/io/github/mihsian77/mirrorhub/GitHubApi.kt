@@ -348,6 +348,32 @@ object GitHubApi {
         el?.let { parseTagNames(it) }
     }
 
+    /** 提交时间：annotated tag 走 commits 接口会自动解引用到它指的那次提交 */
+    fun parseCommitDate(el: JsonElement): String? =
+        runCatching {
+            val commit = el.jsonObject["commit"]?.jsonObject ?: return@runCatching null
+            val committer = commit["committer"]?.jsonObject?.get("date")?.jsonPrimitive?.contentOrNull
+            committer ?: commit["author"]?.jsonObject?.get("date")?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+
+    /** 单个 tag 的提交时间；tag-only 的版本行拿它补日期 */
+    fun tagDate(
+        owner: String,
+        repo: String,
+        tag: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+    ): String? = fetch("repos/${enc(owner)}/${enc(repo)}/commits/${enc(tag)}?per_page=1", endpoints, token)
+        ?.let { parseCommitDate(it) }
+
+    /** 把查到的日期填进 tag-only 的版本行，Release 行和已有日期的不动 */
+    fun withTagDates(versions: List<VersionEntry>, dates: Map<String, String>): List<VersionEntry> =
+        versions.map { v ->
+            if (v.fromRelease || v.publishedAt != null) return@map v
+            val date = dates[v.tag] ?: return@map v
+            v.copy(publishedAt = date)
+        }
+
     /** 项目最新的 tag 名，没有 tag 或请求全失败返回 null。 */
     fun latestTag(
         owner: String,

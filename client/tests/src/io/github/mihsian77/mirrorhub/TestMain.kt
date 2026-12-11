@@ -235,6 +235,16 @@ fun main() {
     eq("notes.quote", "提示", Notes.plain("> 提示"))
     eq("notes.blank", "", Notes.plain("\n\n"))
 
+
+    // tag 日期：提交时间解析，只补 tag-only 且没日期的行
+    val commitJson = json.parseToJsonElement("""{"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}""")
+    eq("tagDate.parse", "2026-11-20T09:00:00Z", GitHubApi.parseCommitDate(commitJson))
+    eq("tagDate.empty", null, GitHubApi.parseCommitDate(json.parseToJsonElement("{}")))
+    val tagOnly = GitHubApi.versionEntries("a", "b", emptyList(), listOf("v1", "v2"))
+    val dated = GitHubApi.withTagDates(tagOnly, mapOf("v1" to "2026-11-20T09:00:00Z"))
+    eq("tagDate.fill", "2026-11-20T09:00:00Z", dated[0].publishedAt)
+    eq("tagDate.miss", null, dated[1].publishedAt)
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

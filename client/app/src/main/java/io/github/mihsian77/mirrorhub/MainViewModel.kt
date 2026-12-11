@@ -22,6 +22,7 @@ private const val KEY_HISTORY = "history"
 private const val MAX_HISTORY = 50
 private const val KEY_FAVORITES = "favorites"
 private const val KEY_TOKEN = "github_token"
+private const val TAG_DATE_LIMIT = 20
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -33,6 +34,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var downloadCancelled = false
 
     private val store by lazy { MirrorStore(getApplication<Application>()) }
+    private val tagDateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var snapshotText: String = ""
     @Volatile private var refreshing = false
 
@@ -406,6 +408,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(repoView = RepoView(fullName, false, info, versions, truncated, err))
             }
+            fillTagDates(fullName, owner, repo)
+        }
+    }
+
+    /**
+     * tag-only 的版本没有发布时间，tags 接口也不给。
+     * 只补前 TAG_DATE_LIMIT 个，连续 4 个查不到就停，剩下的照旧标「仅 tag」。
+     */
+    private suspend fun fillTagDates(fullName: String, owner: String, repo: String) {
+        val pending = _state.value.repoView
+            ?.takeIf { it.fullName == fullName }
+            ?.versions
+            ?.filter { !it.fromRelease && it.publishedAt == null }
+            ?.take(TAG_DATE_LIMIT)
+            ?: return
+        if (pending.isEmpty()) return
+        val dates = withContext(Dispatchers.IO) {
+            val out = mutableMapOf<String, String>()
+            var misses = 0
+            for (v in pending) {
+                val key = "$fullName@${v.tag}"
+                val date = tagDateCache[key] ?: GitHubApi.tagDate(owner, repo, v.tag, endpoints.take(2), token())
+                if (date != null) {
+                    tagDateCache[key] = date
+                    out[v.tag] = date
+                    misses = 0
+                } else {
+                    misses++
+                    if (misses >= 4) break
+                }
+            }
+            out
+        }
+        if (dates.isEmpty()) return
+        _state.update { s ->
+            val view = s.repoView?.takeIf { it.fullName == fullName } ?: return@update s
+            s.copy(repoView = view.copy(versions = GitHubApi.withTagDates(view.versions, dates)))
         }
     }
 
