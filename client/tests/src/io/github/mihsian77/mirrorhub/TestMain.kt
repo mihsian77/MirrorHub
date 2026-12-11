@@ -236,6 +236,23 @@ fun main() {
     eq("notes.blank", "", Notes.plain("\n\n"))
 
 
+    // 资产按平台分组，组内顺序照旧、条目不丢
+    eq("asset.apk", "Android", AssetGroup.kindOf("app-debug.apk"))
+    eq("asset.win", "Windows", AssetGroup.kindOf("gh_2.0_windows_amd64.zip"))
+    eq("asset.mac", "macOS", AssetGroup.kindOf("gh_2.0_macOS_arm64.zip"))
+    eq("asset.linux", "Linux", AssetGroup.kindOf("gh_2.0_linux_amd64.tar.gz"))
+    eq("asset.source", "源码", AssetGroup.kindOf("neovim-src.tar.gz"))
+    eq("asset.other", "其他", AssetGroup.kindOf("checksums.txt"))
+    val grouped = AssetGroup.group(
+        listOf(
+            GitHubApi.ReleaseAsset("a.apk", 1, "u1"),
+            GitHubApi.ReleaseAsset("b.zip", 2, "u2"),
+            GitHubApi.ReleaseAsset("c.deb", 3, "u3"),
+        )
+    )
+    eq("asset.sections", listOf("Android", "Linux", "其他"), grouped.map { it.label })
+    eq("asset.keep", 3, grouped.sumOf { it.assets.size })
+
     // tag 日期：提交时间解析，只补 tag-only 且没日期的行
     val commitJson = json.parseToJsonElement("""{"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}""")
     eq("tagDate.parse", "2026-11-20T09:00:00Z", GitHubApi.parseCommitDate(commitJson))

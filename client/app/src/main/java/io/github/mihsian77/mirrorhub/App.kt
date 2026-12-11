@@ -1158,27 +1158,22 @@ private fun VersionCard(
         }
         if (expanded) {
             ReleaseNotes(v, vm)
-            v.assets.forEach { asset ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TypeBadge(extOf(asset.name), categoryColor(FileCategory.of(asset.name)), size = 34.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            asset.name,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            fmtBytes(asset.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            val sections = AssetGroup.group(v.assets)
+            val showHeaders = sections.size > 1
+            sections.forEach { section ->
+                if (showHeaders) {
+                    Text(
+                        "${section.label} · ${section.assets.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                    )
+                }
+                section.assets.forEach { asset ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    AssetRow(asset, enabled = !state.downloading) {
+                        vm.downloadAsset(asset.downloadUrl, asset.name)
                     }
-                    TextButton(
-                        onClick = { vm.downloadAsset(asset.downloadUrl, asset.name) },
-                        enabled = !state.downloading,
-                    ) { Text("下载") }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -1199,6 +1194,28 @@ private fun VersionCard(
                 ) { Text(".tar.gz") }
             }
         }
+    }
+}
+
+/** 一个资产行：类型徽标 + 文件名 + 大小 + 下载 */
+@Composable
+private fun AssetRow(asset: GitHubApi.ReleaseAsset, enabled: Boolean, onDownload: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TypeBadge(extOf(asset.name), categoryColor(FileCategory.of(asset.name)), size = 34.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                asset.name,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                fmtBytes(asset.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onDownload, enabled = enabled) { Text("下载") }
     }
 }
 
