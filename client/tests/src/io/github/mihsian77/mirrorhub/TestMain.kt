@@ -262,6 +262,15 @@ fun main() {
     eq("tagDate.fill", "2026-11-20T09:00:00Z", dated[0].publishedAt)
     eq("tagDate.miss", null, dated[1].publishedAt)
 
+
+    // 草稿 Release 不进版本表
+    val withDraft = GitHubApi.parseReleases(
+        json.parseToJsonElement(
+            """[{"tag_name":"v2","draft":true,"assets":[]},{"tag_name":"v1","draft":false,"assets":[]}]"""
+        )
+    )
+    eq("draft.filtered", listOf("v1"), withDraft.map { it.tagName })
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

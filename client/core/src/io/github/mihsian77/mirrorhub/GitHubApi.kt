@@ -208,6 +208,8 @@ object GitHubApi {
         val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
         return arr.mapNotNull rel@{ item ->
             val o = runCatching { item.jsonObject }.getOrNull() ?: return@rel null
+            // 草稿对外不可见，带 token 浏览自己的仓库时才拿得到，别当正式版列出来
+            if (o["draft"]?.jsonPrimitive?.booleanOrNull == true) return@rel null
             val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@rel null
             val assets = runCatching { o["assets"]?.jsonArray }.getOrNull()?.mapNotNull asset@{ a ->
                 val ao = runCatching { a.jsonObject }.getOrNull() ?: return@asset null
