@@ -1043,35 +1043,82 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                     "重试",
                 ) { vm.retryRepo() }
             }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                repo.info?.let { info ->
+            else -> {
+                val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    repo.info?.let { info ->
+                        item {
+                            RepoInfoCard(
+                                info = info,
+                                favorited = state.favorites.any { it.key == "repo:${repo.fullName}" },
+                                onToggleFavorite = { vm.toggleRepoFavorite(repo.fullName) },
+                                onOpenBrowser = { vm.openInBrowser("https://github.com/${repo.fullName}") },
+                            )
+                        }
+                    }
+                    item { RepoFilters(state, vm) }
                     item {
-                        RepoInfoCard(
-                            info = info,
-                            favorited = state.favorites.any { it.key == "repo:${repo.fullName}" },
-                            onToggleFavorite = { vm.toggleRepoFavorite(repo.fullName) },
-                            onOpenBrowser = { vm.openInBrowser("https://github.com/${repo.fullName}") },
+                        Text(
+                            when {
+                                shown.size != repo.versions.size ->
+                                    "筛出 ${shown.size} / 共 ${repo.versions.size} 个版本"
+                                repo.versionsTruncated ->
+                                    "版本 ${repo.versions.size} 个 · 后面可能还有，完整列表去浏览器看"
+                                else ->
+                                    "版本 ${repo.versions.size} 个 · 点开展开资产，只有 tag 的版本只提供源码包"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (shown.isEmpty()) {
+                        item {
+                            Text(
+                                "没有匹配的版本，换个版本号或者切回全部",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        itemsIndexed(shown) { index, v ->
+                            VersionCard(v, state, vm, defaultExpanded = index == 0)
+                        }
+                    }
                 }
-                item {
-                    Text(
-                        if (repo.versionsTruncated) {
-                            "版本 ${repo.versions.size} 个 · 后面可能还有，完整列表去浏览器看"
-                        } else {
-                            "版本 ${repo.versions.size} 个 · 点开展开资产，只有 tag 的版本只提供源码包"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                itemsIndexed(repo.versions) { index, v ->
-                    VersionCard(v, state, vm, defaultExpanded = index == 0)
-                }
+            }
+        }
+    }
+}
+
+/** 版本表的搜索框和类型筛选，两个条件同时生效 */
+@Composable
+private fun RepoFilters(state: UiState, vm: MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = state.repoQuery,
+            onValueChange = vm::onRepoQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("搜版本号，比如 v0.1 或 data") },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val kinds = listOf(
+                VersionFilter.ALL to "全部",
+                VersionFilter.RELEASE to "正式版",
+                VersionFilter.PRERELEASE to "预发布",
+                VersionFilter.TAG to "tag",
+            )
+            items(kinds) { (kind, label) ->
+                FilterChip(
+                    selected = state.repoKind == kind,
+                    onClick = { vm.setRepoKind(kind) },
+                    label = { Text(label) },
+                )
             }
         }
     }

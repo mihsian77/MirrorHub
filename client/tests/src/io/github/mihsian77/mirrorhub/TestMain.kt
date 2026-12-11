@@ -263,6 +263,20 @@ fun main() {
     eq("tagDate.miss", null, dated[1].publishedAt)
 
 
+    // 版本筛选：类型与搜索同时生效，忽略大小写
+    val sample = listOf(
+        GitHubApi.VersionEntry("v1.0", true, "2026-12-01T00:00:00Z", false, null, emptyList(), "z", "t"),
+        GitHubApi.VersionEntry("v1.1-rc1", true, "2026-12-02T00:00:00Z", true, null, emptyList(), "z", "t"),
+        GitHubApi.VersionEntry("data-v1", false, null, false, null, emptyList(), "z", "t"),
+    )
+    eq("filter.all", 3, VersionFilter.apply(sample, "", VersionFilter.ALL).size)
+    eq("filter.release", 1, VersionFilter.apply(sample, "", VersionFilter.RELEASE).size)
+    eq("filter.prerelease", 1, VersionFilter.apply(sample, "", VersionFilter.PRERELEASE).size)
+    eq("filter.tag", 1, VersionFilter.apply(sample, "", VersionFilter.TAG).size)
+    eq("filter.query", 1, VersionFilter.apply(sample, "rc", VersionFilter.ALL).size)
+    eq("filter.query.ci", 1, VersionFilter.apply(sample, "DATA", VersionFilter.TAG).size)
+    eq("filter.combo.empty", 0, VersionFilter.apply(sample, "v1.0", VersionFilter.TAG).size)
+
     // 草稿 Release 不进版本表
     val withDraft = GitHubApi.parseReleases(
         json.parseToJsonElement(

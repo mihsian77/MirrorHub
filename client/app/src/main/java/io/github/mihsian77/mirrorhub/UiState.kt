@@ -81,6 +81,8 @@ data class UiState(
     val favMessage: String? = null,
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
+    val repoQuery: String = "",
+    val repoKind: String = VersionFilter.ALL,
     val authorView: AuthorView? = null,
     val repoView: RepoView? = null,
 )

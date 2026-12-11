@@ -386,7 +386,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 项目仓库页：拉仓库信息、Release（带资产）和 tag，合成一张完整版本表。 */
     fun openRepo(fullName: String) {
-        _state.update { it.copy(repoView = RepoView(fullName = fullName, loading = true)) }
+        _state.update {
+            it.copy(
+                repoView = RepoView(fullName = fullName, loading = true),
+                repoQuery = "",
+                repoKind = VersionFilter.ALL,
+            )
+        }
         viewModelScope.launch {
             val parts = fullName.split('/', limit = 2)
             if (parts.size < 2) {
@@ -446,6 +452,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val view = s.repoView?.takeIf { it.fullName == fullName } ?: return@update s
             s.copy(repoView = view.copy(versions = GitHubApi.withTagDates(view.versions, dates)))
         }
+    }
+
+    fun onRepoQueryChange(value: String) {
+        _state.update { it.copy(repoQuery = value) }
+    }
+
+    fun setRepoKind(kind: String) {
+        _state.update { it.copy(repoKind = kind) }
     }
 
     fun retryRepo() {
