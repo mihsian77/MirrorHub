@@ -396,15 +396,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val info = GitHubApi.repoInfo(owner, repo, endpoints, token())
                 val rels = GitHubApi.releases(owner, repo, endpoints, token())
                 val tgs = GitHubApi.tags(owner, repo, endpoints, token())
-                Triple(info, rels, tgs)
+                val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items)
+                Triple(info, versions, rels.truncated || tgs.truncated)
             }
-            val (info, rels, tgs) = data
-            val versions = GitHubApi.versionEntries(owner, repo, rels, tgs)
+            val (info, versions, truncated) = data
             val err = if (versions.isEmpty()) {
                 "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败"
             } else null
             _state.update {
-                it.copy(repoView = RepoView(fullName, false, info, versions, err))
+                it.copy(repoView = RepoView(fullName, false, info, versions, truncated, err))
             }
         }
     }

@@ -51,6 +51,7 @@ data class RepoView(
     val loading: Boolean = false,
     val info: GitHubApi.RepoInfo? = null,
     val versions: List<GitHubApi.VersionEntry> = emptyList(),
+    val versionsTruncated: Boolean = false,
     val error: String? = null,
 )
 

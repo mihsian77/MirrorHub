@@ -24,6 +24,9 @@ object GitHubApi {
     /** 一次接口请求最多试几个代理节点，全挂就别硬等，走直连 */
     const val MAX_ENDPOINT_TRIES = 6
 
+    /** 版本表最多翻几页，每页 100 条；再多就别在手机上滚了 */
+    const val MAX_VERSION_PAGES = 5
+
     /** 一个能代理 API 的节点。 */
     data class ApiEndpoint(val id: String, val base: String)
 
@@ -50,7 +53,11 @@ object GitHubApi {
         val prerelease: Boolean,
         val notes: String?,
         val assets: List<ReleaseAsset>,
+        val htmlUrl: String? = null,
     )
+
+    /** 一页一页取回来的结果；truncated 表示后面可能还有没取到的 */
+    data class Paged<T>(val items: List<T>, val truncated: Boolean)
 
     /** 项目基本信息，仓库页顶部用。 */
     data class RepoInfo(
@@ -70,6 +77,7 @@ object GitHubApi {
         val assets: List<ReleaseAsset>,
         val sourceZip: String,
         val sourceTar: String,
+        val releaseUrl: String? = null,
     )
 
     /** 从 mirrors.json 里挑出 capabilities 含 api 的节点，按延迟从快到慢。 */
@@ -213,6 +221,7 @@ object GitHubApi {
                 prerelease = o["prerelease"]?.jsonPrimitive?.booleanOrNull ?: false,
                 notes = o["body"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                 assets = assets,
+                htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull,
             )
         }
     }
@@ -270,6 +279,7 @@ object GitHubApi {
                 assets = r.assets,
                 sourceZip = sourceZip(owner, repo, r.tagName),
                 sourceTar = sourceTar(owner, repo, r.tagName),
+                releaseUrl = r.htmlUrl,
             )
         }
         for (t in tags) {
@@ -294,30 +304,48 @@ object GitHubApi {
         return arr.mapNotNull { runCatching { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
     }
 
-    /** 项目的 Release 列表，最新的在前。 */
+    /**
+     * 逐页取，取到不满一页就停。
+     * truncated 表示「后面可能还有」：翻到上限，或者某一页整个失败（已取到的照用）。
+     */
+    fun <T> collectPages(
+        maxPages: Int,
+        perPage: Int,
+        load: (Int) -> List<T>?,
+    ): Paged<T> {
+        val items = mutableListOf<T>()
+        for (page in 1..maxPages) {
+            val got = load(page) ?: break
+            items += got
+            if (got.size < perPage) return Paged(items, false)
+        }
+        return Paged(items, true)
+    }
+
+    /** 项目的 Release 列表，最新的在前；一页 100 条，最多翻 MAX_VERSION_PAGES 页 */
     fun releases(
         owner: String,
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
         perPage: Int = 100,
-    ): List<ReleaseItem> {
-        val el = fetch("repos/${enc(owner)}/${enc(repo)}/releases?per_page=$perPage", endpoints, token)
-            ?: return emptyList()
-        return parseReleases(el)
+        maxPages: Int = MAX_VERSION_PAGES,
+    ): Paged<ReleaseItem> = collectPages(maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/releases?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseReleases(it) }
     }
 
-    /** 项目的 tag 名列表，最新的在前。 */
+    /** 项目的 tag 名列表，最新的在前 */
     fun tags(
         owner: String,
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
         perPage: Int = 100,
-    ): List<String> {
-        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage", endpoints, token)
-            ?: return emptyList()
-        return parseTagNames(el)
+        maxPages: Int = MAX_VERSION_PAGES,
+    ): Paged<String> = collectPages(maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseTagNames(it) }
     }
 
     /** 项目最新的 tag 名，没有 tag 或请求全失败返回 null。 */
@@ -326,7 +354,7 @@ object GitHubApi {
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-    ): String? = tags(owner, repo, endpoints, token, perPage = 10).firstOrNull()
+    ): String? = tags(owner, repo, endpoints, token, perPage = 10, maxPages = 1).items.firstOrNull()
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 }

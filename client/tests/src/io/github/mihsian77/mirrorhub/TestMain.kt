@@ -193,6 +193,48 @@ fun main() {
     eq("api.live.limit", 6, GitHubApi.liveEndpoints(eps, emptySet()).size)
     eq("api.live.skip", listOf("https://n2", "https://n3"), GitHubApi.liveEndpoints(eps, setOf("https://n1")).take(2).map { it.base })
 
+
+    // 分页：不满一页就停，到上限标 truncated，中间页失败保留已取到的
+    var calls = 0
+    val p214 = GitHubApi.collectPages(maxPages = 5, perPage = 100) { page ->
+        calls++
+        when (page) { 1 -> List(100) { "a$it" }; 2 -> List(100) { "b$it" }; 3 -> List(14) { "c$it" }; else -> null }
+    }
+    eq("page.count", 214, p214.items.size)
+    eq("page.truncated.false", false, p214.truncated)
+    eq("page.calls", 3, calls)
+    val p500 = GitHubApi.collectPages(maxPages = 5, perPage = 100) { List(100) { "x" } }
+    eq("page.truncated.true", true, p500.truncated)
+    eq("page.capped", 500, p500.items.size)
+    val pFail = GitHubApi.collectPages(maxPages = 5, perPage = 100) { page ->
+        if (page == 1) List(100) { "y" } else null
+    }
+    eq("page.fail.keep", 100, pFail.items.size)
+    eq("page.fail.mayHaveMore", true, pFail.truncated)
+    eq("page.empty", 0, GitHubApi.collectPages(5, 100) { emptyList<String>() }.items.size)
+
+    // Release 带页面地址，版本表从这里取浏览器入口
+    val relWithUrl = GitHubApi.parseReleases(
+        json.parseToJsonElement("""[{"tag_name":"v1","html_url":"https://github.com/a/b/releases/tag/v1","assets":[]}]""")
+    )
+    eq("rel.htmlUrl", "https://github.com/a/b/releases/tag/v1", relWithUrl[0].htmlUrl)
+    eq(
+        "ver.releaseUrl",
+        "https://github.com/a/b/releases/tag/v1",
+        GitHubApi.versionEntries("a", "b", relWithUrl, emptyList())[0].releaseUrl,
+    )
+
+
+    // Release 正文去 markdown 记号
+    eq(
+        "notes.plain",
+        "标题\n\n资产\n\n· a.zip：包\n链接 https://x",
+        Notes.plain("## 标题\n\n**资产**\n\n- `a.zip`：包\n[链接](https://x)"),
+    )
+    eq("notes.fence", "代码", Notes.plain("```\n代码\n```"))
+    eq("notes.quote", "提示", Notes.plain("> 提示"))
+    eq("notes.blank", "", Notes.plain("\n\n"))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

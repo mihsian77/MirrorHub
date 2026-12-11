@@ -1060,7 +1060,11 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                 }
                 item {
                     Text(
-                        "版本 ${repo.versions.size} 个 · 点开展开资产，只有 tag 的版本只提供源码包",
+                        if (repo.versionsTruncated) {
+                            "版本 ${repo.versions.size} 个 · 后面可能还有，完整列表去浏览器看"
+                        } else {
+                            "版本 ${repo.versions.size} 个 · 点开展开资产，只有 tag 的版本只提供源码包"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1140,6 +1144,7 @@ private fun VersionCard(
                             if (isNotEmpty()) append(" · ")
                             append("${v.assets.size} 个文件")
                         }
+                        if (isEmpty()) append(if (v.fromRelease) "没有挂文件" else "仅 tag，无发布时间")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1152,15 +1157,7 @@ private fun VersionCard(
             )
         }
         if (expanded) {
-            v.notes?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ReleaseNotes(v, vm)
             v.assets.forEach { asset ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1201,6 +1198,32 @@ private fun VersionCard(
                     enabled = !state.downloading,
                 ) { Text(".tar.gz") }
             }
+        }
+    }
+}
+
+/** 更新日志：默认四行，长的给展开；markdown 不渲染，想看排版点浏览器 */
+@Composable
+private fun ReleaseNotes(v: GitHubApi.VersionEntry, vm: MainViewModel) {
+    val notes = v.notes?.let { Notes.plain(it) }?.takeIf { it.isNotEmpty() } ?: return
+    var open by remember(v.tag) { mutableStateOf(false) }
+    val long = notes.length > 200 || notes.count { it == '\n' } >= 4
+    Text(
+        notes,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = if (open) Int.MAX_VALUE else 4,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (long) {
+            TextButton(onClick = { open = !open }) {
+                Text(if (open) "收起日志" else "展开日志")
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        v.releaseUrl?.let { url ->
+            TextButton(onClick = { vm.openInBrowser(url) }) { Text("浏览器打开") }
         }
     }
 }
