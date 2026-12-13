@@ -1,6 +1,7 @@
 package io.github.mihsian77.mirrorhub
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -1009,7 +1010,7 @@ private fun ForkTag() {
 
 // ---------- 仓库版本页 ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
     Scaffold(
@@ -1060,7 +1061,13 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                             )
                         }
                     }
-                    item { RepoFilters(state, vm) }
+                    stickyHeader {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                RepoFilters(state, vm)
+                            }
+                        }
+                    }
                     item {
                         Text(
                             when {
