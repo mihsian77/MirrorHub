@@ -1214,16 +1214,33 @@ private fun VersionCard(
             ReleaseNotes(v, vm)
             val sections = AssetGroup.group(v.assets)
             val showHeaders = sections.size > 1
+            var folded by remember(v.tag) { mutableStateOf(setOf<String>()) }
             sections.forEach { section ->
+                val isFolded = showHeaders && section.label in folded
                 if (showHeaders) {
-                    Text(
-                        "${section.label} · ${section.assets.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                folded = if (isFolded) folded - section.label else folded + section.label
+                            }
+                            .padding(top = 8.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${section.label} · ${section.assets.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            if (isFolded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                            contentDescription = if (isFolded) "展开${section.label}" else "收起${section.label}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-                section.assets.forEach { asset ->
+                if (!isFolded) section.assets.forEach { asset ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     AssetRow(asset, enabled = !state.downloading) {
                         vm.downloadAsset(asset.downloadUrl, asset.name)
