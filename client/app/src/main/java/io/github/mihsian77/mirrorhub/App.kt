@@ -370,11 +370,11 @@ private fun LinkCard(state: UiState, vm: MainViewModel) {
             value = state.input,
             onValueChange = vm::onInputChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://github.com/owner/repo/releases/download/...") },
+            placeholder = { Text("Release / raw / 仓库 / 作者主页链接") },
             singleLine = true,
         )
         Text(
-            "Release、raw、blob 地址直接下；仓库地址进去看版本列表",
+            "Release、raw、blob 地址直接下；仓库地址看版本列表，作者主页地址看它的仓库",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -388,8 +388,13 @@ private fun LinkCard(state: UiState, vm: MainViewModel) {
                 onClick = vm::probe,
                 enabled = !state.probing,
                 modifier = Modifier.weight(1f),
-            ) { Text(if (state.probing) "测速中" else "测速") }
+            ) { Text(if (state.probing) "测速中" else "节点测速") }
         }
+        Text(
+            "节点测速是挨个请求节点池里的节点，挑出快的排前面，跟上面这条链接无关",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -739,7 +744,11 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    if (tested == 0) "还没测速" else "已测 $tested 个，可用 $ok 个",
+                    when {
+                        state.probing -> "测速中 ${state.probeDone}/${state.probeTotal}"
+                        tested == 0 -> "还没测速"
+                        else -> "已测 $tested 个，可用 $ok 个"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

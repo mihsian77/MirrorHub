@@ -192,27 +192,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return use.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
     }
 
+    /** 节点测速：在本机挨个请求同一个 raw 小文件，测的是节点本身通不通、快不快，跟粘贴的链接无关 */
     fun probe() {
         if (_state.value.probing) return
         viewModelScope.launch {
-            _state.update { it.copy(probing = true) }
+            val candidates = (mirrorCandidates.ifEmpty {
+                _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
+            }).sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+            _state.update { it.copy(probing = true, probeTotal = candidates.size, probeDone = 0) }
             try {
-                val candidates = mirrorCandidates.ifEmpty {
-                    _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
+                val done = java.util.concurrent.atomic.AtomicInteger()
+                Prober.probeAll(candidates) { r ->
+                    val n = done.incrementAndGet()
+                    _state.update { s ->
+                        s.copy(
+                            probeDone = n,
+                            nodes = s.nodes.map { row ->
+                                if (row.id != r.id) row else row.copy(
+                                    latencyMs = r.latencyMs?.toInt() ?: row.latencyMs,
+                                    ok = r.ok,
+                                    error = r.error,
+                                )
+                            },
+                        )
+                    }
                 }
-                val results = Prober.probeAll(candidates)
-                val byId = results.associateBy { it.id }
-                val rows = candidates.map { c ->
-                    val r = byId[c.id]
-                    NodeRow(
-                        c.id, c.url, c.urlTemplate,
-                        r?.latencyMs?.toInt() ?: c.latencyMs,
-                        c.capabilities, r?.ok, r?.error,
+                _state.update { s ->
+                    s.copy(
+                        probing = false,
+                        nodes = s.nodes.sortedBy { it.latencyMs ?: Int.MAX_VALUE },
                     )
                 }
-                _state.update { it.copy(nodes = rows, probing = false) }
             } catch (e: Exception) {
-                _state.update { it.copy(probing = false) }
+                _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
                 emit("测速失败: ${e.message}", true)
             }
         }

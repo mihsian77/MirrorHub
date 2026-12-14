@@ -21,6 +21,7 @@ data class ProbeResult(
 /**
  * 客户端侧轻量测速：只请求 raw 小样本并逐字比对，不跑 MirrorHub 巡检那套完整能力矩阵。
  * 目的是在用户机器上排一遍可用顺序，结果只在本机有效，不回写仓库。
+ * 结果边测边回调，界面不用等全部跑完才更新。
  */
 object Prober {
 
@@ -29,12 +30,19 @@ object Prober {
 
     suspend fun probeAll(
         candidates: List<Candidate>,
-        timeoutMs: Int = 6000,
-        concurrency: Int = 8,
+        timeoutMs: Int = 3500,
+        concurrency: Int = 12,
+        onResult: (ProbeResult) -> Unit = {},
     ): List<ProbeResult> = coroutineScope {
         val gate = Semaphore(concurrency.coerceAtLeast(1))
         candidates
-            .map { c -> async(Dispatchers.IO) { gate.withPermit { probeOne(c, timeoutMs) } } }
+            .map { c ->
+                async(Dispatchers.IO) {
+                    val result = gate.withPermit { probeOne(c, timeoutMs) }
+                    onResult(result)
+                    result
+                }
+            }
             .awaitAll()
     }
 

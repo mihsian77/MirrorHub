@@ -64,6 +64,8 @@ data class UiState(
     val dataStale: Boolean = false,
     val refreshing: Boolean = false,
     val probing: Boolean = false,
+    val probeTotal: Int = 0,
+    val probeDone: Int = 0,
     val downloading: Boolean = false,
     val downloadName: String? = null,
     val progressBytes: Long = 0,
