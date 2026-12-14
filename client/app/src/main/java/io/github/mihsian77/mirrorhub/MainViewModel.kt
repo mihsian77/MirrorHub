@@ -433,11 +433,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openAuthor(name: String) {
         _state.update { it.copy(authorView = AuthorView(name = name, loading = true)) }
         viewModelScope.launch {
-            val repos = withContext(Dispatchers.IO) {
-                GitHubApi.ownerRepos(name, endpoints, token())
+            val page = withContext(Dispatchers.IO) {
+                GitHubApi.ownerReposPaged(name, endpoints, token())
             }
-            val error = if (repos.isEmpty()) "没拉到仓库列表，节点和直连都没成功" else null
-            _state.update { it.copy(authorView = AuthorView(name, false, repos, error)) }
+            val error = if (page == null) "没拉到仓库列表，节点和直连都没成功" else null
+            _state.update {
+                it.copy(
+                    authorView = AuthorView(
+                        name = name,
+                        loading = false,
+                        repos = page?.items ?: emptyList(),
+                        error = error,
+                        truncated = page?.truncated ?: false,
+                    )
+                )
+            }
         }
     }
 

@@ -43,6 +43,7 @@ data class AuthorView(
     val loading: Boolean = false,
     val repos: List<GitHubApi.RepoItem> = emptyList(),
     val error: String? = null,
+    val truncated: Boolean = false,
 )
 
 /** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */

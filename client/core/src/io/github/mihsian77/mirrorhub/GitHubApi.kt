@@ -207,8 +207,18 @@ object GitHubApi {
         token: String? = null,
         perPage: Int = 100,
         maxPages: Int = MAX_AUTHOR_PAGES,
-    ): List<RepoItem> =
-        collectPages(maxPages, perPage) { page ->
+    ): List<RepoItem> = ownerReposPaged(owner, endpoints, token, perPage, maxPages)?.items ?: emptyList()
+
+    /** 同 ownerRepos，但要区分「接口全失败」和「作者真没仓库」，并带上是否翻到上限 */
+    fun ownerReposPaged(
+        owner: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 100,
+        maxPages: Int = MAX_AUTHOR_PAGES,
+    ): Paged<RepoItem>? {
+        var firstFailed = false
+        val paged = collectPages(maxPages, perPage) { page ->
             fetch(
                 "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
                 endpoints, token,
@@ -225,8 +235,13 @@ object GitHubApi {
                         stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
                     )
                 }
+            } ?: run {
+                if (page == 1) firstFailed = true
+                null
             }
-        }.items
+        }
+        return if (firstFailed) null else paged
+    }
 
     /** 解析 /releases 的返回，抽出来是为了能单测。 */
     fun parseReleases(el: JsonElement): List<ReleaseItem> {

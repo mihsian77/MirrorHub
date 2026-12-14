@@ -949,6 +949,13 @@ private fun AuthorContent(author: AuthorView, vm: MainViewModel, modifier: Modif
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
+        author.repos.isEmpty() -> Column(modifier = modifier) {
+            EmptyState(
+                Icons.Default.Star,
+                "这个作者没有公开仓库",
+                "接口是通的，只是 ${author.name} 名下没有公开仓库或全部是私有仓库",
+            )
+        }
         else -> LazyColumn(
             modifier = modifier,
             contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
@@ -956,7 +963,10 @@ private fun AuthorContent(author: AuthorView, vm: MainViewModel, modifier: Modif
         ) {
             item {
                 Text(
-                    "共 ${author.repos.size} 个仓库，按最近提交排序，fork 单独标出来",
+                    buildString {
+                        append("共 ${author.repos.size} 个仓库，按最近提交排序，fork 单独标出来")
+                        if (author.truncated) append("；只显示前 ${author.repos.size} 个")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
