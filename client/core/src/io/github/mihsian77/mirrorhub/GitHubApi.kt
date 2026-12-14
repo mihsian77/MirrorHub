@@ -27,6 +27,9 @@ object GitHubApi {
     /** 版本表最多翻几页，每页 100 条；再多就别在手机上滚了 */
     const val MAX_VERSION_PAGES = 5
 
+    /** 作者仓库列表最多翻 3 页（300 个），再多也不是靠手机翻的 */
+    const val MAX_AUTHOR_PAGES = 3
+
     /** 一个能代理 API 的节点。 */
     data class ApiEndpoint(val id: String, val base: String)
 
@@ -184,24 +187,28 @@ object GitHubApi {
         owner: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-        perPage: Int = 30,
-    ): List<RepoItem> {
-        val el = fetch("users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage", endpoints, token)
-            ?: return emptyList()
-        val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
-        return arr.mapNotNull repo@{ item ->
-            val o = item.jsonObject
-            val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return@repo null
-            return@repo RepoItem(
-                fullName = name,
-                createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull,
-                pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
-                description = o["description"]?.jsonPrimitive?.contentOrNull,
-                isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
-                stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
-            )
-        }
-    }
+        perPage: Int = 100,
+        maxPages: Int = MAX_AUTHOR_PAGES,
+    ): List<RepoItem> =
+        collectPages(maxPages, perPage) { page ->
+            fetch(
+                "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
+                endpoints, token,
+            )?.let { el ->
+                runCatching { el.jsonArray }.getOrNull()?.mapNotNull repo@{ item ->
+                    val o = runCatching { item.jsonObject }.getOrNull() ?: return@repo null
+                    val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return@repo null
+                    RepoItem(
+                        fullName = name,
+                        createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull,
+                        pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
+                        description = o["description"]?.jsonPrimitive?.contentOrNull,
+                        isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                    )
+                }
+            }
+        }.items
 
     /** 解析 /releases 的返回，抽出来是为了能单测。 */
     fun parseReleases(el: JsonElement): List<ReleaseItem> {
