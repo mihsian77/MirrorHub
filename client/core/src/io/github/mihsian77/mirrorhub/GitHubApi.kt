@@ -158,15 +158,29 @@ object GitHubApi {
         return el to false
     }
 
-    /** 请求路径固定时，节点反复连不上就别每次都从它开始 */
-    private val deadEndpoints: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+    /**
+     * 连不上的节点先冷却一会儿，不再每次请求都撞一遍。
+     * 冷却到期自动放回来，节点短暂抖动不至于整个进程都判死。
+     */
+    private val deadUntil: MutableMap<String, Long> = java.util.Collections.synchronizedMap(mutableMapOf())
 
-    /** 本次要试的节点：跳过已经确认连不上的，最多 MAX_ENDPOINT_TRIES 个 */
+    private const val DEAD_COOLDOWN_MS = 3 * 60 * 1000L
+
+    private fun cooling(base: String): Boolean {
+        val until = deadUntil[base] ?: return false
+        if (System.currentTimeMillis() >= until) {
+            deadUntil.remove(base)
+            return false
+        }
+        return true
+    }
+
+    /** 本次要试的节点：跳过冷却中的，最多 MAX_ENDPOINT_TRIES 个 */
     fun liveEndpoints(
         endpoints: List<ApiEndpoint>,
-        dead: Set<String> = deadEndpoints,
+        dead: Set<String> = emptySet(),
         limit: Int = MAX_ENDPOINT_TRIES,
-    ): List<ApiEndpoint> = endpoints.filterNot { it.base in dead }.take(limit)
+    ): List<ApiEndpoint> = endpoints.filterNot { it.base in dead || cooling(it.base) }.take(limit)
 
     /**
      * 按节点顺序试，最后直连。path 不带前导斜杠，例如 `users/foo/repos`。
@@ -176,7 +190,11 @@ object GitHubApi {
         val p = path.trimStart('/')
         for (e in liveEndpoints(endpoints)) {
             val (el, failed) = body("${e.base}/https://api.github.com/$p", token)
-            if (failed) deadEndpoints.add(e.base) else deadEndpoints.remove(e.base)
+            if (failed) {
+                deadUntil[e.base] = System.currentTimeMillis() + DEAD_COOLDOWN_MS
+            } else {
+                deadUntil.remove(e.base)
+            }
             if (el != null) return el
         }
         return body("$API/$p", token).first
