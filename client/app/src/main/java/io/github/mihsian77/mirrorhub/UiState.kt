@@ -36,6 +36,8 @@ data class FileRow(
     val bytes: Long,
     val at: Long,
     val category: String,
+    /** 相对安装目录的路径，给用户看«文件到底在哪» */
+    val shownPath: String = "",
 )
 
 data class AuthorView(
@@ -78,6 +80,14 @@ data class UiState(
     val history: List<HistoryRow> = emptyList(),
     val files: List<FileRow> = emptyList(),
     val fileFilter: String? = null,
+    /** 自定义导出目录：null 表示没选，只留在应用私有目录 */
+    val exportDirName: String? = null,
+    val exportAuto: Boolean = true,
+    /** 每次 +1 让宿主 Activity 去拉系统目录选择器，界面层不直接依赖 Activity */
+    val pickDirSeq: Long = 0,
+    /** 每次 +1 让宿主 Activity 去拉「另存为」，配合 saveAsPath */
+    val saveAsSeq: Long = 0,
+    val saveAsPath: String? = null,
     val favInput: String = "",
     val favorites: List<Favorite> = emptyList(),
     val favChecking: Boolean = false,

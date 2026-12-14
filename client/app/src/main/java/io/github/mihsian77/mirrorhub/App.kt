@@ -59,6 +59,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -75,6 +76,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -513,6 +516,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 )
             }
         }
+        item { ExportDirCard(state, vm) }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -534,7 +538,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
             }
         }
         items(filtered) { row ->
-            FileCard(row, vm, onDelete = { pendingDelete = row })
+            FileCard(row, state, vm, onDelete = { pendingDelete = row })
         }
         if (filtered.isEmpty()) {
             item {
@@ -561,8 +565,44 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
     }
 }
 
+/** 导出目录设置：选目录、自动导出开关、取消 */
 @Composable
-private fun FileCard(row: FileRow, vm: MainViewModel, onDelete: () -> Unit) {
+private fun ExportDirCard(state: UiState, vm: MainViewModel) {
+    AppCard {
+        Text("保存位置", style = MaterialTheme.typography.titleSmall)
+        Text(
+            state.exportDirName?.let { "下载完成后复制到「$it」" }
+                ?: "只存在应用私有目录，卸载应用会一起删掉。选个目录可以复制一份到那里",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = vm::requestExportDir,
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) { Text("选择目录", style = MaterialTheme.typography.labelLarge) }
+            if (state.exportDirName != null) {
+                TextButton(onClick = { vm.setExportTree(null) }) { Text("取消", style = MaterialTheme.typography.labelLarge) }
+            }
+            Spacer(Modifier.weight(1f))
+            if (state.exportDirName != null) {
+                Text("自动复制", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(4.dp))
+                Switch(
+                    checked = state.exportAuto,
+                    onCheckedChange = vm::setExportAuto,
+                    modifier = Modifier.height(28.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileCard(row: FileRow, state: UiState, vm: MainViewModel, onDelete: () -> Unit) {
+    var exportSheet by remember(row.path) { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     AppCard(onClick = { vm.openFile(row.path) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TypeBadge(extOf(row.name), categoryColor(row.category))
@@ -590,6 +630,11 @@ private fun FileCard(row: FileRow, vm: MainViewModel, onDelete: () -> Unit) {
                     modifier = Modifier.size(18.dp),
                 )
             }
+            TextButton(
+                onClick = { exportSheet = true },
+                modifier = Modifier.height(32.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) { Text("导出", style = MaterialTheme.typography.labelMedium) }
             IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                 Icon(
                     Icons.Default.Delete,
@@ -598,6 +643,52 @@ private fun FileCard(row: FileRow, vm: MainViewModel, onDelete: () -> Unit) {
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+        if (row.shownPath.isNotBlank()) {
+            Text(
+                "./" + row.shownPath,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable {
+                    clipboard.setText(AnnotatedString(row.path))
+                    vm.message("路径已复制")
+                },
+            )
+        }
+        if (exportSheet) {
+            AlertDialog(
+                onDismissRequest = { exportSheet = false },
+                title = { Text("把 ${row.name} 存到别处") },
+                text = {
+                    Text(
+                        if (state.exportDirName != null) {
+                            "可以复制到已选的「${state.exportDirName}」，也可以临时挑个位置另存"
+                        } else {
+                            "还没选保存目录，可以用「另存为」自己挑一个位置"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        exportSheet = false
+                        vm.requestSaveAs(row.path)
+                    }) { Text("另存为…") }
+                },
+                dismissButton = {
+                    Row {
+                        if (state.exportDirName != null) {
+                            TextButton(onClick = {
+                                exportSheet = false
+                                vm.exportFileToDir(row.path)
+                            }) { Text("存到已选目录") }
+                        }
+                        TextButton(onClick = { exportSheet = false }) { Text("取消") }
+                    }
+                },
+            )
         }
     }
 }
@@ -1012,7 +1103,7 @@ private fun RepoRow(repo: GitHubApi.RepoItem, onClick: () -> Unit) {
     AppCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TypeBadge(name.take(1).uppercase(), Navy)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         name,
@@ -1072,7 +1163,7 @@ private fun RepoRow(repo: GitHubApi.RepoItem, onClick: () -> Unit) {
 private fun RepoTag(text: String) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
         Text(
-            "fork",
+            text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

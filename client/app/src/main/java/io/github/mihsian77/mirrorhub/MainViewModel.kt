@@ -50,7 +50,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadHistory()
         loadFavorites()
         loadToken()
+        loadExportDir()
         refreshFiles()
+    }
+
+    private fun loadExportDir() {
+        val ctx = getApplication<Application>()
+        val tree = ExportDir.tree(ctx)
+        _state.update {
+            it.copy(
+                exportDirName = tree?.let { t -> ExportDir.displayName(ctx, t) },
+                exportAuto = ExportDir.auto(ctx),
+            )
+        }
+    }
+
+    /** 选了自定义导出目录（传 null 表示取消） */
+    fun setExportTree(uri: Uri?) {
+        val ctx = getApplication<Application>()
+        uri?.let { ExportDir.persist(ctx, it) }
+        ExportDir.save(ctx, uri)
+        loadExportDir()
+        emit(if (uri == null) "已取消自定义目录，文件只留在应用私有目录" else "下载完成后会复制到所选目录")
+    }
+
+    fun setExportAuto(auto: Boolean) {
+        val ctx = getApplication<Application>()
+        ExportDir.save(ctx, ExportDir.tree(ctx), auto)
+        loadExportDir()
+    }
+
+    private fun maybeAutoExport(file: File) {
+        val ctx = getApplication<Application>()
+        if (!ExportDir.auto(ctx)) return
+        val tree = ExportDir.tree(ctx) ?: return
+        viewModelScope.launch {
+            val where = withContext(Dispatchers.IO) {
+                ExportDir.copyTo(ctx, file, tree, FileOpener.mimeOf(file))
+            }
+            emit(if (where == null) "自动导出失败，可以到文件页手动导出" else "已复制到 $where", where == null)
+        }
+    }
+
+    /** 让宿主 Activity 弹系统目录选择器 */
+    fun requestExportDir() {
+        _state.update { it.copy(pickDirSeq = it.pickDirSeq + 1) }
+    }
+
+    /** 让宿主 Activity 弹「另存为」 */
+    fun requestSaveAs(path: String) {
+        _state.update { it.copy(saveAsSeq = it.saveAsSeq + 1, saveAsPath = path) }
+    }
+
+    /** 单个文件导出到已选目录；没选目录就先让界面去挑 */
+    fun exportFileToDir(path: String) {
+        val ctx = getApplication<Application>()
+        val tree = ExportDir.tree(ctx)
+        if (tree == null) {
+            emit("先选一个保存目录", true)
+            return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            emit("文件不在了", true)
+            return
+        }
+        viewModelScope.launch {
+            val where = withContext(Dispatchers.IO) {
+                ExportDir.copyTo(ctx, file, tree, FileOpener.mimeOf(file))
+            }
+            emit(if (where == null) "导出失败，目录可能没写权限了，重选一次" else "已导出到 $where", where == null)
+        }
+    }
+
+    /** 单个文件「另存为」到用户临时选的位置 */
+    fun exportFileTo(path: String, target: Uri) {
+        val ctx = getApplication<Application>()
+        val file = File(path)
+        if (!file.exists()) {
+            emit("文件不在了", true)
+            return
+        }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(target)?.use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                    } != null
+                }.getOrDefault(false)
+            }
+            emit(if (ok) "已另存为 ${file.name}" else "另存失败，换个位置试试", !ok)
+        }
     }
 
     fun selectTab(tab: Int) {
@@ -369,6 +459,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     emit("下载完成：${finalFile.name}，已在「文件」页")
+                    maybeAutoExport(finalFile)
                 } else if (result.cancelled) {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
                     emit("已取消，已下的部分留着，下次续传")
@@ -426,7 +517,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (dir.listFiles() ?: emptyArray())
                     .filter { it.isFile && !it.name.endsWith(".part") }
                     .sortedByDescending { it.lastModified() }
-                    .map { FileRow(it.name, it.absolutePath, it.length(), it.lastModified(), FileCategory.of(it.name)) }
+                    .map {
+                        FileRow(
+                            it.name, it.absolutePath, it.length(), it.lastModified(),
+                            FileCategory.of(it.name),
+                            // 目录本身也可能读不到，路径拿不到就空着，界面不显示这一行
+                            runCatching {
+                                it.absolutePath
+                                    .substringAfter(getApplication<Application>().packageName + "/")
+                                    .removePrefix("files/")
+                            }.getOrDefault(""),
+                        )
+                    }
             }
             _state.update { it.copy(files = rows) }
         }

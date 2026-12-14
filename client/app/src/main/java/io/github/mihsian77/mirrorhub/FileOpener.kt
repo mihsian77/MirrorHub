@@ -14,6 +14,7 @@ object FileOpener {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
     }
 
+    /** 弹「打开方式」，装了多个能处理该类型的应用时自己挑 */
     fun open(context: Context, file: File): Boolean {
         if (!file.exists()) return false
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -21,11 +22,20 @@ object FileOpener {
             setDataAndType(uri, mimeOf(file))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        val chooser = Intent.createChooser(intent, "打开方式").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         return try {
-            context.startActivity(intent)
+            context.startActivity(chooser)
             true
         } catch (e: Exception) {
-            false
+            // 个别系统对选择器也挑剔，退一步直接发隐式 Intent 让系统兜
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (e2: Exception) {
+                false
+            }
         }
     }
 
