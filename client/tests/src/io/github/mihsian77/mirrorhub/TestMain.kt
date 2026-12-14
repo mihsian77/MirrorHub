@@ -323,6 +323,18 @@ fun main() {
     eq("probe.other", "HTTP 404", ProbeFailure.label("HTTP 404"))
     eq("probe.null", "", ProbeFailure.label(null))
 
+    // 下载失败的人话映射：剥掉节点前缀，带上试过几个节点
+    eq(
+        "dl.http404",
+        "试了 3 个节点：镜像上没有这个文件（404）",
+        DownloadFailure.label("node-a: IOException HTTP 404", 3),
+    )
+    eq("dl.timeout", "超时，节点没响应", DownloadFailure.label("node-b: SocketTimeoutException Read timed out"))
+    eq("dl.range", "断点续传对不上，重下也没成", DownloadFailure.label("node-c: range_not_satisfiable", 1))
+    eq("dl.none", "没有可用节点", DownloadFailure.label("没有可用节点"))
+    eq("dl.blank", "未知原因", DownloadFailure.label(null))
+    eq("dl.5xx", "试了 2 个节点：节点或上游出错（502）", DownloadFailure.label("node-d: IOException HTTP 502", 2))
+
     // 仓库条目解析：公共字段、license 过滤 NOASSERTION、topics 缺失
     val repoJson = Json.parseToJsonElement(
         """

@@ -68,6 +68,11 @@ data class UiState(
     val refreshing: Boolean = false,
     val probing: Boolean = false,
     val probeTotal: Int = 0,
+    /** 节点列表筛选：all / ok / fail / untested */
+    val nodeFilter: String = "all",
+    /** 能力筛选：null = 全部 */
+    val nodeCap: String? = null,
+    val nodeQuery: String = "",
     val probeDone: Int = 0,
     val downloading: Boolean = false,
     val downloadName: String? = null,

@@ -1,0 +1,43 @@
+package io.github.mihsian77.mirrorhub
+
+/**
+ * 下载失败的原始串是「节点id: 异常类 消息」，直接甩给用户没法看。
+ * 这里剥掉节点前缀和异常类名、翻成人话，再把试过几个节点带上。
+ */
+object DownloadFailure {
+
+    private val EXCEPTION = Regex("^([A-Za-z]*Exception)\\s*(.*)$")
+
+    fun label(error: String?, nodesTried: Int = 0): String {
+        val raw = error.orEmpty()
+        if (raw.isBlank()) return "未知原因"
+        val tail = if (raw.contains(": ")) raw.substringAfter(": ") else raw
+        val matched = EXCEPTION.find(tail)
+        val cls = matched?.groupValues?.get(1).orEmpty()
+        val rest = (matched?.groupValues?.get(2) ?: tail).trim()
+
+        val reason = when {
+            rest.startsWith("HTTP 404") -> "镜像上没有这个文件（404）"
+            rest.startsWith("HTTP 401") || rest.startsWith("HTTP 403") -> "节点拒绝访问（${code(rest)}），多半不代理这个地址"
+            rest.startsWith("HTTP 429") -> "节点限流（429），过一会儿再试"
+            rest.startsWith("HTTP 5") -> "节点或上游出错（${code(rest)}）"
+            rest.startsWith("HTTP ") -> "节点返回 ${code(rest)}"
+            rest == "range_not_satisfiable" -> "断点续传对不上，重下也没成"
+            cls == "SocketTimeoutException" -> "超时，节点没响应"
+            cls == "UnknownHostException" -> "域名解析失败，检查网络"
+            cls == "SSLHandshakeException" -> "TLS 握手失败"
+            cls == "ConnectException" -> "连接被拒绝"
+            cls == "NoRouteToHostException" -> "网络不可达"
+            cls == "IOException" -> "传输中断，可以重试续传"
+            rest == "没有可用节点" -> "没有可用节点"
+            rest.isNotBlank() -> rest
+            else -> tail
+        }
+        val where = if (nodesTried > 1) "试了 $nodesTried 个节点：" else ""
+        return where + reason
+    }
+
+    /** 从 "HTTP 502" 这类串里取出状态码，取不到就把原串带回去 */
+    private fun code(text: String): String =
+        text.substringAfter("HTTP ", "").substringBefore(" ").ifBlank { text }
+}

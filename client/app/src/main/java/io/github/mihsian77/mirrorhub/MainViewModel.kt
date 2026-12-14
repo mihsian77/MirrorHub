@@ -228,6 +228,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // 带上时间戳，绕开节点和 CDN 上的旧缓存；节点把整条目标地址当路径代理，查询串会一起带过去
                     "$url${if ('?' in url) '&' else '?'}x=$stamp"
                 }
+                val started = System.currentTimeMillis()
+                val seen = java.util.concurrent.atomic.AtomicReference<String?>(null)
                 val got = withContext(Dispatchers.IO) {
                     // 几个节点同时抢，谁先给出新快照用谁的，剩下的取消，不再一个一个等超时
                     supervisorScope {
@@ -237,8 +239,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 val text = runCatching {
                                     GitHubApi.getText(url, connectTimeoutMs = 3_000, readTimeoutMs = 4_000)
                                 }.getOrNull()
-                                if (text != null && PoolRefresh.isNewer(text, snapshotText)) {
-                                    winner.complete(text)
+                                if (text != null) {
+                                    seen.compareAndSet(null, text)
+                                    if (PoolRefresh.isNewer(text, snapshotText)) winner.complete(text)
                                 }
                             }
                         }
@@ -247,12 +250,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         hit
                     }
                 }
+                val cost = System.currentTimeMillis() - started
                 if (got != null) {
                     store.write(got)
                     applySnapshot(got)
-                    emit("节点数据已更新")
+                    emit("节点数据已更新（${cost / 1000.0} 秒）")
                 } else if (force) {
-                    emit("没拉到新节点，先用本地这份", true)
+                    // 拉到了但更新时间和本地一样，就是「已最新」，别报成失败
+                    if (seen.get() != null) {
+                        emit("已经是最新的一份（${cost / 1000.0} 秒）")
+                    } else {
+                        emit("没连上任何节点，先用手上这份", true)
+                    }
                 }
             } finally {
                 refreshing = false
@@ -302,16 +311,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 节点测速：在本机挨个请求同一个 raw 小文件，测的是节点本身通不通、快不快，跟粘贴的链接无关 */
-    fun probe() {
+    /** 可用的按延迟排前面，没测的居中，失败的沉底 */
+    private fun sortNodes(rows: List<NodeRow>): List<NodeRow> = rows.sortedWith(
+        compareBy({ when (it.ok) { true -> 0; null -> 1; else -> 2 } }, { it.latencyMs ?: Int.MAX_VALUE })
+    )
+
+    fun setNodeFilter(filter: String) {
+        _state.update { it.copy(nodeFilter = filter) }
+    }
+
+    fun setNodeCap(cap: String?) {
+        _state.update { it.copy(nodeCap = cap) }
+    }
+
+    fun setNodeQuery(q: String) {
+        _state.update { it.copy(nodeQuery = q) }
+    }
+
+    /** failedOnly=true 只重测上次失败的，换个网络环境后不用全量再跑一遍 */
+    fun probe(failedOnly: Boolean = false) {
         if (_state.value.probing) return
         if (_state.value.refreshing) {
             emit("正在刷新节点，稍等一下再测", true)
             return
         }
         viewModelScope.launch {
-            val candidates = (mirrorCandidates.ifEmpty {
+            val all = mirrorCandidates.ifEmpty {
                 _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
-            }).sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+            }
+            val picked = if (failedOnly) {
+                val failed = _state.value.nodes.filter { it.ok == false }.map { it.id }.toSet()
+                all.filter { it.id in failed }
+            } else {
+                all
+            }
+            if (picked.isEmpty()) {
+                emit(if (failedOnly) "没有失败的节点要重测" else "没有节点可测", true)
+                return@launch
+            }
+            val candidates = picked.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
             _state.update { it.copy(probing = true, probeTotal = candidates.size, probeDone = 0) }
             try {
                 val done = java.util.concurrent.atomic.AtomicInteger()
@@ -322,7 +360,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             probeDone = n,
                             nodes = s.nodes.map { row ->
                                 if (row.id != r.id) row else row.copy(
-                                    latencyMs = r.latencyMs?.toInt() ?: row.latencyMs,
+                                    // 失败就别留着上一次的延迟，否则排在前面看着像好节点
+                                    latencyMs = if (r.ok) r.latencyMs?.toInt() else null,
                                     ok = r.ok,
                                     error = r.error,
                                 )
@@ -331,10 +370,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 _state.update { s ->
-                    s.copy(
-                        probing = false,
-                        nodes = s.nodes.sortedBy { it.latencyMs ?: Int.MAX_VALUE },
-                    )
+                    s.copy(probing = false, nodes = sortNodes(s.nodes))
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
@@ -468,11 +504,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     emit("下载完成但改不了文件名，文件还在 .part 里", true)
                 } else {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit("下载失败：${result.error}", true)
+                    emit("下载失败：${DownloadFailure.label(result.error, result.nodesTried)}", true)
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(downloading = false) }
-                emit("下载失败：${e.message}", true)
+                emit("下载失败：${DownloadFailure.label(e.message)}", true)
             }
         }
     }

@@ -13,6 +13,8 @@ data class DownloadResult(
     val nodeId: String?,
     val error: String?,
     val cancelled: Boolean = false,
+    /** 试过的节点数，报错时告诉用户换了几家还是不行 */
+    val nodesTried: Int = 0,
 )
 
 /**
@@ -34,11 +36,13 @@ object Downloader {
         onProgress: ((written: Long, total: Long?) -> Unit)? = null,
         shouldCancel: (() -> Boolean)? = null,
     ): DownloadResult {
-        if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点")
+        if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
         outFile.parentFile?.mkdirs()
 
         var lastError = "unknown"
+        var tried = 0
         for (candidate in candidates) {
+            tried++
             var attempts = 0
             var restarts = 0
             while (attempts < attemptsPerNode) {
@@ -46,10 +50,10 @@ object Downloader {
                 try {
                     val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
                     fetchOnce(link, outFile, timeoutMs, onProgress, shouldCancel)
-                    return DownloadResult(true, outFile, outFile.length(), candidate.id, null)
+                    return DownloadResult(true, outFile, outFile.length(), candidate.id, null, nodesTried = tried)
                 } catch (e: Cancelled) {
                     // 取消不算失败，已下的部分留着，下次同链接还能 Range 续传
-                    return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, candidate.id, "已取消", true)
+                    return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, candidate.id, "已取消", true, tried)
                 } catch (e: RestartNeeded) {
                     // 服务端不认本地那段（416），文件已删，同一节点重来一次
                     if (restarts++ >= 1) {
@@ -62,7 +66,7 @@ object Downloader {
                 }
             }
         }
-        return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, null, lastError)
+        return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, null, lastError, nodesTried = tried)
     }
 
     private fun fetchOnce(

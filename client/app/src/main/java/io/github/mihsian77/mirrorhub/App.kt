@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
@@ -821,8 +822,28 @@ private fun TokenCard(state: UiState, vm: MainViewModel) {
 
 @Composable
 private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
-    val ok = state.nodes.count { it.ok == true }
-    val tested = state.nodes.count { it.ok != null }
+    val okRows = state.nodes.filter { it.ok == true }
+    val failRows = state.nodes.filter { it.ok == false }
+    val untested = state.nodes.filter { it.ok == null }
+    val caps = state.nodes.flatMap { it.capabilities }.distinct().sorted()
+
+    // 排行名次按完整列表算，筛选之后名次不跟着变
+    val rankOf = HashMap<String, Int>()
+    okRows.forEachIndexed { i, row -> rankOf[row.id] = i + 1 }
+
+    val shown = state.nodes.filter { row ->
+        val byState = when (state.nodeFilter) {
+            "ok" -> row.ok == true
+            "fail" -> row.ok == false
+            "untested" -> row.ok == null
+            else -> true
+        }
+        val byCap = state.nodeCap == null || state.nodeCap in row.capabilities
+        val q = state.nodeQuery.trim()
+        val byQuery = q.isEmpty() || row.id.contains(q, true) || row.url.contains(q, true)
+        byState && byCap && byQuery
+    }
+
     Column(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -837,11 +858,13 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 Text(
                     when {
                         state.probing -> "测速中 ${state.probeDone}/${state.probeTotal}"
-                        tested == 0 -> "还没测速"
-                        else -> "已测 $tested 个，可用 $ok 个"
+                        okRows.isEmpty() -> "还没测速"
+                        else -> "可用 ${okRows.size}/${state.nodes.size} · 最快 ${okRows.first().latencyMs ?: 0}ms ${okRows.first().id}"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 state.dataUpdatedAt?.let { at ->
                     Text(
@@ -867,7 +890,7 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
             }
             Spacer(Modifier.width(8.dp))
             Button(
-                onClick = vm::probe,
+                onClick = { vm.probe() },
                 enabled = !state.probing,
                 modifier = Modifier.height(40.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -883,22 +906,83 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 Text(if (state.probing) "测速中" else "测速")
             }
         }
+        if (state.probing) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { if (state.probeTotal == 0) 0f else state.probeDone.toFloat() / state.probeTotal },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(10.dp))
-        LegendRow()
+        OutlinedTextField(
+            value = state.nodeQuery,
+            onValueChange = vm::setNodeQuery,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("搜节点 id 或域名", style = MaterialTheme.typography.bodySmall) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall,
+            shape = RoundedCornerShape(10.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChipPill("全部 ${state.nodes.size}", state.nodeFilter == "all") { vm.setNodeFilter("all") }
+            }
+            item {
+                FilterChipPill("可用 ${okRows.size}", state.nodeFilter == "ok") { vm.setNodeFilter("ok") }
+            }
+            item {
+                FilterChipPill("失败 ${failRows.size}", state.nodeFilter == "fail") { vm.setNodeFilter("fail") }
+            }
+            item {
+                FilterChipPill("未测 ${untested.size}", state.nodeFilter == "untested") { vm.setNodeFilter("untested") }
+            }
+            if (caps.size > 1) {
+                item {
+                    FilterChipPill("全部能力", state.nodeCap == null) { vm.setNodeCap(null) }
+                }
+                items(caps) { cap ->
+                    FilterChipPill(cap, state.nodeCap == cap) { vm.setNodeCap(if (state.nodeCap == cap) null else cap) }
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         if (state.nodes.isEmpty()) {
             EmptyState(Icons.Default.Build, "没读到内置节点清单", "重新装一次，或者检查 assets/bootstrap.json 有没有打进去")
+        } else if (shown.isEmpty()) {
+            EmptyState(Icons.Default.Search, "没有匹配的节点", "换个关键词，或者清掉下面的筛选")
         } else {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                itemsIndexed(state.nodes) { index, row ->
-                    NodeItem(row)
-                    if (index < state.nodes.lastIndex) {
+                itemsIndexed(shown) { index, row ->
+                    NodeItem(row, rankOf[row.id])
+                    if (index < shown.lastIndex) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     }
                 }
             }
         }
+        if (failRows.isNotEmpty() && !state.probing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "有 ${failRows.size} 个节点没通，换网络后可以只重测这部分",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { vm.probe(failedOnly = true) }) { Text("重测失败") }
+            }
+        }
     }
+}
+
+@Composable
+private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        shape = RoundedCornerShape(10.dp),
+    )
 }
 
 @Composable
@@ -919,7 +1003,7 @@ private fun LegendItem(color: Color, label: String) {
 }
 
 @Composable
-private fun NodeItem(row: NodeRow) {
+private fun NodeItem(row: NodeRow, rank: Int? = null) {
     val dotColor = when (row.ok) {
         true -> MaterialTheme.colorScheme.primary
         false -> MaterialTheme.colorScheme.error
@@ -931,6 +1015,14 @@ private fun NodeItem(row: NodeRow) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(dotColor))
+            if (rank != null) {
+                Text(
+                    "#$rank",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(26.dp),
+                )
+            }
             Text(
                 row.id,
                 modifier = Modifier.weight(1f),
@@ -988,7 +1080,7 @@ private fun LatencyPill(latencyMs: Int?, ok: Boolean?) {
     }
     Surface(shape = MaterialTheme.shapes.small, color = bg) {
         Text(
-            latencyMs?.let { "${it}ms" } ?: "失败",
+            if (ok == false) "失败" else latencyMs?.let { "${it}ms" } ?: "失败",
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             color = fg,
