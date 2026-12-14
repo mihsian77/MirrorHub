@@ -291,6 +291,30 @@ fun main() {
     )
     eq("draft.filtered", listOf("v1"), withDraft.map { it.tagName })
 
+    // 下载落盘：清路径、同名不覆盖、半成品独立
+    eq("name.slash", "x.zip", DownloadFiles.sanitize("../../x.zip"))
+    eq("name.backslash", "a.zip", DownloadFiles.sanitize("dir\\a.zip"))
+    eq("name.colon", "a_b.zip", DownloadFiles.sanitize("a:b.zip"))
+    eq("name.blank", "download", DownloadFiles.sanitize("   "))
+    run {
+        val dir = java.nio.file.Files.createTempDirectory("mh-dl").toFile()
+        try {
+            val first = DownloadFiles.targetFile(dir, "app.apk")
+            eq("name.first", "app.apk", first.name)
+            first.writeText("old")
+            val second = DownloadFiles.targetFile(dir, "app.apk")
+            eq("name.unique", "app (1).apk", second.name)
+            eq("part.name", "app (1).apk.part", DownloadFiles.partFile(second).name)
+            val part = DownloadFiles.partFile(second)
+            part.writeText("new")
+            eq("part.finish", true, DownloadFiles.finish(part, second))
+            eq("part.finished.content", "new", second.readText())
+            eq("part.gone", false, part.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

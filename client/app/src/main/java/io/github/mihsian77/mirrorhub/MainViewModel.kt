@@ -293,14 +293,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val outDir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
                 outDir.mkdirs()
-                val outFile = File(outDir, fileName)
+                val finalFile = DownloadFiles.targetFile(outDir, DownloadFiles.sanitize(fileName))
+                val partFile = DownloadFiles.partFile(finalFile)
 
                 // 300ms 一档算速度，太密会刷爆界面，太稀看着像卡住
                 var windowAt = System.nanoTime()
                 var windowBytes = 0L
                 val result = withContext(Dispatchers.IO) {
                     Downloader.download(
-                        target, candidatesFor(target), outFile,
+                        target, candidatesFor(target), partFile,
                         onProgress = { bytes, total ->
                             val now = System.nanoTime()
                             val elapsedMs = (now - windowAt) / 1_000_000
@@ -320,13 +321,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         shouldCancel = { downloadCancelled },
                     )
                 }
-                if (result.ok) {
+                if (result.ok && DownloadFiles.finish(result.file, finalFile)) {
                     addHistory(
                         HistoryRow(
-                            title = fileName,
+                            title = finalFile.name,
                             url = link,
-                            file = result.file.absolutePath,
-                            bytes = result.bytes,
+                            file = finalFile.absolutePath,
+                            bytes = finalFile.length(),
                             nodeId = result.nodeId,
                             at = System.currentTimeMillis(),
                         )
@@ -344,10 +345,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             repoView = null,
                         )
                     }
-                    emit("下载完成：$fileName，已在「文件」页")
+                    emit("下载完成：${finalFile.name}，已在「文件」页")
                 } else if (result.cancelled) {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
                     emit("已取消，已下的部分留着，下次续传")
+                } else if (result.ok) {
+                    _state.update { it.copy(downloading = false, speedBytes = 0) }
+                    emit("下载完成但改不了文件名，文件还在 .part 里", true)
                 } else {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
                     emit("下载失败：${result.error}", true)
@@ -397,7 +401,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val rows = withContext(Dispatchers.IO) {
                 val dir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
                 (dir.listFiles() ?: emptyArray())
-                    .filter { it.isFile }
+                    .filter { it.isFile && !it.name.endsWith(".part") }
                     .sortedByDescending { it.lastModified() }
                     .map { FileRow(it.name, it.absolutePath, it.length(), it.lastModified(), FileCategory.of(it.name)) }
             }
