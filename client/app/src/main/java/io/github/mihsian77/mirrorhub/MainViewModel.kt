@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -441,11 +443,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val (owner, repo) = parts
             val data = withContext(Dispatchers.IO) {
-                val info = GitHubApi.repoInfo(owner, repo, endpoints, token())
-                val rels = GitHubApi.releases(owner, repo, endpoints, token())
-                val tgs = GitHubApi.tags(owner, repo, endpoints, token())
-                val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items)
-                Triple(info, versions, rels.truncated || tgs.truncated)
+                // 仓库信息、Release、tag 三路并发，别串着等三次往返
+                coroutineScope {
+                    val infoD = async { GitHubApi.repoInfo(owner, repo, endpoints, token()) }
+                    val relD = async { GitHubApi.releases(owner, repo, endpoints, token()) }
+                    val tagD = async { GitHubApi.tags(owner, repo, endpoints, token()) }
+                    val rels = relD.await()
+                    val tgs = tagD.await()
+                    val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items)
+                    Triple(infoD.await(), versions, rels.truncated || tgs.truncated)
+                }
             }
             val (info, versions, truncated) = data
             val err = if (versions.isEmpty()) {
