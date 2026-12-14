@@ -40,6 +40,19 @@ object GitHubApi {
         val description: String?,
         val isFork: Boolean = false,
         val stars: Int = 0,
+        /** 主页语言，GitHub 叫 language，没识别出来就是 null */
+        val language: String? = null,
+        val topics: List<String> = emptyList(),
+        val forks: Int = 0,
+        val openIssues: Int = 0,
+        val license: String? = null,
+        val archived: Boolean = false,
+        val isPrivate: Boolean = false,
+        val visibility: String? = null,
+        val homepage: String? = null,
+        val defaultBranch: String? = null,
+        val updatedAt: String? = null,
+        val sizeKb: Int = 0,
     )
 
     /** Release 里的一个可下载文件。 */
@@ -223,24 +236,43 @@ object GitHubApi {
                 "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
                 endpoints, token,
             )?.let { el ->
-                runCatching { el.jsonArray }.getOrNull()?.mapNotNull repo@{ item ->
-                    val o = runCatching { item.jsonObject }.getOrNull() ?: return@repo null
-                    val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return@repo null
-                    RepoItem(
-                        fullName = name,
-                        createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull,
-                        pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
-                        description = o["description"]?.jsonPrimitive?.contentOrNull,
-                        isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
-                        stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
-                    )
-                }
+                runCatching { el.jsonArray }.getOrNull()?.mapNotNull { parseRepoItem(it) }
             } ?: run {
                 if (page == 1) firstFailed = true
                 null
             }
         }
         return if (firstFailed) null else paged
+    }
+
+    /** 解析一个仓库条目，字段对齐 GitHub /users/{owner}/repos 的返回，抽出来便于单测。 */
+    fun parseRepoItem(item: JsonElement): RepoItem? {
+        val o = runCatching { item.jsonObject }.getOrNull() ?: return null
+        val name = o["full_name"]?.jsonPrimitive?.contentOrNull ?: return null
+        return RepoItem(
+                fullName = name,
+                createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull,
+                pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
+                description = o["description"]?.jsonPrimitive?.contentOrNull,
+                isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
+                stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                language = o["language"]?.jsonPrimitive?.contentOrNull,
+                topics = runCatching {
+                    o["topics"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                }.getOrNull() ?: emptyList(),
+                forks = o["forks_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                openIssues = o["open_issues_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                license = runCatching {
+                    o["license"]?.jsonObject?.get("spdx_id")?.jsonPrimitive?.contentOrNull
+                }.getOrNull()?.takeIf { it != "NOASSERTION" },
+                archived = o["archived"]?.jsonPrimitive?.booleanOrNull ?: false,
+                isPrivate = o["private"]?.jsonPrimitive?.booleanOrNull ?: false,
+                visibility = o["visibility"]?.jsonPrimitive?.contentOrNull,
+                homepage = o["homepage"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                defaultBranch = o["default_branch"]?.jsonPrimitive?.contentOrNull,
+                updatedAt = o["updated_at"]?.jsonPrimitive?.contentOrNull,
+            sizeKb = o["size"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+        )
     }
 
     /** 解析 /releases 的返回，抽出来是为了能单测。 */

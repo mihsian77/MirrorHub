@@ -924,12 +924,12 @@ private fun AuthorScreen(author: AuthorView, state: UiState, vm: MainViewModel, 
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        AuthorContent(author, vm, Modifier.fillMaxSize().padding(padding))
+        AuthorContent(author, state, vm, Modifier.fillMaxSize().padding(padding))
     }
 }
 
 @Composable
-private fun AuthorContent(author: AuthorView, vm: MainViewModel, modifier: Modifier) {
+private fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel, modifier: Modifier) {
     when {
         author.loading -> Column(
             modifier = modifier.padding(24.dp),
@@ -968,14 +968,38 @@ private fun AuthorContent(author: AuthorView, vm: MainViewModel, modifier: Modif
             item {
                 Text(
                     buildString {
-                        append("共 ${author.repos.size} 个仓库，按最近提交排序，fork 单独标出来")
+                        append("共 ${author.repos.size} 个仓库，按最近提交排序")
                         if (author.truncated) append("；只显示前 ${author.repos.size} 个")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(author.repos) { repo ->
+            item {
+                val origin = author.repos.count { !it.isFork }
+                val forks = author.repos.count { it.isFork }
+                val kinds = listOf(
+                    "all" to "全部 ${author.repos.size}",
+                    "origin" to "原创 $origin",
+                    "fork" to "fork $forks",
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(kinds) { (kind, label) ->
+                        FilterChip(
+                            selected = state.authorKind == kind,
+                            onClick = { vm.setAuthorKind(kind) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+            items(
+                when (state.authorKind) {
+                    "origin" -> author.repos.filterNot { it.isFork }
+                    "fork" -> author.repos.filter { it.isFork }
+                    else -> author.repos
+                }
+            ) { repo ->
                 RepoRow(repo) { vm.openRepo(repo.fullName) }
             }
         }
@@ -997,7 +1021,10 @@ private fun RepoRow(repo: GitHubApi.RepoItem, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (repo.isFork) ForkTag()
+                    if (repo.isFork) RepoTag("fork")
+                    if (repo.archived) RepoTag("归档")
+                    if (repo.isPrivate) RepoTag("私有")
+                    else RepoTag("公开")
                 }
                 repo.description?.takeIf { it.isNotBlank() }?.let {
                     Text(
@@ -1008,25 +1035,82 @@ private fun RepoRow(repo: GitHubApi.RepoItem, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    "★ ${repo.stars} · 最近提交 ${repo.pushedAt?.take(10) ?: "—"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (repo.topics.isNotEmpty()) {
+                    Text(
+                        repo.topics.take(4).joinToString("  ") { "#$it" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    repo.language?.let { LangDot(it) }
+                    Text(
+                        buildString {
+                            append("★ ${repo.stars}")
+                            if (repo.forks > 0) append(" · fork ${repo.forks}")
+                            append(" · 更新 ${repo.pushedAt?.take(10) ?: "—"}")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Chevron()
         }
     }
 }
 
+/** 小标签：fork / 归档 / 私有 */
 @Composable
-private fun ForkTag() {
+private fun RepoTag(text: String) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
         Text(
             "fork",
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 语言圆点 + 语言名，颜色按 GitHub 的主色近似取 */
+@Composable
+private fun LangDot(language: String) {
+    val color = when (language.lowercase()) {
+        "kotlin" -> Color(0xFFA97BFF)
+        "java" -> Color(0xFFB07219)
+        "c" -> Color(0xFF555555)
+        "c++" -> Color(0xFFF34B7D)
+        "c#" -> Color(0xFF178600)
+        "python" -> Color(0xFF3572A5)
+        "javascript" -> Color(0xFFF1E05A)
+        "typescript" -> Color(0xFF3178C6)
+        "rust" -> Color(0xFFDEA584)
+        "go" -> Color(0xFF00ADD8)
+        "shell" -> Color(0xFF89E051)
+        "html" -> Color(0xFFE34C26)
+        "css" -> Color(0xFF563D7C)
+        "swift" -> Color(0xFFF05138)
+        "dart" -> Color(0xFF00B4AB)
+        "lua" -> Color(0xFF000080)
+        "php" -> Color(0xFF4F5D95)
+        "ruby" -> Color(0xFF701516)
+        else -> Color(0xFF8B949E)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
+        Text(
+            language,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }

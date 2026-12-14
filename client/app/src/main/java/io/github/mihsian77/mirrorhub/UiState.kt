@@ -85,6 +85,8 @@ data class UiState(
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
     val repoQuery: String = "",
+    /** 作者页列表过滤：all / origin / fork */
+    val authorKind: String = "all",
     val repoKind: String = VersionFilter.ALL,
     val authorView: AuthorView? = null,
     val repoView: RepoView? = null,

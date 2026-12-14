@@ -457,6 +457,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(authorView = null) }
     }
 
+    fun setAuthorKind(kind: String) {
+        _state.update { it.copy(authorKind = kind) }
+    }
+
     /** 项目仓库页：拉仓库信息、Release（带资产）和 tag，合成一张完整版本表。 */
     fun openRepo(fullName: String) {
         _state.update {

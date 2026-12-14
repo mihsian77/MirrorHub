@@ -1,5 +1,6 @@
 package io.github.mihsian77.mirrorhub
 
+import kotlinx.serialization.json.Json
 import kotlin.system.exitProcess
 
 private var passed = 0
@@ -321,6 +322,31 @@ fun main() {
     eq("probe.mismatch", "返回内容不对：节点改写或限流", ProbeFailure.label("content_mismatch"))
     eq("probe.other", "HTTP 404", ProbeFailure.label("HTTP 404"))
     eq("probe.null", "", ProbeFailure.label(null))
+
+    // 仓库条目解析：公共字段、license 过滤 NOASSERTION、topics 缺失
+    val repoJson = Json.parseToJsonElement(
+        """
+        {"full_name":"a/b","fork":true,"stargazers_count":12,"language":"C++",
+         "topics":["wine","android"],"forks_count":3,"open_issues_count":1,
+         "license":{"spdx_id":"GPL-3.0"},"archived":false,"private":false,
+         "visibility":"public","homepage":"","default_branch":"main","size":2048,
+         "updated_at":"2026-12-01T00:00:00Z","description":"x"}
+        """.trimIndent()
+    )
+    val parsed = GitHubApi.parseRepoItem(repoJson)
+    eq("repo.fullName", "a/b", parsed?.fullName ?: "")
+    eq("repo.fork", true, parsed?.isFork ?: false)
+    eq("repo.lang", "C++", parsed?.language ?: "")
+    eq("repo.topics", listOf("wine", "android"), parsed?.topics ?: emptyList<String>())
+    eq("repo.license", "GPL-3.0", parsed?.license ?: "")
+    eq("repo.homepage", null, parsed?.homepage)
+    eq("repo.size", 2048, parsed?.sizeKb ?: 0)
+    eq("repo.branch", "main", parsed?.defaultBranch ?: "")
+    val noLicense = GitHubApi.parseRepoItem(
+        Json.parseToJsonElement("""{"full_name":"c/d","license":{"spdx_id":"NOASSERTION"}}""")
+    )
+    eq("repo.noassertion", null, noLicense?.license)
+    eq("repo.baditem", null, GitHubApi.parseRepoItem(Json.parseToJsonElement("""{"x":1}""")))
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
