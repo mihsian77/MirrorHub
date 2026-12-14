@@ -6,7 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -117,11 +120,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val bootstrap = withContext(Dispatchers.IO) {
                     runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
                 }
-                val urls = PoolRefresh.fetchUrls(bootstrap)
+                val stamp = System.currentTimeMillis()
+                val urls = PoolRefresh.fetchUrls(bootstrap).map { url ->
+                    // 带上时间戳，绕开节点和 CDN 上的旧缓存；节点把整条目标地址当路径代理，查询串会一起带过去
+                    "$url${if ('?' in url) '&' else '?'}x=$stamp"
+                }
                 val got = withContext(Dispatchers.IO) {
-                    urls.firstNotNullOfOrNull { url ->
-                        val text = GitHubApi.getText(url, connectTimeoutMs = 5_000, readTimeoutMs = 8_000)
-                        text?.takeIf { PoolRefresh.isNewer(it, snapshotText) }
+                    // 几个节点同时抢，谁先给出新快照用谁的，剩下的取消，不再一个一个等超时
+                    supervisorScope {
+                        val winner = CompletableDeferred<String>()
+                        val jobs = urls.map { url ->
+                            launch {
+                                val text = runCatching {
+                                    GitHubApi.getText(url, connectTimeoutMs = 3_000, readTimeoutMs = 4_000)
+                                }.getOrNull()
+                                if (text != null && PoolRefresh.isNewer(text, snapshotText)) {
+                                    winner.complete(text)
+                                }
+                            }
+                        }
+                        val hit = withTimeoutOrNull(7_000) { winner.await() }
+                        jobs.forEach { it.cancel() }
+                        hit
                     }
                 }
                 if (got != null) {
