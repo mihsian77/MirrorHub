@@ -315,6 +315,13 @@ fun main() {
         }
     }
 
+    // 测速失败原因的人话映射
+    eq("probe.timeout", "连接超时", ProbeFailure.label("SocketTimeoutException"))
+    eq("probe.403", "HTTP 403：节点拒绝访问，多半不代理这个地址", ProbeFailure.label("HTTP 403"))
+    eq("probe.mismatch", "返回内容不对：节点改写或限流", ProbeFailure.label("content_mismatch"))
+    eq("probe.other", "HTTP 404", ProbeFailure.label("HTTP 404"))
+    eq("probe.null", "", ProbeFailure.label(null))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }
