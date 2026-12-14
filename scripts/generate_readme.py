@@ -95,11 +95,23 @@ def main():
         }.get(cat, "")
         cat_table += f"| `{cat}` | {count} | {desc} |\n"
 
-    readme = f"""# MirrorHub
+    readme = f"""<p align="center">
+  <img src="assets/icon/icon-256.png" width="104" height="104" alt="MirrorHub">
+</p>
 
-GitHub 加速节点维护仓库：自动发现新节点、自动测速、自动清理失效节点，其他项目远程拉取 JSON 即可接入。
+<h1 align="center">MirrorHub</h1>
 
-> 🌐 网页版（贴链接直接生成加速地址、浏览节点看板、按仓库拉近期产物）：https://mihsian77.github.io/MirrorHub/
+<p align="center">GitHub 加速节点池：巡检脚本自动发现、校验内容、测速，输出可以直接接入的 JSON。</p>
+
+<p align="center">
+  <a href="https://mihsian77.github.io/MirrorHub/">网页版</a> ·
+  <a href="mirrors.json">mirrors.json</a> ·
+  <a href="active-nodes.json">active-nodes.json</a> ·
+  <a href="docs/node-format.md">接入说明</a> ·
+  <a href="client/">Android 客户端</a>
+</p>
+
+> 🌐 网页版可以贴链接直接生成加速地址、看节点看板、按仓库拉近期产物：https://mihsian77.github.io/MirrorHub/
 
 > 📊 数据自动更新于 **{checked_at}**，定时刷新。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。页面会提示数据是否已经陈旧。
 
