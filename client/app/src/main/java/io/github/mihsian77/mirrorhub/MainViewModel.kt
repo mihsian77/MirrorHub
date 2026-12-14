@@ -161,7 +161,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 节点页的刷新按钮 */
-    fun refreshPool() = maybeRefresh(force = true)
+    fun refreshPool() {
+        if (_state.value.probing) {
+            emit("正在测速，等它跑完再刷新", true)
+            return
+        }
+        maybeRefresh(force = true)
+    }
 
     private fun readAsset(name: String): String = runCatching {
         getApplication<Application>().assets.open(name).bufferedReader().use { it.readText() }
@@ -197,6 +203,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 节点测速：在本机挨个请求同一个 raw 小文件，测的是节点本身通不通、快不快，跟粘贴的链接无关 */
     fun probe() {
         if (_state.value.probing) return
+        if (_state.value.refreshing) {
+            emit("正在刷新节点，稍等一下再测", true)
+            return
+        }
         viewModelScope.launch {
             val candidates = (mirrorCandidates.ifEmpty {
                 _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
