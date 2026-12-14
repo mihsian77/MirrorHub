@@ -212,10 +212,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         when (target.kind) {
-            GitHubUrl.Kind.UNKNOWN -> emit("认不出这个地址，支持 Release、raw、blob 和仓库地址", true)
+            GitHubUrl.Kind.UNKNOWN -> emit("认不出这个地址，支持 Release、raw、blob、仓库和作者主页地址", true)
             GitHubUrl.Kind.REPO -> {
                 emit("仓库地址没有单个文件，已打开它的文件列表")
                 openRepo("${target.owner}/${target.repo}")
+            }
+            GitHubUrl.Kind.AUTHOR -> {
+                emit("作者主页地址，已打开仓库列表")
+                openAuthor(target.owner)
             }
             else -> {
                 val fileName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }

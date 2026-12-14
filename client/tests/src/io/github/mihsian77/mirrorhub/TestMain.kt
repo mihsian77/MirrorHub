@@ -37,6 +37,12 @@ fun main() {
     eq("repo.kind", GitHubUrl.Kind.REPO, repo.kind)
     eq("repo.name", "Hello-World", repo.repo)
 
+    val author = GitHubUrl.parse("https://github.com/mihsian77?tab=repositories")
+    eq("author.kind", GitHubUrl.Kind.AUTHOR, author.kind)
+    eq("author.owner", "mihsian77", author.owner)
+    eq("author.trailing", GitHubUrl.Kind.AUTHOR, GitHubUrl.parse("https://github.com/mihsian77/").kind)
+    eq("raw.short", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("https://raw.githubusercontent.com/octocat").kind)
+
     eq("unknown", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("https://example.com/foo").kind)
     eq("empty", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("").kind)
 

@@ -9,6 +9,7 @@ package io.github.mihsian77.mirrorhub
  *   https://github.com/{owner}/{repo}/raw/{ref}/{path}
  *   https://github.com/{owner}/{repo}/blob/{ref}/{path}
  *   https://github.com/{owner}/{repo}
+ *   https://github.com/{owner}（作者主页，只用来拉仓库列表）
  *
  * 解析不了的返回 kind=UNKNOWN，调用方按原样透传，不做猜测。
  */
@@ -20,7 +21,7 @@ data class GitHubUrl(
     val path: String?,
     val kind: Kind,
 ) {
-    enum class Kind { RAW, RELEASE, BLOB, REPO, UNKNOWN }
+    enum class Kind { RAW, RELEASE, BLOB, REPO, AUTHOR, UNKNOWN }
 
     companion object {
         private fun normalizeHost(host: String) = host.lowercase()
@@ -32,9 +33,19 @@ data class GitHubUrl(
                 .removePrefix("https://")
                 .removePrefix("http://")
             val segments = noScheme.split('/').filter { it.isNotEmpty() }
-            if (segments.size < 3) return unknown(trimmed)
+            if (segments.size < 2) return unknown(trimmed)
 
             val host = normalizeHost(segments[0])
+            if (host != "github.com" && host != "raw.githubusercontent.com") return unknown(trimmed)
+            if (segments.size == 2) {
+                // github.com/{owner}：作者主页，留给作者页拉仓库列表
+                return if (host == "github.com") {
+                    GitHubUrl(trimmed, segments[1], "", null, null, Kind.AUTHOR)
+                } else {
+                    unknown(trimmed)
+                }
+            }
+
             val owner = segments[1]
             val repo = segments[2].removeSuffix(".git")
             if (owner.isEmpty() || repo.isEmpty()) return unknown(trimmed)

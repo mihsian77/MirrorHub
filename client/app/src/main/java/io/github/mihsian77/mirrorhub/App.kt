@@ -1057,6 +1057,8 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                                 info = info,
                                 favorited = state.favorites.any { it.key == "repo:${repo.fullName}" },
                                 onToggleFavorite = { vm.toggleRepoFavorite(repo.fullName) },
+                                owner = repo.fullName.substringBefore('/'),
+                                onOpenAuthor = { vm.openAuthor(repo.fullName.substringBefore('/')) },
                                 onOpenBrowser = { vm.openInBrowser("https://github.com/${repo.fullName}") },
                             )
                         }
@@ -1135,7 +1137,9 @@ private fun RepoFilters(state: UiState, vm: MainViewModel) {
 private fun RepoInfoCard(
     info: GitHubApi.RepoInfo,
     favorited: Boolean,
+    owner: String,
     onToggleFavorite: () -> Unit,
+    onOpenAuthor: () -> Unit,
     onOpenBrowser: () -> Unit,
 ) {
     AppCard {
@@ -1163,6 +1167,12 @@ private fun RepoInfoCard(
                 Text("浏览器打开", style = MaterialTheme.typography.labelLarge)
             }
         }
+        Text(
+            "作者 $owner · 看他的其他仓库",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable(onClick = onOpenAuthor),
+        )
     }
 }
 
