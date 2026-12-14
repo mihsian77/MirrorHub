@@ -9,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -695,7 +697,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(favChecking = true, favMessage = null) }
             val snapshot = _state.value.favorites
             val updated = withContext(Dispatchers.IO) {
-                snapshot.map { checkOne(it) }
+                // 收藏多的时候串行检查要排很久，限 4 路并发
+                coroutineScope {
+                    val gate = kotlinx.coroutines.sync.Semaphore(4)
+                    snapshot
+                        .map { fav -> async { gate.withPermit { checkOne(fav) } } }
+                        .awaitAll()
+                }
             }
             saveFavorites(updated)
             _state.update { it.copy(favorites = updated, favChecking = false) }
