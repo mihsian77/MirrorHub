@@ -93,9 +93,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         endpoints = GitHubApi.endpointsFromMirrorsJson(text)
         mirrorCandidates = GitHubApi.candidatesFromMirrorsJson(text)
         val total = mirrorCandidates.size
+        // 本机测过的节点保留实测延迟和结论，别被服务端那份旧 latency 覆盖
+        val prev = _state.value.nodes.associateBy { it.id }
         val rows = mirrorCandidates
             .sortedBy { it.latencyMs ?: Int.MAX_VALUE }
-            .map { NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+            .map { c ->
+                val p = prev[c.id]
+                NodeRow(
+                    c.id, c.url, c.urlTemplate,
+                    if (p?.ok != null) p.latencyMs else c.latencyMs,
+                    c.capabilities, p?.ok, p?.error,
+                )
+            }
         val at = PoolRefresh.updatedAt(text)
         _state.update { s ->
             s.copy(
@@ -675,7 +684,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(favChecking = true, favMessage = null) }
             val snapshot = _state.value.favorites
-            val updated = withContext(Dispatchers.IO) { snapshot.map { checkOne(it) } }
+            val updated = withContext(Dispatchers.IO) {
+                snapshot.map { checkOne(it) }
+            }
             saveFavorites(updated)
             _state.update { it.copy(favorites = updated, favChecking = false) }
         }
