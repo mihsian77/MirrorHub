@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-14T03:20:14Z",
+  "updated_at": "2026-12-15T00:39:06Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -16,23 +16,6 @@
       "category": "universal_proxy",
       "removed_at": "2026-10-06T10:50:26Z",
       "reason": "连续3次测速失败（初始来源已过时，判定为彻底失效）"
-    },
-    {
-      "id": "ghproxy-cfd",
-      "name": "Ghproxy",
-      "url": "https://ghproxy.cfd",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "source": "auto_sync",
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
     },
     {
       "id": "gh-ddlc-top",
@@ -689,54 +672,6 @@
       "first_failed_at": "2026-11-19T20:13:30Z"
     },
     {
-      "id": "gh-proxy-net",
-      "name": "GH-Proxy Net",
-      "url": "https://gh-proxy.net",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "gh-con-sh",
-      "name": "GH Con",
-      "url": "https://gh.con.sh",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "slink-ltd",
-      "name": "SLink",
-      "url": "https://slink.ltd",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T06:34:25Z"
-    },
-    {
       "id": "down-sciproxy-com",
       "name": "SciProxy Down",
       "url": "https://down.sciproxy.com",
@@ -747,74 +682,6 @@
         "blob",
         "raw"
       ],
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "ghproxy-cc",
-      "name": "Ghproxy",
-      "url": "https://ghproxy.cc",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "source": "auto_sync",
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "ghproxy-cn",
-      "name": "Ghproxy",
-      "url": "https://ghproxy.cn",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "source": "auto_sync",
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "github-zjzzy-cloudns-org",
-      "name": "Github",
-      "url": "https://github.zjzzy.cloudns.org",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "source": "auto_sync",
-      "category": "universal_proxy",
-      "removed_at": "2026-11-30T08:35:09Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-11-30T08:13:24Z"
-    },
-    {
-      "id": "gitproxy-click",
-      "name": "Gitproxy",
-      "url": "https://gitproxy.click",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "source": "auto_sync",
       "category": "universal_proxy",
       "removed_at": "2026-11-30T08:35:09Z",
       "reason": "连续 28 次测速失败",
@@ -91241,6 +91108,193 @@
       "added_at": "2026-11-29T23:42:49Z",
       "source": "auto_sync",
       "removed_at": "2026-12-14T03:20:14Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "developers-kudosity-com",
+      "name": "Developers",
+      "url": "https://developers.kudosity.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T06:21:35Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "kudosity-com",
+      "name": "Kudosity",
+      "url": "https://kudosity.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T06:21:35Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "ssd-jpl-nasa-gov",
+      "name": "Ssd",
+      "url": "https://ssd.jpl.nasa.gov",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T06:21:35Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "gh-proxy-net",
+      "name": "Gh-proxy",
+      "url": "https://gh-proxy.net",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "gh-con-sh",
+      "name": "Gh",
+      "url": "https://gh.con.sh",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "ghproxy-cc",
+      "name": "Ghproxy",
+      "url": "https://ghproxy.cc",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "ghproxy-cfd",
+      "name": "Ghproxy",
+      "url": "https://ghproxy.cfd",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "ghproxy-cn",
+      "name": "Ghproxy",
+      "url": "https://ghproxy.cn",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "github-zjzzy-cloudns-org",
+      "name": "Github",
+      "url": "https://github.zjzzy.cloudns.org",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "gitproxy-click",
+      "name": "Gitproxy",
+      "url": "https://gitproxy.click",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "slink-ltd",
+      "name": "Slink",
+      "url": "https://slink.ltd",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-11-30T10:59:17Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-15T00:39:06Z",
       "reason": "待验证超期 14 天未通过内容校验"
     }
   ]
