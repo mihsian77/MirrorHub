@@ -360,6 +360,34 @@ fun main() {
     eq("repo.noassertion", null, noLicense?.license)
     eq("repo.baditem", null, GitHubApi.parseRepoItem(Json.parseToJsonElement("""{"x":1}""")))
 
+    // 下载候选排序：本机测过且通的按实测延迟排前面，没测的保持原顺序，失败的沉底
+    val cands = listOf(
+        Candidate("a", "a.example", latencyMs = 50),
+        Candidate("b", "b.example", latencyMs = 60),
+        Candidate("c", "c.example", latencyMs = 70),
+        Candidate("d", "d.example", latencyMs = 80),
+        Candidate("e", "e.example", latencyMs = 90),
+    )
+    val ranked = rankCandidatesForDownload(
+        cands,
+        mapOf(
+            "a" to ProbeRank(false, null),
+            "b" to ProbeRank(true, 240),
+            "c" to ProbeRank(null, null),
+            "d" to ProbeRank(true, 90),
+            "e" to ProbeRank(null, 70),
+        ),
+    )
+    eq("rank.ids", listOf("d", "b", "c", "e", "a"), ranked.map { it.id })
+    eq("rank.latency", listOf(90, 240, null, null, null), ranked.map { it.latencyMs })
+    // 还没测过：保持快照顺序，不用服务端延迟重排
+    eq(
+        "rank.noprobe",
+        listOf("a", "b", "c"),
+        rankCandidatesForDownload(cands.take(3), cands.take(3).associate { it.id to ProbeRank(null, it.latencyMs) }).map { it.id },
+    )
+    // 测速失败但有旧延迟：排最后且延迟清空
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

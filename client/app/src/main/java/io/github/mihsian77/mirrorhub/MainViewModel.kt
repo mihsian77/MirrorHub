@@ -300,14 +300,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 下载用的候选节点：先按目标该用的能力筛，没匹配的就全量兜底，延迟快的在前。 */
+    /** 下载用的候选节点：先按目标该用的能力筛，没匹配的就全量兜底；本机测速过的按排行优先，失败的沉底。 */
     private fun candidatesFor(target: GitHubUrl): List<Candidate> {
         val cap = LinkBuilder.capabilityFor(target)
-        val boot = _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
-        val all = (mirrorCandidates + boot).distinctBy { it.id }
-        val matched = all.filter { it.capabilities.isEmpty() || it.capabilities.contains(cap) }
-        val use = if (matched.isNotEmpty()) matched else all
-        return use.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+        val base = mirrorCandidates.ifEmpty {
+            _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+        }
+        val matched = base.filter { it.capabilities.isEmpty() || it.capabilities.contains(cap) }
+        val use = if (matched.isNotEmpty()) matched else base
+        val local = _state.value.nodes.associate { it.id to ProbeRank(it.ok, it.latencyMs) }
+        return rankCandidatesForDownload(use, local)
     }
 
     /** 节点测速：在本机挨个请求同一个 raw 小文件，测的是节点本身通不通、快不快，跟粘贴的链接无关 */

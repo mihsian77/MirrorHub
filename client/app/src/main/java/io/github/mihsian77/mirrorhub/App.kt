@@ -395,7 +395,7 @@ private fun LinkCard(state: UiState, vm: MainViewModel) {
             ) { Text(if (state.probing) "测速中" else "节点测速") }
         }
         Text(
-            "节点测速是挨个请求节点池里的节点，挑出快的排前面，跟上面这条链接无关",
+            "节点测速是挨个请求节点池里的节点，挑出快的排前面；下载时优先用排行靠前的节点，跟上面这条链接无关",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
