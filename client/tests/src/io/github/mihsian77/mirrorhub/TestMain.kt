@@ -157,6 +157,19 @@ fun main() {
     eq("ver.tagonly.tar", "https://github.com/a/b/archive/refs/tags/v1.0.tar.gz", merged[3].sourceTar)
     eq("ver.tagonly.assets", 0, merged[2].assets.size)
 
+    // 版本表按时间倒序：有发布时间的在前、新的在上，没时间的排最后并保持原顺序
+    val relTimed = listOf(
+        GitHubApi.ReleaseItem("v2.0", "2026-12-01T00:00:00Z", false, null, emptyList()),
+        GitHubApi.ReleaseItem("v1.0", "2026-10-01T00:00:00Z", false, null, emptyList()),
+    )
+    val mixed = GitHubApi.versionEntries("a", "b", relTimed, listOf("v1.5-rc1", "v1.1"))
+    eq("ver.time.order", listOf("v2.0", "v1.0", "v1.5-rc1", "v1.1"), mixed.map { it.tag })
+    val mixedDated = GitHubApi.withTagDates(
+        mixed,
+        mapOf("v1.5-rc1" to "2026-11-15T00:00:00Z", "v1.1" to "2026-09-01T00:00:00Z"),
+    )
+    eq("ver.time.merge", listOf("v2.0", "v1.5-rc1", "v1.0", "v1.1"), mixedDated.map { it.tag })
+
     // 仓库信息解析
     val info = GitHubApi.parseRepoInfo(
         json.parseToJsonElement("""{"full_name":"a/b","description":"d","stargazers_count":7,"pushed_at":"2026-12-01T00:00:00Z"}"""),

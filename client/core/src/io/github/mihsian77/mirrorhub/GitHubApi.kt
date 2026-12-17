@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
+import java.time.Instant
 import java.net.URL
 import java.net.URLEncoder
 
@@ -331,8 +332,8 @@ object GitHubApi {
 
     /**
      * 把 Release 和 tag 合成一张版本表。
-     * Release 在前（带说明和文件），只有 tag 的排后面（只能下源码包），
-     * 两边有重复 tag 时以 Release 为准，不重复出两行。
+     * 两边有重复 tag 时以 Release 为准，不重复出两行；
+     * 排序按发布时间倒序，没有发布时间的（仅 tag 且查不到日期）排最后。
      */
     fun versionEntries(
         owner: String,
@@ -369,7 +370,21 @@ object GitHubApi {
                 sourceTar = sourceTar(owner, repo, t),
             )
         }
-        return out
+        return sortVersions(out)
+    }
+
+    /**
+     * 版本表排序：有发布时间的在前，新的在上；没有时间（仅 tag 且查不到日期）的排最后，保持原顺序。
+     */
+    fun sortVersions(versions: List<VersionEntry>): List<VersionEntry> {
+        fun epochMs(v: VersionEntry): Long? =
+            v.publishedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val dated = versions
+            .mapNotNull { v -> epochMs(v)?.let { v to it } }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        val undated = versions.filter { epochMs(it) == null }
+        return dated + undated
     }
 
     /** 解析 /tags 的返回，只留名字。 */
@@ -442,11 +457,11 @@ object GitHubApi {
 
     /** 把查到的日期填进 tag-only 的版本行，Release 行和已有日期的不动 */
     fun withTagDates(versions: List<VersionEntry>, dates: Map<String, String>): List<VersionEntry> =
-        versions.map { v ->
+        sortVersions(versions.map { v ->
             if (v.fromRelease || v.publishedAt != null) return@map v
             val date = dates[v.tag] ?: return@map v
             v.copy(publishedAt = date)
-        }
+        })
 
     /** 项目最新的 tag 名，没有 tag 或请求全失败返回 null。 */
     fun latestTag(
