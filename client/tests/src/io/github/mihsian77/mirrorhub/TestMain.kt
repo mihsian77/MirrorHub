@@ -347,6 +347,21 @@ fun main() {
     eq("dl.none", "没有可用节点", DownloadFailure.label("没有可用节点"))
     eq("dl.blank", "未知原因", DownloadFailure.label(null))
     eq("dl.5xx", "试了 2 个节点：节点或上游出错（502）", DownloadFailure.label("node-d: IOException HTTP 502", 2))
+    // 多节点失败：原因汇总，出现次数多的排前面，不能只留最后一个节点的错
+    eq(
+        "dl.sum.same",
+        "试了 2 个节点：镜像上没有这个文件（404）",
+        DownloadFailure.summary(listOf("a: IOException HTTP 404", "b: IOException HTTP 404"), 2),
+    )
+    eq(
+        "dl.sum.mixed",
+        "试了 3 个节点：2 个 镜像上没有这个文件（404）；1 个 超时，节点没响应",
+        DownloadFailure.summary(
+            listOf("a: IOException HTTP 404", "b: SocketTimeoutException Read timed out", "c: IOException HTTP 404"),
+            3,
+        ),
+    )
+    eq("dl.sum.empty", "没有可用节点", DownloadFailure.summary(emptyList(), 0, "没有可用节点"))
 
     // 仓库条目解析：公共字段、license 过滤 NOASSERTION、topics 缺失
     val repoJson = Json.parseToJsonElement(

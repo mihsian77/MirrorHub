@@ -15,6 +15,8 @@ data class DownloadResult(
     val cancelled: Boolean = false,
     /** 试过的节点数，报错时告诉用户换了几家还是不行 */
     val nodesTried: Int = 0,
+    /** 每个失败节点的原始错误（节点id: 原因），报错时汇总用 */
+    val errors: List<String> = emptyList(),
 )
 
 /**
@@ -39,12 +41,13 @@ object Downloader {
         if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
         outFile.parentFile?.mkdirs()
 
-        var lastError = "unknown"
+        val errors = mutableListOf<String>()
         var tried = 0
         for (candidate in candidates) {
             tried++
             var attempts = 0
             var restarts = 0
+            var nodeError: String? = null
             while (attempts < attemptsPerNode) {
                 attempts++
                 try {
@@ -57,16 +60,20 @@ object Downloader {
                 } catch (e: RestartNeeded) {
                     // 服务端不认本地那段（416），文件已删，同一节点重来一次
                     if (restarts++ >= 1) {
-                        lastError = "${candidate.id}: range_not_satisfiable"
+                        nodeError = "${candidate.id}: range_not_satisfiable"
                         break
                     }
                     attempts--
                 } catch (e: Exception) {
-                    lastError = "${candidate.id}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
+                    nodeError = "${candidate.id}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
                 }
             }
+            nodeError?.let { errors += it }
         }
-        return DownloadResult(false, outFile, if (outFile.exists()) outFile.length() else 0, null, lastError, nodesTried = tried)
+        return DownloadResult(
+            false, outFile, if (outFile.exists()) outFile.length() else 0, null,
+            errors.lastOrNull() ?: "unknown", nodesTried = tried, errors = errors,
+        )
     }
 
     private fun fetchOnce(

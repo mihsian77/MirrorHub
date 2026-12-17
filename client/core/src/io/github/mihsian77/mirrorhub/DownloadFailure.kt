@@ -11,6 +11,31 @@ object DownloadFailure {
     fun label(error: String?, nodesTried: Int = 0): String {
         val raw = error.orEmpty()
         if (raw.isBlank()) return "未知原因"
+        val reason = reasonOf(raw)
+        val where = if (nodesTried > 1) "试了 $nodesTried 个节点：" else ""
+        return where + reason
+    }
+
+    /**
+     * 多个节点的失败原因汇总：按原因归类，出现最多的排前面。
+     * errors 为空时退回 label(fallback, nodesTried)，兼容「没有可用节点」这类没进循环就失败的情况。
+     */
+    fun summary(errors: List<String>, nodesTried: Int = 0, fallback: String? = null): String {
+        if (errors.isEmpty()) return label(fallback, nodesTried)
+        val groups = LinkedHashMap<String, Int>()
+        for (e in errors) {
+            val r = reasonOf(e)
+            groups[r] = (groups[r] ?: 0) + 1
+        }
+        val ordered = groups.entries.sortedByDescending { it.value }
+        val where = if (nodesTried > 1) "试了 $nodesTried 个节点：" else ""
+        if (ordered.size == 1) return where + ordered[0].key
+        return where + ordered.joinToString("；") { "${it.value} 个 ${it.key}" }
+    }
+
+    /** 把一条「节点id: 异常 消息」翻成人话，不带「试了 N 个节点」前缀 */
+    private fun reasonOf(error: String): String {
+        val raw = error
         val tail = if (raw.contains(": ")) raw.substringAfter(": ") else raw
         val matched = EXCEPTION.find(tail)
         val cls = matched?.groupValues?.get(1).orEmpty()
@@ -33,8 +58,7 @@ object DownloadFailure {
             rest.isNotBlank() -> rest
             else -> tail
         }
-        val where = if (nodesTried > 1) "试了 $nodesTried 个节点：" else ""
-        return where + reason
+        return reason
     }
 
     /** 从 "HTTP 502" 这类串里取出状态码，取不到就把原串带回去 */

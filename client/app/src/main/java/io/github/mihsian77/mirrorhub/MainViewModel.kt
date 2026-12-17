@@ -506,7 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     emit("下载完成但改不了文件名，文件还在 .part 里", true)
                 } else {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit("下载失败：${DownloadFailure.label(result.error, result.nodesTried)}", true)
+                    emit("下载失败：${DownloadFailure.summary(result.errors, result.nodesTried, result.error)}", true)
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(downloading = false) }
