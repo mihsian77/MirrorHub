@@ -1,5 +1,7 @@
 # 节点格式说明
 
+> 正式数据目录为 `data/github/`；根目录同名文件是 v1 兼容副本，供旧客户端和 Pages 读取。仓库分层约定见 [repo-layout.md](repo-layout.md)。
+
 ## nodes.json 结构
 
 ```json

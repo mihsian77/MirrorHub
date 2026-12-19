@@ -9,18 +9,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex
 from jsonio import load_json_strict
+from layout import data_path, legacy_path, load_platform
 from contract import URL_CONTRACT, is_contract_form
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
-PENDING_FILE = os.path.join(HERE, "..", "pending.json")
-ACTIVE_FILE = os.path.join(HERE, "..", "active-nodes.json")
-MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
+NODES_FILE = data_path("nodes.json")
+SOURCES_FILE = data_path("sources.json")
+PENDING_FILE = data_path("pending.json")
+ACTIVE_FILE = data_path("active-nodes.json")
+MIRRORS_FILE = data_path("mirrors.json")
 INTEGRATION_DOC = os.path.join(HERE, "..", "docs", "integration.md")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
-BOOTSTRAP_FILE = os.path.join(HERE, "..", "bootstrap.json")
+STATUS_FILE = data_path("status.json")
+GRAVEYARD_FILE = data_path("graveyard.json")
+BOOTSTRAP_FILE = data_path("bootstrap.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 # url_template 的占位符按类别限定：测试脚本对每类只喂其中一部分，多写一个就 KeyError。
@@ -32,6 +33,41 @@ TEMPLATE_FIELDS_BY_CATEGORY = {
     "clone_specialized": {"node_url", "owner", "repo"},
 }
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
+
+
+def validate_layout(errors, warnings):
+    """校验平台定义和根目录 v1 兼容副本；测试使用临时路径时由 main 跳过。"""
+    print("校验平台定义与 v1 兼容层...")
+    try:
+        platform = load_platform("github")
+    except Exception as e:
+        errors.append(f"platforms/github/platform.json 解析失败: {e}")
+        return
+
+    for field in ("schema_version", "id", "name", "status", "domains",
+                  "artifact_types", "url_contract", "search", "storage"):
+        if field not in platform:
+            errors.append(f"platform 缺少字段: {field}")
+    if platform.get("id") != "github":
+        errors.append(f"platform id 应为 github，实际: {platform.get('id')}")
+    storage = platform.get("storage") or {}
+    if storage.get("data_dir") != "data/github":
+        errors.append(f"platform storage.data_dir 应为 data/github，实际: {storage.get('data_dir')}")
+
+    legacy_files = storage.get("legacy_public_files") or []
+    for name in legacy_files:
+        canonical = data_path(name)
+        legacy = legacy_path(name)
+        if not os.path.exists(canonical):
+            errors.append(f"平台数据缺失: data/github/{name}")
+            continue
+        if not os.path.exists(legacy):
+            errors.append(f"v1 兼容文件缺失: {name}")
+            continue
+        with open(canonical, "rb") as cf, open(legacy, "rb") as lf:
+            if cf.read() != lf.read():
+                errors.append(f"v1 兼容文件与正式数据不一致: {name}")
+    print(f"  平台: {platform.get('id')}，兼容文件: {len(legacy_files)} 个")
 
 
 def main():
@@ -307,6 +343,10 @@ def main():
         warnings.append("docs/integration.md 不存在，跳过模板一致性校验")
     except Exception as e:
         errors.append(f"docs/integration.md 读取失败: {e}")
+
+    # 4. 校验平台分层与 v1 兼容副本；测试注入临时文件路径时跳过仓库级检查
+    if os.path.realpath(ACTIVE_FILE) == os.path.realpath(data_path("active-nodes.json")):
+        validate_layout(errors, warnings)
 
     # 输出结果
     print(f"\n{'='*40}")

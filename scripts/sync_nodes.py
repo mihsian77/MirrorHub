@@ -20,16 +20,17 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from jsonio import load_json, save_json
+from jsonio import load_json
+from layout import data_path, save_published_json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-PENDING_FILE = os.path.join(HERE, "..", "pending.json")
-GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
+NODES_FILE = data_path("nodes.json")
+PENDING_FILE = data_path("pending.json")
+GRAVEYARD_FILE = data_path("graveyard.json")
 
 # 已退役域名在这么多天内不再回填 pending（与 update_status 的淘汰口径配套）
 DEAD_BLOCK_DAYS = 30
-SOURCES_FILE = os.path.join(HERE, "..", "sources.json")
+SOURCES_FILE = data_path("sources.json")
 
 # 非代理域名黑名单：GitHub 官方、包源、常见无关站点（generic 提取用）
 EXCLUDE_DOMAINS = {
@@ -289,7 +290,7 @@ def main():
         added += 1
 
     pending["updated_at"] = now_str
-    save_json(PENDING_FILE, pending)
+    save_published_json(PENDING_FILE, pending, "pending.json")
 
     print(f"\n同步完成：发现 {len(new_domains)} 个新域名，加入 pending {added} 个")
     if new_domains:

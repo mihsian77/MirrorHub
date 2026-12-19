@@ -15,10 +15,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from domain_utils import apex
 from jsonio import load_json
+from layout import data_path, write_published_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "active-nodes.json")
-SIG_FILE = os.path.join(HERE, "..", "active-nodes.sig")
+NODES_FILE = data_path("active-nodes.json")
+SIG_FILE = data_path("active-nodes.sig")
 ALLOWLIST_FILE = os.path.join(HERE, "domain_allowlist.json")
 
 
@@ -48,8 +49,11 @@ def main():
         sys.exit(f"拒绝签名：{len(bad)} 个节点域名不在 domain_allowlist.json 白名单内: {bad}")
 
     sig = key.sign(data)
-    with open(SIG_FILE, "w") as f:
-        f.write(base64.b64encode(sig).decode() + "\n")
+    write_published_text(
+        SIG_FILE,
+        base64.b64encode(sig).decode() + "\n",
+        "active-nodes.sig",
+    )
     print(f"✅ active-nodes.sig 已生成（内容 {len(data)} 字节，签名 {len(sig)} 字节，节点 {len(doc.get('nodes', []))} 个）")
 
 

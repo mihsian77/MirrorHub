@@ -21,9 +21,10 @@ from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import load_json  # noqa: E402
+from layout import data_path  # noqa: E402
 from notify_feishu import send_feishu  # noqa: E402
 
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
+STATUS_FILE = data_path("status.json")
 
 
 def parse_time(s):

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mihsian77.github.io/MirrorHub/schemas/platform.schema.json",
+  "title": "MirrorHub Platform Manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "status",
+    "domains",
+    "artifact_types",
+    "url_contract",
+    "search",
+    "storage"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "planned",
+        "paused"
+      ]
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "artifact_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "url_contract": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "default_proxy_template": {
+      "type": "string"
+    },
+    "search": {
+      "type": "object",
+      "required": [
+        "supported",
+        "entity_types",
+        "modes"
+      ],
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "entity_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "project",
+              "author",
+              "model",
+              "dataset",
+              "image",
+              "package"
+            ]
+          }
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "exact",
+              "fuzzy"
+            ]
+          }
+        },
+        "endpoints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "data_dir"
+      ],
+      "properties": {
+        "data_dir": {
+          "type": "string"
+        },
+        "legacy_public_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "runtime_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

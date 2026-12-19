@@ -1,0 +1,1159 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-12-19T11:32:58Z",
+  "total_nodes": 89,
+  "categories": {
+    "universal_proxy": {
+      "description": "通用前缀式代理，URL前加域名，支持release/archive/blob/raw/clone",
+      "default_url_template": "{node_url}/{github_url}",
+      "nodes": [
+        {
+          "id": "gh-proxy-com",
+          "name": "GH-Proxy",
+          "url": "https://gh-proxy.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "notes": "2.0版本，支持Docker Hub/SourceForge"
+        },
+        {
+          "id": "gh-proxy-org",
+          "name": "GH-Proxy Org",
+          "url": "https://gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "ghproxy-net",
+          "name": "GHProxy Net",
+          "url": "https://ghproxy.net",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "ghfast-top",
+          "name": "GHFast",
+          "url": "https://ghfast.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "fastgit-cc",
+          "name": "FastGit CC",
+          "url": "https://fastgit.cc",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "location": "美国 Cloudflare"
+        },
+        {
+          "id": "gh-monlor-com",
+          "name": "GH Monlor",
+          "url": "https://gh.monlor.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "github-ednovas-xyz",
+          "name": "Ednovas Mirror",
+          "url": "https://github.ednovas.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "ghfile-geekertao-top",
+          "name": "GHFile Geekertao",
+          "url": "https://ghfile.geekertao.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "cdn-crashmc-com",
+          "name": "CrashMC CDN",
+          "url": "https://cdn.crashmc.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "git-yylx-win",
+          "name": "YYLX Git",
+          "url": "https://git.yylx.win",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "gh-nxnow-top",
+          "name": "GH Nxnow",
+          "url": "https://gh.nxnow.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "ghproxy-monkeyray-net",
+          "name": "GHProxy MonkeyRay",
+          "url": "https://ghproxy.monkeyray.net",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ]
+        },
+        {
+          "id": "wget-la",
+          "name": "Wget",
+          "url": "https://wget.la",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-idayer-com",
+          "name": "Gh",
+          "url": "https://gh.idayer.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "g-blfrp-cn",
+          "name": "G",
+          "url": "https://g.blfrp.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "getgit-love8yun-eu-org",
+          "name": "Getgit",
+          "url": "https://getgit.love8yun.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ggg-clwap-dpdns-org",
+          "name": "Ggg",
+          "url": "https://ggg.clwap.dpdns.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-198962-xyz",
+          "name": "Gh",
+          "url": "https://gh.198962.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-39-al",
+          "name": "Gh",
+          "url": "https://gh.39.al",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-996986-xyz",
+          "name": "Gh",
+          "url": "https://gh.996986.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-dpik-top",
+          "name": "Gh",
+          "url": "https://gh.dpik.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-noki-icu",
+          "name": "Gh",
+          "url": "https://gh.noki.icu",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-053000-xyz",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.053000.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-imciel-com",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.imciel.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-mirror-skybyte-me",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.mirror.skybyte.me",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-sakuramoe-dev",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.sakuramoe.dev",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-xzhouqd-com",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.xzhouqd.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "git-669966-xyz",
+          "name": "Git",
+          "url": "https://git.669966.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "git-820828-xyz",
+          "name": "Git",
+          "url": "https://git.820828.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "git-951959483-xyz",
+          "name": "Git",
+          "url": "https://git.951959483.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-1ms-xx-kg",
+          "name": "Github",
+          "url": "https://github.1ms.xx.kg",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-788787-xyz",
+          "name": "Github",
+          "url": "https://github.788787.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-880824-xyz",
+          "name": "Github",
+          "url": "https://github.880824.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-cnxiaobai-com",
+          "name": "Github",
+          "url": "https://github.cnxiaobai.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-crdz-eu-org",
+          "name": "Github",
+          "url": "https://github.crdz.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-ihnic-com",
+          "name": "Github",
+          "url": "https://github.ihnic.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-lsdfxdk-nyc-mn",
+          "name": "Github",
+          "url": "https://github.lsdfxdk.nyc.mn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-xxlab-tech",
+          "name": "Github",
+          "url": "https://github.xxlab.tech",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gp-871201-xyz",
+          "name": "Gp",
+          "url": "https://gp.871201.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "proxy-yaoyaoling-net",
+          "name": "Proxy",
+          "url": "https://proxy.yaoyaoling.net",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "tvv-tw",
+          "name": "Tvv",
+          "url": "https://tvv.tw",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "hk-gh-proxy-com",
+          "name": "Hk",
+          "url": "https://hk.gh-proxy.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "fastfile-asfd-cn",
+          "name": "Fastfile",
+          "url": "https://fastfile.asfd.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "proxy-vvvv-ee",
+          "name": "Proxy",
+          "url": "https://proxy.vvvv.ee",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "sina-dev",
+          "name": "Sina",
+          "url": "https://sina.dev",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "cfkua-wokaotianshi-eu-org",
+          "name": "Cfkua",
+          "url": "https://cfkua.wokaotianshi.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "v4-gh-proxy-org",
+          "name": "V4",
+          "url": "https://v4.gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-223456-xyz",
+          "name": "Gh",
+          "url": "https://gh.223456.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-ddlc-top",
+          "name": "Gh",
+          "url": "https://gh.ddlc.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-dpik-top",
+          "name": "Github",
+          "url": "https://github.dpik.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-404cafe-fun",
+          "name": "Gh",
+          "url": "https://gh.404cafe.fun",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-noki-eu-org",
+          "name": "Gh",
+          "url": "https://gh.noki.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-sixyin-com",
+          "name": "Gh",
+          "url": "https://gh.sixyin.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-vip",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.vip",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "hub-glowp-xyz",
+          "name": "Hub",
+          "url": "https://hub.glowp.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "cdn-gh-proxy-org",
+          "name": "Cdn",
+          "url": "https://cdn.gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "edgeone-gh-proxy-org",
+          "name": "Edgeone",
+          "url": "https://edgeone.gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-it",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.it",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gitproxy-127731-xyz",
+          "name": "Gitproxy",
+          "url": "https://gitproxy.127731.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-shiina-rimo-cafe",
+          "name": "Gh",
+          "url": "https://gh.shiina-rimo.cafe",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghm-078465-xyz",
+          "name": "Ghm",
+          "url": "https://ghm.078465.xyz",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-boringhex-top",
+          "name": "Github",
+          "url": "https://github.boringhex.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-mlmle-cn",
+          "name": "Github",
+          "url": "https://github.mlmle.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "hub-ddayh-com",
+          "name": "Hub",
+          "url": "https://hub.ddayh.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "jiashu-1win-eu-org",
+          "name": "Jiashu",
+          "url": "https://jiashu.1win.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "proxy-baguoyuyan-com",
+          "name": "Proxy",
+          "url": "https://proxy.baguoyuyan.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-chjina-com",
+          "name": "Gh",
+          "url": "https://gh.chjina.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghp-keleyaa-com",
+          "name": "Ghp",
+          "url": "https://ghp.keleyaa.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gitproxy-mrhjx-cn",
+          "name": "Gitproxy",
+          "url": "https://gitproxy.mrhjx.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "github-proxy-memory-echoes-cn",
+          "name": "Github-proxy",
+          "url": "https://github-proxy.memory-echoes.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-cxkpro-top",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.cxkpro.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "ghproxy-stevenzxs-cn",
+          "name": "Ghproxy",
+          "url": "https://ghproxy.stevenzxs.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "axisnow-gh-proxy-org",
+          "name": "Axisnow",
+          "url": "https://axisnow.gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "cdn-gh-proxy-com",
+          "name": "Cdn",
+          "url": "https://cdn.gh-proxy.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "edgeone-gh-proxy-com",
+          "name": "Edgeone",
+          "url": "https://edgeone.gh-proxy.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "v6-gh-proxy-com",
+          "name": "V6",
+          "url": "https://v6.gh-proxy.com",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "v6-gh-proxy-org",
+          "name": "V6",
+          "url": "https://v6.gh-proxy.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "cors-isteed-cc",
+          "name": "Cors",
+          "url": "https://cors.isteed.cc",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "proxy-gitwarp-top",
+          "name": "Proxy",
+          "url": "https://proxy.gitwarp.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "free-cn-eu-org",
+          "name": "Free",
+          "url": "https://free.cn.eu.org",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-proxy-gdpicp-top",
+          "name": "Gh-proxy",
+          "url": "https://gh-proxy.gdpicp.top",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "gh-linkseek-net-cn",
+          "name": "Gh",
+          "url": "https://gh.linkseek.net.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        }
+      ]
+    },
+    "web_mirror": {
+      "description": "GitHub网页完整镜像，可直接浏览",
+      "default_url_template": "{node_url}/{path}",
+      "nodes": [
+        {
+          "id": "kkgithub",
+          "name": "KKGitHub",
+          "url": "https://kkgithub.com",
+          "supports": [
+            "web",
+            "release",
+            "clone"
+          ],
+          "notes": "界面与GitHub一致"
+        }
+      ]
+    },
+    "clone_specialized": {
+      "description": "Git Clone专用加速",
+      "default_url_template": "{node_url}/github.com/{owner}/{repo}.git",
+      "nodes": [
+        {
+          "id": "gitclone-com",
+          "name": "GitClone",
+          "url": "https://gitclone.com",
+          "url_template": "{node_url}/github.com/{owner}/{repo}.git",
+          "supports": [
+            "clone"
+          ],
+          "location": "中国杭州"
+        }
+      ]
+    },
+    "cdn_raw": {
+      "description": "CDN加速，仅支持raw/blob文件，不支持release大文件",
+      "default_url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+      "nodes": [
+        {
+          "id": "jsdelivr-cdn",
+          "name": "jsDelivr CDN",
+          "url": "cdn.jsdelivr.net",
+          "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+          "supports": [
+            "raw",
+            "blob"
+          ],
+          "notes": "多CDN(Cloudflare/Fastly/Bunny/GCore)"
+        },
+        {
+          "id": "jsdelivr-fastly",
+          "name": "jsDelivr Fastly",
+          "url": "fastly.jsdelivr.net",
+          "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+          "supports": [
+            "raw",
+            "blob"
+          ]
+        },
+        {
+          "id": "jsdelivr-gcore",
+          "name": "jsDelivr GCore",
+          "url": "gcore.jsdelivr.net",
+          "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+          "supports": [
+            "raw",
+            "blob"
+          ]
+        },
+        {
+          "id": "jsdelivr-testingcf",
+          "name": "jsDelivr TestingCF",
+          "url": "testingcf.jsdelivr.net",
+          "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+          "supports": [
+            "raw",
+            "blob"
+          ]
+        },
+        {
+          "id": "jsdelivr-originfastly",
+          "name": "jsDelivr OriginFastly",
+          "url": "originfastly.jsdelivr.net",
+          "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+          "supports": [
+            "raw",
+            "blob"
+          ]
+        }
+      ]
+    }
+  }
+}

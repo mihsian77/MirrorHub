@@ -9,13 +9,14 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from jsonio import load_json, save_json
+from jsonio import load_json
+from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, node_template
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-OUTPUT_FILE = os.path.join(HERE, "..", "mirrors.json")
+NODES_FILE = data_path("nodes.json")
+STATUS_FILE = data_path("status.json")
+OUTPUT_FILE = data_path("mirrors.json")
 
 # 与 scripts/check_freshness.py 的 --max-age-hours 默认值保持一致：页面据此判断数据是否陈旧
 FRESHNESS_HOURS = 14
@@ -84,7 +85,7 @@ def main():
         "nodes": nodes,
     }
 
-    save_json(OUTPUT_FILE, output)
+    save_published_json(OUTPUT_FILE, output, "mirrors.json")
 
     print(f"✅ mirrors.json 已生成：{len(nodes)} 个节点")
     print("  按能力: " + ", ".join(f"{k}={v}" for k, v in by_cap.items()))

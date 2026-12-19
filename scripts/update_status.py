@@ -9,13 +9,14 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from jsonio import load_json, save_json
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-PENDING_FILE = os.path.join(HERE, "..", "pending.json")
-GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
-TEST_RESULTS_FILE = os.path.join(HERE, "..", "test-results.json")
-CHANGES_FILE = os.path.join(HERE, "..", "changes.json")
+from jsonio import load_json
+from layout import data_path, save_published_json
+NODES_FILE = data_path("nodes.json")
+STATUS_FILE = data_path("status.json")
+PENDING_FILE = data_path("pending.json")
+GRAVEYARD_FILE = data_path("graveyard.json")
+TEST_RESULTS_FILE = data_path("test-results.json")
+CHANGES_FILE = data_path("changes.json")
 
 # 连续失败 N 次标记为 unstable
 UNSTABLE_THRESHOLD = 3
@@ -228,11 +229,11 @@ def main():
     nodes_config["updated_at"] = now_str
 
     # 6. 保存所有文件
-    save_json(NODES_FILE, nodes_config)
-    save_json(STATUS_FILE, status)
-    save_json(PENDING_FILE, pending)
-    save_json(GRAVEYARD_FILE, graveyard)
-    save_json(CHANGES_FILE, {"generated_at": now_str, "changes": changes})
+    save_published_json(NODES_FILE, nodes_config, "nodes.json")
+    save_published_json(STATUS_FILE, status, "status.json")
+    save_published_json(PENDING_FILE, pending, "pending.json")
+    save_published_json(GRAVEYARD_FILE, graveyard, "graveyard.json")
+    save_published_json(CHANGES_FILE, {"generated_at": now_str, "changes": changes}, "changes.json")
 
     # 7. 输出报告
     print(f"状态更新完成：{now_str}")

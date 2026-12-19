@@ -8,15 +8,16 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex, spread_by_apex
-from jsonio import load_json, save_json
+from jsonio import load_json
+from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, is_contract_form
 
 skipped_non_allowlisted = 0  # 白名单外被跳过的节点计数
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-OUTPUT_FILE = os.path.join(HERE, "..", "active-nodes.json")
+NODES_FILE = data_path("nodes.json")
+STATUS_FILE = data_path("status.json")
+OUTPUT_FILE = data_path("active-nodes.json")
 
 MAX_NODES = 20  # 最多返回 20 个最快的在线节点
 
@@ -94,7 +95,7 @@ def main():
         "nodes": active
     }
 
-    save_json(OUTPUT_FILE, output)
+    save_published_json(OUTPUT_FILE, output, "active-nodes.json")
 
     print("✅ active-nodes.json 已生成")
     if skipped_non_allowlisted:

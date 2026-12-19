@@ -5,6 +5,7 @@
 import json
 import os
 import re
+import sys
 import time
 import urllib.request
 import urllib.error
@@ -13,9 +14,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-PENDING_FILE = os.path.join(HERE, "..", "pending.json")
-OUTPUT_FILE = os.path.join(HERE, "..", "test-results.json")
+sys.path.insert(0, HERE)
+from layout import data_path
+from jsonio import save_json
+
+NODES_FILE = data_path("nodes.json")
+PENDING_FILE = data_path("pending.json")
+OUTPUT_FILE = data_path("test-results.json")
 
 # 测试样本：必须校验内容，只认 HTTP 200 会把落地页/软 404 当成可用节点。
 # raw 样本是个十几字节的小文件，足够逐字比对，也顺带卡住"响应体里夹带这句英文"的落地页。
@@ -396,8 +401,7 @@ def main():
         "results": results
     }
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    save_json(OUTPUT_FILE, output)
 
     print(f"\n测速完成：✅ 通过校验 {verified}，⚠️ 仅 HTTP 通 {online - verified}，"
           f"🚫 内容不符被拒 {rejected}，❌ 离线 {offline}")

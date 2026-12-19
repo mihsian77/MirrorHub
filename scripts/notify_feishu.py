@@ -8,8 +8,11 @@ import sys
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHANGES_FILE = os.path.join(HERE, "..", "changes.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
+sys.path.insert(0, HERE)
+from layout import data_path
+
+CHANGES_FILE = data_path("changes.json")
+STATUS_FILE = data_path("status.json")
 
 WEBHOOK = os.environ.get("FEISHU_WEBHOOK", "")
 

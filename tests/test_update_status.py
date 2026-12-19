@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 
 import update_status
 
@@ -42,9 +43,12 @@ def test_verified_cleared_on_failure(tmp_path, monkeypatch):
 
 
 def test_pending_ttl_archived_and_kept(tmp_path, monkeypatch):
+    now = datetime.now(timezone.utc)
     pending = {"nodes": [
-        {"id": "old", "url": "https://old.example.xyz", "added_at": "2026-10-20T00:00:00Z", "supports": ["raw"]},
-        {"id": "fresh", "url": "https://fresh.example.xyz", "added_at": "2026-12-01T00:00:00Z", "supports": ["raw"]}]}
+        {"id": "old", "url": "https://old.example.xyz",
+         "added_at": (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), "supports": ["raw"]},
+        {"id": "fresh", "url": "https://fresh.example.xyz",
+         "added_at": (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "supports": ["raw"]}]}
     status = {"nodes": {}, "summary": {}}
     _setup(tmp_path, monkeypatch, results=[], status=status,
            pending=pending, graveyard={"nodes": []})

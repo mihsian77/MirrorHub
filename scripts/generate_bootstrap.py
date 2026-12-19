@@ -12,14 +12,15 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from jsonio import load_json, save_json
+from jsonio import load_json
+from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION
 from domain_utils import spread_by_apex
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MIRRORS_FILE = os.path.join(HERE, "..", "mirrors.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-OUTPUT_FILE = os.path.join(HERE, "..", "bootstrap.json")
+MIRRORS_FILE = data_path("mirrors.json")
+STATUS_FILE = data_path("status.json")
+OUTPUT_FILE = data_path("bootstrap.json")
 
 MAX_BOOTSTRAP_NODES = 8
 MIN_HISTORY = 2          # 至少跑过两轮，避免刚发现的节点被当成"最稳"
@@ -107,7 +108,7 @@ def main():
     mirrors = load_json(MIRRORS_FILE, {"nodes": []})
     status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
     payload = build_payload(mirrors, status)
-    save_json(OUTPUT_FILE, payload)
+    save_published_json(OUTPUT_FILE, payload, "bootstrap.json")
 
     size = os.path.getsize(OUTPUT_FILE)
     print(f"✅ bootstrap.json 已生成：{payload['count']} 个节点，{size} 字节")

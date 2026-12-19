@@ -7,11 +7,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
+from layout import data_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NODES_FILE = os.path.join(HERE, "..", "nodes.json")
-STATUS_FILE = os.path.join(HERE, "..", "status.json")
-GRAVEYARD_FILE = os.path.join(HERE, "..", "graveyard.json")
+NODES_FILE = data_path("nodes.json")
+STATUS_FILE = data_path("status.json")
+GRAVEYARD_FILE = data_path("graveyard.json")
 README_FILE = os.path.join(HERE, "..", "README.md")
 
 
@@ -234,19 +235,21 @@ Android 界面还没接，现阶段可以直接当命令行工具用，编译方
 
 节点状态流转和字段说明见 [docs/node-format.md](docs/node-format.md)。
 
+数据文件读写位于 `data/github/`，根目录同名 JSON 是 v1 兼容副本，供旧客户端和 Pages 继续读取。目录约定见 [docs/repo-layout.md](docs/repo-layout.md)。
+
 ## 提交新节点
 
 发现了新的 GitHub 加速节点？欢迎提交！
 
 1. 提 Issue：标题 `[新节点] https://xxx.com`，描述节点支持的功能
-2. 或直接提 PR：在 `nodes.json` 对应分类中添加节点，字段格式见 [docs/node-format.md](docs/node-format.md)
+2. 或直接提 PR：在 `data/github/nodes.json` 对应分类中添加节点，字段格式见 [docs/node-format.md](docs/node-format.md)
 
 新节点会先进入 `pending.json`，经过一次自动测速成功后自动加入正式列表。
 
 ## 数据来源
 
 - 初始节点导入自 [AClon314/mirror-cn](https://github.com/AClon314/mirror-cn)（MIT），已清理失效节点
-- 持续自动同步来源仓库，见 [sources.json](sources.json)
+- 持续自动同步来源仓库，见 [data/github/sources.json](data/github/sources.json)
 - 公益节点由社区维护，可能随时失效，请务必实现失败自动切换
 
 ## 许可证
