@@ -1,6 +1,7 @@
 package io.github.mihsian77.mirrorhub
 
 import kotlinx.serialization.json.Json
+import java.io.File
 import kotlin.system.exitProcess
 
 private var passed = 0
@@ -415,6 +416,84 @@ fun main() {
         rankCandidatesForDownload(cands.take(3), cands.take(3).associate { it.id to ProbeRank(null, it.latencyMs) }).map { it.id },
     )
     // 测速失败但有旧延迟：排最后且延迟清空
+
+    // 下载器：本地 HTTP 服务模拟 404、超时、慢响应，验证不重试、连续 4xx 早停和取消能断开阻塞中的连接
+    run {
+        val dir = java.nio.file.Files.createTempDirectory("mirrorhub-dl-test").toFile()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val hits = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        server.executor = pool
+        server.createContext("/") { ex ->
+            val path = ex.requestURI.path
+            hits.computeIfAbsent(path) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+            try {
+                when {
+                    path.endsWith("/slow.txt") -> {
+                        Thread.sleep(4000)
+                        val b = "late".toByteArray()
+                        ex.sendResponseHeaders(200, b.size.toLong())
+                        ex.responseBody.use { it.write(b) }
+                    }
+                    path.endsWith("/missing.txt") -> {
+                        val b = "missing".toByteArray()
+                        ex.sendResponseHeaders(404, b.size.toLong())
+                        ex.responseBody.use { it.write(b) }
+                    }
+                    else -> {
+                        val b = "ok".toByteArray()
+                        ex.sendResponseHeaders(200, b.size.toLong())
+                        ex.responseBody.use { it.write(b) }
+                    }
+                }
+            } catch (_: Exception) {
+                // 客户端取消/超时断开后写回响应会失败，测试里忽略
+            }
+        }
+        server.start()
+        val port = server.address.port
+        val rawMissing = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/missing.txt")
+        val rawSlow = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/slow.txt")
+        fun cand(id: String) = Candidate(id, "http://127.0.0.1:$port/$id", "http://127.0.0.1:$port/$id/{path}")
+        try {
+            // 单节点 404：同一个节点不重试第二次
+            val one = Downloader.download(rawMissing, listOf(cand("one")), File(dir, "one.part"), timeoutMs = 2000)
+            eq("dl.404.ok", false, one.ok)
+            eq("dl.404.attempts", 1, hits["/one/missing.txt"]?.get())
+            eq(
+                "dl.404.sum",
+                "镜像上没有这个文件（404）",
+                DownloadFailure.summary(one.errors, one.nodesTried, one.error),
+            )
+            // 连续 5 个节点 404 就收手，剩下 3 个不再请求
+            val stop = Downloader.download(rawMissing, (1..8).map { cand("m$it") }, File(dir, "many.part"), timeoutMs = 2000)
+            eq("dl.404stop.ok", false, stop.ok)
+            eq("dl.404stop.tried", 5, stop.nodesTried)
+            eq("dl.404stop.hits", 5, (1..8).sumOf { hits["/m$it/missing.txt"]?.get() ?: 0 })
+            // 超时：同一节点不试第二次，错误串还是原来的格式
+            val to = Downloader.download(rawSlow, listOf(cand("to")), File(dir, "to.part"), timeoutMs = 400)
+            eq("dl.timeout.ok", false, to.ok)
+            eq("dl.timeout.attempts", 1, hits["/to/slow.txt"]?.get())
+            check("dl.timeout.reason", to.errors.singleOrNull()?.contains("SocketTimeoutException") == true, to.errors.toString())
+            // 取消：服务端 4 秒后才回响应头，取消后应该立刻断开阻塞中的连接
+            val flag = java.util.concurrent.atomic.AtomicBoolean(false)
+            Thread {
+                Thread.sleep(400)
+                flag.set(true)
+            }.apply { isDaemon = true; start() }
+            val started = System.currentTimeMillis()
+            val cancelled = Downloader.download(
+                rawSlow, listOf(cand("cx")), File(dir, "cx.part"), timeoutMs = 30_000, shouldCancel = { flag.get() },
+            )
+            val elapsed = System.currentTimeMillis() - started
+            eq("dl.cancel.flag", true, cancelled.cancelled)
+            check("dl.cancel.fast", elapsed < 2500, "elapsed=$elapsed")
+        } finally {
+            server.stop(0)
+            pool.shutdownNow()
+            dir.deleteRecursively()
+        }
+    }
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
