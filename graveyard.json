@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-18T12:01:31Z",
+  "updated_at": "2026-12-19T03:58:14Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -91925,6 +91925,23 @@
       "source": "auto_sync",
       "removed_at": "2026-12-18T12:01:31Z",
       "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "gh-padao-fun",
+      "name": "Gh",
+      "url": "https://gh.padao.fun",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-19T03:58:14Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-12-05T06:11:53Z"
     }
   ]
 }

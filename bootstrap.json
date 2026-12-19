@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
-  "updated_at": "2026-12-18T21:38:47Z",
+  "updated_at": "2026-12-19T03:58:14Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -19,6 +19,12 @@
       "latency_ms": 73
     },
     {
+      "id": "ghp-keleyaa-com",
+      "url": "https://ghp.keleyaa.com",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 134
+    },
+    {
       "id": "git-820828-xyz",
       "url": "https://git.820828.xyz",
       "url_template": "{node_url}/{github_url}",
@@ -28,37 +34,31 @@
       "id": "edgeone-gh-proxy-com",
       "url": "https://edgeone.gh-proxy.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 136
+      "latency_ms": 135
     },
     {
       "id": "github-boringhex-top",
       "url": "https://github.boringhex.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 141
+      "latency_ms": 142
     },
     {
       "id": "gp-871201-xyz",
       "url": "https://gp.871201.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 143
+      "latency_ms": 144
     },
     {
-      "id": "hub-ddayh-com",
-      "url": "https://hub.ddayh.com",
+      "id": "jiashu-1win-eu-org",
+      "url": "https://jiashu.1win.eu.org",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 151
+      "latency_ms": 152
     },
     {
       "id": "gh-404cafe-fun",
       "url": "https://gh.404cafe.fun",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 167
-    },
-    {
-      "id": "gh-proxy-gdpicp-top",
-      "url": "https://gh-proxy.gdpicp.top",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 172
+      "latency_ms": 168
     }
   ]
 }
