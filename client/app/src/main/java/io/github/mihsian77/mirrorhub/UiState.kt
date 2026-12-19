@@ -18,6 +18,8 @@ data class NodeRow(
     val capabilities: List<String> = emptyList(),
     val ok: Boolean? = null,
     val error: String? = null,
+    /** 快照里的延迟，和本机实测分开存，切换排序时能对上 */
+    val poolLatencyMs: Int? = null,
 )
 
 data class HistoryRow(
@@ -74,6 +76,9 @@ data class UiState(
     val nodeCap: String? = null,
     val nodeQuery: String = "",
     val probeDone: Int = 0,
+    val lastProbeAt: Long? = null,
+    /** 节点排序：local = 本机实测延迟，snapshot = 快照延迟 */
+    val nodeSort: String = "local",
     val downloading: Boolean = false,
     val downloadName: String? = null,
     val progressBytes: Long = 0,

@@ -192,9 +192,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .map { c ->
                 val p = prev[c.id]
                 NodeRow(
-                    c.id, c.url, c.urlTemplate,
-                    if (p?.ok != null) p.latencyMs else c.latencyMs,
-                    c.capabilities, p?.ok, p?.error,
+                    id = c.id,
+                    url = c.url,
+                    urlTemplate = c.urlTemplate,
+                    latencyMs = if (p?.ok != null) p.latencyMs else c.latencyMs,
+                    capabilities = c.capabilities,
+                    ok = p?.ok,
+                    error = p?.error,
+                    poolLatencyMs = c.latencyMs,
                 )
             }
         val at = PoolRefresh.updatedAt(text)
@@ -294,7 +299,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
             } ?: return@launch
             val rows = BootstrapLoader.probeOrder(loaded.nodes).map {
-                NodeRow(it.id, it.url, it.urlTemplate, it.latencyMs, listOf("raw"))
+                NodeRow(
+                    id = it.id,
+                    url = it.url,
+                    urlTemplate = it.urlTemplate,
+                    latencyMs = it.latencyMs,
+                    capabilities = listOf("raw"),
+                    poolLatencyMs = it.latencyMs,
+                )
             }
             _state.update { it.copy(nodes = rows) }
         }
@@ -328,6 +340,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNodeQuery(q: String) {
         _state.update { it.copy(nodeQuery = q) }
+    }
+
+    fun setNodeSort(sort: String) {
+        _state.update { it.copy(nodeSort = sort) }
     }
 
     /** failedOnly=true 只重测上次失败的，换个网络环境后不用全量再跑一遍 */
@@ -372,7 +388,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 _state.update { s ->
-                    s.copy(probing = false, nodes = sortNodes(s.nodes))
+                    s.copy(
+                        probing = false,
+                        lastProbeAt = System.currentTimeMillis(),
+                        nodes = sortNodes(s.nodes),
+                    )
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
@@ -573,7 +593,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAuthor(name: String) {
-        _state.update { it.copy(authorView = AuthorView(name = name, loading = true)) }
+        // 从仓库页点作者进来时 repoView 还挂着，页面分支会一直停在仓库页，进作者页前先清掉
+        _state.update { it.copy(authorView = AuthorView(name = name, loading = true), repoView = null) }
         viewModelScope.launch {
             val page = withContext(Dispatchers.IO) {
                 GitHubApi.ownerReposPaged(name, endpoints, token())
