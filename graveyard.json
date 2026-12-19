@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-19T03:58:14Z",
+  "updated_at": "2026-12-19T11:32:58Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -91942,6 +91942,57 @@
       "removed_at": "2026-12-19T03:58:14Z",
       "reason": "连续 28 次测速失败",
       "first_failed_at": "2026-12-05T06:11:53Z"
+    },
+    {
+      "id": "api-gitcode-com",
+      "name": "Api",
+      "url": "https://api.gitcode.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-12-05T06:09:51Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-19T11:32:58Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "raw-gitcode-com",
+      "name": "Raw",
+      "url": "https://raw.gitcode.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-12-05T06:09:51Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-19T11:32:58Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "raw-giteeusercontent-com",
+      "name": "Raw",
+      "url": "https://raw.giteeusercontent.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-12-05T06:09:51Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-19T11:32:58Z",
+      "reason": "待验证超期 14 天未通过内容校验"
     }
   ]
 }
