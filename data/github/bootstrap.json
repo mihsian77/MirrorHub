@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
-  "updated_at": "2026-12-19T11:32:58Z",
+  "updated_at": "2026-12-19T16:34:30Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -16,49 +16,49 @@
       "id": "edgeone-gh-proxy-org",
       "url": "https://edgeone.gh-proxy.org",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 74
-    },
-    {
-      "id": "git-820828-xyz",
-      "url": "https://git.820828.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 137
-    },
-    {
-      "id": "edgeone-gh-proxy-com",
-      "url": "https://edgeone.gh-proxy.com",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 139
-    },
-    {
-      "id": "github-boringhex-top",
-      "url": "https://github.boringhex.top",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 142
+      "latency_ms": 70
     },
     {
       "id": "gp-871201-xyz",
       "url": "https://gp.871201.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 143
+      "latency_ms": 124
+    },
+    {
+      "id": "edgeone-gh-proxy-com",
+      "url": "https://edgeone.gh-proxy.com",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 127
+    },
+    {
+      "id": "github-boringhex-top",
+      "url": "https://github.boringhex.top",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 131
+    },
+    {
+      "id": "git-820828-xyz",
+      "url": "https://git.820828.xyz",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 132
     },
     {
       "id": "github-ihnic-com",
       "url": "https://github.ihnic.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 150
-    },
-    {
-      "id": "jiashu-1win-eu-org",
-      "url": "https://jiashu.1win.eu.org",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 163
+      "latency_ms": 139
     },
     {
       "id": "gh-404cafe-fun",
       "url": "https://gh.404cafe.fun",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 164
+      "latency_ms": 147
+    },
+    {
+      "id": "gh-proxy-gdpicp-top",
+      "url": "https://gh-proxy.gdpicp.top",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 167
     }
   ]
 }

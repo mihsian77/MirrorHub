@@ -1,7 +1,7 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-19T11:32:58Z",
-  "total_nodes": 89,
+  "updated_at": "2026-12-19T16:34:30Z",
+  "total_nodes": 90,
   "categories": {
     "universal_proxy": {
       "description": "通用前缀式代理，URL前加域名，支持release/archive/blob/raw/clone",
@@ -1054,6 +1054,19 @@
           "id": "gh-linkseek-net-cn",
           "name": "Gh",
           "url": "https://gh.linkseek.net.cn",
+          "supports": [
+            "release",
+            "archive",
+            "blob",
+            "raw",
+            "clone"
+          ],
+          "source": "auto_sync"
+        },
+        {
+          "id": "hk-gh-proxy-org",
+          "name": "Hk",
+          "url": "https://hk.gh-proxy.org",
           "supports": [
             "release",
             "archive",

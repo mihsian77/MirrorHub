@@ -16,11 +16,11 @@
 
 > 🌐 网页版可以贴链接直接生成加速地址、看节点看板、按仓库拉近期产物：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **2026-12-19T11:32:58Z**，定时刷新。当前 ✅ **71** 通过校验 / ⚠️ **17** 不稳定 / ⚰️ **5414** 已失效归档。页面会提示数据是否已经陈旧。
+> 📊 数据自动更新于 **2026-12-19T16:34:30Z**，定时刷新。当前 ✅ **69** 通过校验 / ⚠️ **20** 不稳定 / ⚰️ **5414** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
-- **89 个节点**，4 大分类，榜单内节点均通过内容校验
+- **90 个节点**，4 大分类，榜单内节点均通过内容校验
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
@@ -33,113 +33,114 @@
 
 | # | 延迟 | 名称 | 带宽 | 地址 | 分类 |
 |---|------|------|------|------|
-| 1 | 54ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
-| 2 | 74ms | Edgeone | 3.12 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
-| 3 | 85ms | Axisnow | 3.37 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
-| 4 | 90ms | V6 | 3.57 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
-| 5 | 94ms | Cdn | 2.98 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
-| 6 | 103ms | V4 | 2.28 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
-| 7 | 130ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
-| 8 | 137ms | Git | 3.01 MB/s | `https://git.820828.xyz` | 通用代理 |
-| 9 | 139ms | Edgeone | 2.15 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
-| 10 | 142ms | Github | 2.68 MB/s | `https://github.boringhex.top` | 通用代理 |
-| 11 | 143ms | Gp | 3.07 MB/s | `https://gp.871201.xyz` | 通用代理 |
-| 12 | 144ms | Cdn | 2.06 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
-| 13 | 144ms | Git | 2.25 MB/s | `https://git.951959483.xyz` | 通用代理 |
-| 14 | 146ms | Github | 3.1 MB/s | `https://github.880824.xyz` | 通用代理 |
-| 15 | 150ms | Github | 3.31 MB/s | `https://github.ihnic.com` | 通用代理 |
-| 16 | 150ms | Hub | 3.15 MB/s | `https://hub.ddayh.com` | 通用代理 |
-| 17 | 154ms | Gh | 2.17 MB/s | `https://gh.996986.xyz` | 通用代理 |
-| 18 | 154ms | Ghproxy | - | `https://ghproxy.imciel.com` | 通用代理 |
-| 19 | 155ms | Github | 3.3 MB/s | `https://github.788787.xyz` | 通用代理 |
-| 20 | 161ms | GH-Proxy | 2.85 MB/s | `https://gh-proxy.com` | 通用代理 |
-| 21 | 162ms | Hk | 1.71 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
-| 22 | 163ms | Gh | 2.8 MB/s | `https://gh.198962.xyz` | 通用代理 |
-| 23 | 163ms | Ghproxy | 2.57 MB/s | `https://ghproxy.xzhouqd.com` | 通用代理 |
-| 24 | 163ms | Jiashu | 3.34 MB/s | `https://jiashu.1win.eu.org` | 通用代理 |
-| 25 | 164ms | Gh | 3.21 MB/s | `https://gh.404cafe.fun` | 通用代理 |
-| 26 | 166ms | Proxy | 3.0 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
-| 27 | 173ms | GH-Proxy Org | 2.89 MB/s | `https://gh-proxy.org` | 通用代理 |
-| 28 | 174ms | GH Monlor | 1.91 MB/s | `https://gh.monlor.com` | 通用代理 |
-| 29 | 174ms | Gh-proxy | 2.55 MB/s | `https://gh-proxy.gdpicp.top` | 通用代理 |
-| 30 | 190ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
-| 31 | 197ms | Github | 2.96 MB/s | `https://github.mlmle.cn` | 通用代理 |
-| 32 | 208ms | FastGit CC | 1.75 MB/s | `https://fastgit.cc` | 通用代理 |
-| 33 | 212ms | Gh | 2.56 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
-| 34 | 214ms | Gh | 0.6 MB/s | `https://gh.223456.xyz` | 通用代理 |
-| 35 | 222ms | Github | 2.88 MB/s | `https://github.crdz.eu.org` | 通用代理 |
-| 36 | 223ms | Getgit | 2.0 MB/s | `https://getgit.love8yun.eu.org` | 通用代理 |
-| 37 | 226ms | Ggg | 2.82 MB/s | `https://ggg.clwap.dpdns.org` | 通用代理 |
-| 38 | 226ms | Tvv | 2.44 MB/s | `https://tvv.tw` | 通用代理 |
-| 39 | 230ms | V6 | 2.0 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
-| 40 | 241ms | CrashMC CDN | 2.12 MB/s | `https://cdn.crashmc.com` | 通用代理 |
-| 41 | 242ms | Github | 2.85 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
-| 42 | 243ms | Gh | 2.71 MB/s | `https://gh.linkseek.net.cn` | 通用代理 |
-| 43 | 256ms | Github | 2.77 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
-| 44 | 257ms | Sina | 0.72 MB/s | `https://sina.dev` | 通用代理 |
-| 45 | 264ms | Ghproxy | 0.55 MB/s | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
-| 46 | 282ms | Github | 0.38 MB/s | `https://github.cnxiaobai.com` | 通用代理 |
-| 47 | 302ms | Ghproxy | 0.75 MB/s | `https://ghproxy.vip` | 通用代理 |
-| 48 | 303ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
-| 49 | 316ms | Ghproxy | 0.93 MB/s | `https://ghproxy.stevenzxs.cn` | 通用代理 |
-| 50 | 320ms | Github-proxy | 3.03 MB/s | `https://github-proxy.memory-echoes.cn` | 通用代理 |
-| 51 | 332ms | Fastfile | 1.93 MB/s | `https://fastfile.asfd.cn` | 通用代理 |
-| 52 | 341ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
-| 53 | 360ms | Proxy | 1.54 MB/s | `https://proxy.gitwarp.top` | 通用代理 |
-| 54 | 387ms | Hub | 0.44 MB/s | `https://hub.glowp.xyz` | 通用代理 |
-| 55 | 404ms | GHProxy Net | - | `https://ghproxy.net` | 通用代理 |
-| 56 | 416ms | YYLX Git | 0.5 MB/s | `https://git.yylx.win` | 通用代理 |
-| 57 | 472ms | Proxy | - | `https://proxy.vvvv.ee` | 通用代理 |
-| 58 | 578ms | Gh | 0.67 MB/s | `https://gh.39.al` | 通用代理 |
-| 59 | 586ms | Gh | 1.39 MB/s | `https://gh.sixyin.com` | 通用代理 |
-| 60 | 609ms | Free | - | `https://free.cn.eu.org` | 通用代理 |
-| 61 | 610ms | Gh | 0.33 MB/s | `https://gh.dpik.top` | 通用代理 |
-| 62 | 658ms | Ednovas Mirror | 0.1 MB/s | `https://github.ednovas.xyz` | 通用代理 |
-| 63 | 681ms | KKGitHub | - | `https://kkgithub.com` | 网页镜像 |
-| 64 | 692ms | Github | 0.31 MB/s | `https://github.xxlab.tech` | 通用代理 |
-| 65 | 796ms | Gitproxy | 0.18 MB/s | `https://gitproxy.127731.xyz` | 通用代理 |
-| 66 | 873ms | Ghproxy | 0.26 MB/s | `https://ghproxy.053000.xyz` | 通用代理 |
-| 67 | 937ms | GH Nxnow | 0.01 MB/s | `https://gh.nxnow.top` | 通用代理 |
-| 68 | 940ms | Git | 0.11 MB/s | `https://git.669966.xyz` | 通用代理 |
-| 69 | 1011ms | G | 0.17 MB/s | `https://g.blfrp.cn` | 通用代理 |
-| 70 | 1612ms | Wget | 0.04 MB/s | `https://wget.la` | 通用代理 |
-| 71 | 3315ms | GHProxy MonkeyRay | 0.07 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
-| 72 | 3459ms | GitClone | - | `https://gitclone.com` | Clone 专用 |
+| 1 | 50ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
+| 2 | 58ms | Hk | 3.14 MB/s | `https://hk.gh-proxy.org` | 通用代理 |
+| 3 | 70ms | Edgeone | 3.01 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
+| 4 | 78ms | V6 | 3.88 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
+| 5 | 80ms | Axisnow | 2.69 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
+| 6 | 92ms | Cdn | 2.35 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
+| 7 | 96ms | V4 | 3.0 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
+| 8 | 124ms | Gp | 3.12 MB/s | `https://gp.871201.xyz` | 通用代理 |
+| 9 | 127ms | Edgeone | 1.58 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
+| 10 | 128ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
+| 11 | 131ms | Github | 2.52 MB/s | `https://github.boringhex.top` | 通用代理 |
+| 12 | 132ms | Git | 3.03 MB/s | `https://git.820828.xyz` | 通用代理 |
+| 13 | 132ms | Git | 3.03 MB/s | `https://git.951959483.xyz` | 通用代理 |
+| 14 | 135ms | Cdn | 1.63 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
+| 15 | 135ms | Github | 2.99 MB/s | `https://github.880824.xyz` | 通用代理 |
+| 16 | 139ms | Github | 2.73 MB/s | `https://github.ihnic.com` | 通用代理 |
+| 17 | 143ms | Ghproxy | - | `https://ghproxy.imciel.com` | 通用代理 |
+| 18 | 144ms | Gh | 2.59 MB/s | `https://gh.198962.xyz` | 通用代理 |
+| 19 | 146ms | Hub | 2.96 MB/s | `https://hub.ddayh.com` | 通用代理 |
+| 20 | 147ms | Gh | 2.8 MB/s | `https://gh.404cafe.fun` | 通用代理 |
+| 21 | 147ms | Gh | 3.2 MB/s | `https://gh.996986.xyz` | 通用代理 |
+| 22 | 149ms | Github | 2.56 MB/s | `https://github.788787.xyz` | 通用代理 |
+| 23 | 152ms | Ghproxy | 2.98 MB/s | `https://ghproxy.xzhouqd.com` | 通用代理 |
+| 24 | 159ms | Hk | 1.36 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
+| 25 | 162ms | Proxy | 2.49 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
+| 26 | 165ms | GH-Proxy | 1.77 MB/s | `https://gh-proxy.com` | 通用代理 |
+| 27 | 165ms | GH-Proxy Org | 1.72 MB/s | `https://gh-proxy.org` | 通用代理 |
+| 28 | 167ms | Gh-proxy | 2.27 MB/s | `https://gh-proxy.gdpicp.top` | 通用代理 |
+| 29 | 172ms | GH Monlor | 1.24 MB/s | `https://gh.monlor.com` | 通用代理 |
+| 30 | 186ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
+| 31 | 189ms | Github | 2.87 MB/s | `https://github.mlmle.cn` | 通用代理 |
+| 32 | 191ms | Getgit | 2.66 MB/s | `https://getgit.love8yun.eu.org` | 通用代理 |
+| 33 | 192ms | Gh | 2.54 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
+| 34 | 196ms | V6 | 2.49 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
+| 35 | 198ms | FastGit CC | 1.15 MB/s | `https://fastgit.cc` | 通用代理 |
+| 36 | 204ms | CrashMC CDN | 1.44 MB/s | `https://cdn.crashmc.com` | 通用代理 |
+| 37 | 204ms | Github | 2.48 MB/s | `https://github.crdz.eu.org` | 通用代理 |
+| 38 | 204ms | Tvv | 2.15 MB/s | `https://tvv.tw` | 通用代理 |
+| 39 | 206ms | Gh | 1.0 MB/s | `https://gh.223456.xyz` | 通用代理 |
+| 40 | 216ms | Ggg | 2.68 MB/s | `https://ggg.clwap.dpdns.org` | 通用代理 |
+| 41 | 224ms | Github | 3.35 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
+| 42 | 226ms | Gh | 1.6 MB/s | `https://gh.linkseek.net.cn` | 通用代理 |
+| 43 | 227ms | Github | 3.14 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
+| 44 | 246ms | Ghproxy | 0.79 MB/s | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
+| 45 | 254ms | Sina | 0.97 MB/s | `https://sina.dev` | 通用代理 |
+| 46 | 270ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
+| 47 | 271ms | Github | 0.44 MB/s | `https://github.cnxiaobai.com` | 通用代理 |
+| 48 | 293ms | Fastfile | 1.8 MB/s | `https://fastfile.asfd.cn` | 通用代理 |
+| 49 | 305ms | Ghproxy | 1.14 MB/s | `https://ghproxy.vip` | 通用代理 |
+| 50 | 312ms | Ghproxy | 0.73 MB/s | `https://ghproxy.stevenzxs.cn` | 通用代理 |
+| 51 | 318ms | Github-proxy | 2.69 MB/s | `https://github-proxy.memory-echoes.cn` | 通用代理 |
+| 52 | 340ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
+| 53 | 389ms | Hub | - | `https://hub.glowp.xyz` | 通用代理 |
+| 54 | 403ms | YYLX Git | 0.61 MB/s | `https://git.yylx.win` | 通用代理 |
+| 55 | 408ms | GHProxy Net | 0.02 MB/s | `https://ghproxy.net` | 通用代理 |
+| 56 | 420ms | Proxy | 1.54 MB/s | `https://proxy.gitwarp.top` | 通用代理 |
+| 57 | 527ms | Gh | 0.73 MB/s | `https://gh.dpik.top` | 通用代理 |
+| 58 | 536ms | Gh | 0.7 MB/s | `https://gh.39.al` | 通用代理 |
+| 59 | 563ms | Gh | 1.22 MB/s | `https://gh.sixyin.com` | 通用代理 |
+| 60 | 581ms | Free | - | `https://free.cn.eu.org` | 通用代理 |
+| 61 | 675ms | Github | 0.31 MB/s | `https://github.xxlab.tech` | 通用代理 |
+| 62 | 680ms | KKGitHub | - | `https://kkgithub.com` | 网页镜像 |
+| 63 | 830ms | Gitproxy | 0.23 MB/s | `https://gitproxy.127731.xyz` | 通用代理 |
+| 64 | 878ms | Ghproxy | 0.25 MB/s | `https://ghproxy.053000.xyz` | 通用代理 |
+| 65 | 1002ms | Git | 0.1 MB/s | `https://git.669966.xyz` | 通用代理 |
+| 66 | 1007ms | G | 0.2 MB/s | `https://g.blfrp.cn` | 通用代理 |
+| 67 | 1012ms | GH Nxnow | 0.02 MB/s | `https://gh.nxnow.top` | 通用代理 |
+| 68 | 1491ms | Wget | 0.03 MB/s | `https://wget.la` | 通用代理 |
+| 69 | 3125ms | GHProxy MonkeyRay | 0.07 MB/s | `https://ghproxy.monkeyray.net` | 通用代理 |
+| 70 | 3500ms | GitClone | - | `https://gitclone.com` | Clone 专用 |
 
 
-### ⚠️ 不稳定节点（17 个）
+### ⚠️ 不稳定节点（20 个）
 
 最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
 | 节点 | 连续失败 |
 |------|---------|
-| Ghproxy (`ghproxy-it`) | 24 次 |
-| Gh (`gh-chjina-com`) | 16 次 |
-| Ghm (`ghm-078465-xyz`) | 12 次 |
-| Ghproxy (`ghproxy-sakuramoe-dev`) | 11 次 |
-| Github (`github-dpik-top`) | 11 次 |
-| GHFast (`ghfast-top`) | 10 次 |
-| Gh (`gh-ddlc-top`) | 10 次 |
-| Ghproxy (`ghproxy-cxkpro-top`) | 10 次 |
-| Cfkua (`cfkua-wokaotianshi-eu-org`) | 4 次 |
-| Gh (`gh-noki-icu`) | 3 次 |
-| Gh (`gh-noki-eu-org`) | 3 次 |
-| Proxy (`proxy-yaoyaoling-net`) | 2 次 |
-| GHFile Geekertao (`ghfile-geekertao-top`) | 1 次 |
-| Gh (`gh-idayer-com`) | 1 次 |
-| Ghp (`ghp-keleyaa-com`) | 1 次 |
-| Gitproxy (`gitproxy-mrhjx-cn`) | 1 次 |
-| Cors (`cors-isteed-cc`) | 1 次 |
+| Ghproxy (`ghproxy-it`) | 25 次 |
+| Gh (`gh-chjina-com`) | 17 次 |
+| Ghm (`ghm-078465-xyz`) | 13 次 |
+| Ghproxy (`ghproxy-sakuramoe-dev`) | 12 次 |
+| Github (`github-dpik-top`) | 12 次 |
+| GHFast (`ghfast-top`) | 11 次 |
+| Gh (`gh-ddlc-top`) | 11 次 |
+| Ghproxy (`ghproxy-cxkpro-top`) | 11 次 |
+| Cfkua (`cfkua-wokaotianshi-eu-org`) | 5 次 |
+| Gh (`gh-noki-icu`) | 4 次 |
+| Gh (`gh-noki-eu-org`) | 4 次 |
+| Proxy (`proxy-yaoyaoling-net`) | 3 次 |
+| GHFile Geekertao (`ghfile-geekertao-top`) | 2 次 |
+| Gh (`gh-idayer-com`) | 2 次 |
+| Ghp (`ghp-keleyaa-com`) | 2 次 |
+| Gitproxy (`gitproxy-mrhjx-cn`) | 2 次 |
+| Cors (`cors-isteed-cc`) | 2 次 |
+| Ednovas Mirror (`github-ednovas-xyz`) | 1 次 |
+| Proxy (`proxy-vvvv-ee`) | 1 次 |
+| Jiashu (`jiashu-1win-eu-org`) | 1 次 |
 
 ## 节点分类
 
 | 分类 | 数量 | 用途 |
 |------|------|------|
-| `universal_proxy` | 82 | 通用，支持 release/archive/blob/raw/clone |
+| `universal_proxy` | 83 | 通用，支持 release/archive/blob/raw/clone |
 | `web_mirror` | 1 | GitHub 网页完整镜像，可直接浏览 |
 | `clone_specialized` | 1 | 仅 git clone 加速 |
 | `cdn_raw` | 5 | CDN 加速，仅 raw/blob 小文件 |
-| **合计** | **89** | |
+| **合计** | **90** | |
 
 已失效节点历史档案见 [graveyard.json](graveyard.json)（5414 个）。
 
