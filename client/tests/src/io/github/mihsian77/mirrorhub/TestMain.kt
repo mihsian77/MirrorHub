@@ -173,11 +173,16 @@ fun main() {
 
     // 仓库信息解析
     val info = GitHubApi.parseRepoInfo(
-        json.parseToJsonElement("""{"full_name":"a/b","description":"d","stargazers_count":7,"pushed_at":"2026-12-01T00:00:00Z"}"""),
+        json.parseToJsonElement("""{"full_name":"a/b","description":"d","stargazers_count":7,"pushed_at":"2026-12-01T00:00:00Z","language":"Kotlin","license":{"spdx_id":"MIT"},"forks_count":3,"fork":true,"default_branch":"main"}"""),
         "a/b",
     )
     eq("info.name", "a/b", info?.fullName)
     eq("info.stars", 7, info?.stars)
+    eq("info.lang", "Kotlin", info?.language)
+    eq("info.license", "MIT", info?.license)
+    eq("info.forks", 3, info?.forks)
+    eq("info.fork", true, info?.isFork)
+    eq("info.branch", "main", info?.defaultBranch)
     eq("info.bad", null, GitHubApi.parseRepoInfo(json.parseToJsonElement("[]"), "a/b"))
 
     // 节点池快照：新鲜度、可用性、新旧取舍

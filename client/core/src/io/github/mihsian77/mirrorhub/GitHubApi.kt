@@ -82,6 +82,11 @@ object GitHubApi {
         val description: String?,
         val stars: Int,
         val pushedAt: String?,
+        val language: String? = null,
+        val license: String? = null,
+        val forks: Int = 0,
+        val isFork: Boolean = false,
+        val defaultBranch: String? = null,
     )
 
     /** 一个版本行：Release 的带资产，只有 tag 的带源码包地址。 */
@@ -309,6 +314,13 @@ object GitHubApi {
             description = o["description"]?.jsonPrimitive?.contentOrNull,
             stars = o["stargazers_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
             pushedAt = o["pushed_at"]?.jsonPrimitive?.contentOrNull,
+            language = o["language"]?.jsonPrimitive?.contentOrNull,
+            license = runCatching {
+                o["license"]?.jsonObject?.get("spdx_id")?.jsonPrimitive?.contentOrNull
+            }.getOrNull(),
+            forks = o["forks_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+            isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
+            defaultBranch = o["default_branch"]?.jsonPrimitive?.contentOrNull,
         )
     }
 
