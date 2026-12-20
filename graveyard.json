@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-19T20:54:52Z",
+  "updated_at": "2026-12-20T11:42:04Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -92009,6 +92009,40 @@
       "added_at": "2026-12-05T19:54:25Z",
       "source": "auto_sync",
       "removed_at": "2026-12-19T20:54:52Z",
+      "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "ghproxy-it",
+      "name": "Ghproxy",
+      "url": "https://ghproxy.it",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-20T11:42:04Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-12-07T07:14:08Z"
+    },
+    {
+      "id": "github-state-mirror-pazer-io",
+      "name": "Github-state-mirror",
+      "url": "https://github-state-mirror.pazer.io",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "category": "universal_proxy",
+      "added_at": "2026-12-06T05:55:51Z",
+      "source": "auto_sync",
+      "removed_at": "2026-12-20T11:42:04Z",
       "reason": "待验证超期 14 天未通过内容校验"
     }
   ]
