@@ -16,8 +16,8 @@
     "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
     "api": "{node}/https://api.github.com/{path}"
   },
-  "total_verified": 29,
-  "distinct_domains": 19,
+  "total_verified": 28,
+  "distinct_domains": 18,
   "total_online": 20,
   "nodes": [
     {
@@ -135,21 +135,6 @@
       "category": "universal_proxy",
       "latency_ms": 130,
       "bandwidth_mbps": 6.01,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true
-    },
-    {
-      "id": "ghproxy-imciel-com",
-      "name": "Ghproxy",
-      "domain": "ghproxy.imciel.com",
-      "apex": "imciel.com",
-      "category": "universal_proxy",
-      "latency_ms": 136,
-      "bandwidth_mbps": null,
       "capabilities": [
         "raw",
         "release",
@@ -315,6 +300,22 @@
       "category": "universal_proxy",
       "latency_ms": 67,
       "bandwidth_mbps": 5.12,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone",
+        "api"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cdn-gh-proxy-com",
+      "name": "Cdn",
+      "domain": "cdn.gh-proxy.com",
+      "apex": "gh-proxy.com",
+      "category": "universal_proxy",
+      "latency_ms": 120,
+      "bandwidth_mbps": 3.16,
       "capabilities": [
         "raw",
         "release",
