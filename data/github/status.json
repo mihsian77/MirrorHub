@@ -1,12 +1,12 @@
 {
   "version": "1.0",
-  "checked_at": "2026-12-20T11:42:04Z",
+  "checked_at": "2026-12-20T16:52:59Z",
   "summary": {
     "total": 89,
-    "online": 72,
-    "verified": 71,
+    "online": 73,
+    "verified": 72,
     "unverified_online": 1,
-    "unstable": 17,
+    "unstable": 16,
     "offline": 0,
     "dead": 0,
     "unverified": 0
@@ -14,13 +14,12 @@
   "nodes": {
     "gh-proxy-com": {
       "status": "online",
-      "latency_ms": 143,
-      "avg_latency_ms": 179,
+      "latency_ms": 98,
+      "avg_latency_ms": 173,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        154,
         94,
         156,
         167,
@@ -29,9 +28,10 @@
         236,
         226,
         269,
-        143
+        143,
+        98
       ],
-      "bandwidth_mbps": 2.05,
+      "bandwidth_mbps": 2.18,
       "verified": true,
       "capabilities": [
         "raw",
@@ -39,17 +39,16 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-proxy-org": {
       "status": "online",
-      "latency_ms": 141,
-      "avg_latency_ms": 175,
+      "latency_ms": 98,
+      "avg_latency_ms": 171,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        138,
         79,
         155,
         169,
@@ -58,9 +57,10 @@
         236,
         224,
         266,
-        141
+        141,
+        98
       ],
-      "bandwidth_mbps": 2.3,
+      "bandwidth_mbps": 1.07,
       "verified": true,
       "capabilities": [
         "raw",
@@ -68,17 +68,16 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-net": {
       "status": "online",
-      "latency_ms": 519,
-      "avg_latency_ms": 432,
+      "latency_ms": 510,
+      "avg_latency_ms": 440,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        432,
         482,
         436,
         355,
@@ -87,22 +86,24 @@
         455,
         420,
         417,
-        519
+        519,
+        510
       ],
-      "bandwidth_mbps": null,
+      "bandwidth_mbps": 0.03,
       "verified": true,
       "capabilities": [
-        "raw"
+        "raw",
+        "release"
       ],
       "content_failures": 0,
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghfast-top": {
       "status": "unstable",
       "latency_ms": 259,
       "avg_latency_ms": 251,
-      "consecutive_failures": 14,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 15,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-16T16:44:44Z",
       "history": [
         176,
@@ -128,13 +129,12 @@
     },
     "fastgit-cc": {
       "status": "online",
-      "latency_ms": 94,
-      "avg_latency_ms": 209,
+      "latency_ms": 90,
+      "avg_latency_ms": 198,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        201,
         151,
         257,
         205,
@@ -143,26 +143,26 @@
         257,
         302,
         267,
-        94
+        94,
+        90
       ],
-      "bandwidth_mbps": 3.08,
+      "bandwidth_mbps": 1.55,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-monlor-com": {
       "status": "online",
-      "latency_ms": 84,
-      "avg_latency_ms": 173,
+      "latency_ms": 130,
+      "avg_latency_ms": 168,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        181,
         127,
         210,
         158,
@@ -171,26 +171,26 @@
         222,
         206,
         244,
-        84
+        84,
+        130
       ],
-      "bandwidth_mbps": 1.24,
+      "bandwidth_mbps": 2.69,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-ednovas-xyz": {
-      "status": "unstable",
-      "latency_ms": 403,
-      "avg_latency_ms": 664,
-      "consecutive_failures": 2,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": "2026-12-20T03:47:40Z",
+      "status": "online",
+      "latency_ms": 130,
+      "avg_latency_ms": 634,
+      "consecutive_failures": 0,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": null,
       "history": [
-        429,
         489,
         439,
         278,
@@ -199,24 +199,25 @@
         342,
         441,
         3136,
-        403
+        403,
+        130
       ],
-      "bandwidth_mbps": 0.72,
-      "verified": false,
+      "bandwidth_mbps": 0.22,
+      "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "content_failures": 0,
-      "verified_at": "2026-12-19T20:54:52Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghfile-geekertao-top": {
       "status": "unstable",
       "latency_ms": 594,
       "avg_latency_ms": 611,
-      "consecutive_failures": 1,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 2,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-20T11:42:04Z",
       "history": [
         703,
@@ -242,13 +243,12 @@
     },
     "cdn-crashmc-com": {
       "status": "online",
-      "latency_ms": 139,
-      "avg_latency_ms": 199,
+      "latency_ms": 161,
+      "avg_latency_ms": 193,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        225,
         180,
         207,
         138,
@@ -257,9 +257,10 @@
         205,
         204,
         243,
-        139
+        139,
+        161
       ],
-      "bandwidth_mbps": 1.27,
+      "bandwidth_mbps": 2.16,
       "verified": true,
       "capabilities": [
         "raw",
@@ -267,17 +268,16 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "git-yylx-win": {
       "status": "online",
-      "latency_ms": 196,
-      "avg_latency_ms": 371,
+      "latency_ms": 265,
+      "avg_latency_ms": 343,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        546,
         300,
         424,
         177,
@@ -286,9 +286,10 @@
         517,
         418,
         208,
-        196
+        196,
+        265
       ],
-      "bandwidth_mbps": 1.09,
+      "bandwidth_mbps": 3.31,
       "verified": true,
       "capabilities": [
         "raw",
@@ -296,17 +297,16 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-nxnow-top": {
       "status": "online",
-      "latency_ms": 10792,
-      "avg_latency_ms": 2050,
+      "latency_ms": 10489,
+      "avg_latency_ms": 3054,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        454,
         615,
         878,
         329,
@@ -315,26 +315,26 @@
         1214,
         472,
         650,
-        10792
+        10792,
+        10489
       ],
-      "bandwidth_mbps": 0.02,
+      "bandwidth_mbps": 0.03,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-monkeyray-net": {
       "status": "online",
-      "latency_ms": 2804,
-      "avg_latency_ms": 3308,
+      "latency_ms": 3319,
+      "avg_latency_ms": 3179,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        4618,
         3310,
         2743,
         2905,
@@ -343,26 +343,26 @@
         3216,
         4052,
         3845,
-        2804
+        2804,
+        3319
       ],
-      "bandwidth_mbps": 0.07,
+      "bandwidth_mbps": 0.08,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "kkgithub": {
       "status": "online",
-      "latency_ms": 530,
-      "avg_latency_ms": 650,
+      "latency_ms": 624,
+      "avg_latency_ms": 628,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        845,
         581,
         611,
         709,
@@ -371,7 +371,8 @@
         607,
         609,
         657,
-        530
+        530,
+        624
       ],
       "bandwidth_mbps": null,
       "verified": false,
@@ -380,13 +381,12 @@
     },
     "gitclone-com": {
       "status": "online",
-      "latency_ms": 1641,
-      "avg_latency_ms": 2488,
+      "latency_ms": 2314,
+      "avg_latency_ms": 2544,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        1755,
         1834,
         2344,
         3768,
@@ -395,7 +395,8 @@
         2163,
         3197,
         2413,
-        1641
+        1641,
+        2314
       ],
       "bandwidth_mbps": null,
       "verified": true,
@@ -403,17 +404,16 @@
         "clone"
       ],
       "content_failures": 0,
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jsdelivr-cdn": {
       "status": "online",
-      "latency_ms": 25,
-      "avg_latency_ms": 53,
+      "latency_ms": 29,
+      "avg_latency_ms": 52,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        41,
         46,
         31,
         22,
@@ -422,24 +422,24 @@
         46,
         47,
         59,
-        25
+        25,
+        29
       ],
       "bandwidth_mbps": null,
       "verified": true,
       "capabilities": [
         "raw"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jsdelivr-fastly": {
       "status": "online",
-      "latency_ms": 186,
-      "avg_latency_ms": 237,
+      "latency_ms": 30,
+      "avg_latency_ms": 221,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        192,
         508,
         258,
         25,
@@ -448,24 +448,24 @@
         156,
         573,
         184,
-        186
+        186,
+        30
       ],
       "bandwidth_mbps": null,
       "verified": true,
       "capabilities": [
         "raw"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jsdelivr-gcore": {
       "status": "online",
-      "latency_ms": 140,
-      "avg_latency_ms": 121,
+      "latency_ms": 133,
+      "avg_latency_ms": 123,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        108,
         77,
         128,
         35,
@@ -474,24 +474,24 @@
         211,
         83,
         67,
-        140
+        140,
+        133
       ],
       "bandwidth_mbps": null,
       "verified": true,
       "capabilities": [
         "raw"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jsdelivr-testingcf": {
       "status": "online",
-      "latency_ms": 46,
-      "avg_latency_ms": 167,
+      "latency_ms": 68,
+      "avg_latency_ms": 159,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        150,
         94,
         394,
         51,
@@ -500,24 +500,24 @@
         357,
         42,
         50,
-        46
+        46,
+        68
       ],
       "bandwidth_mbps": null,
       "verified": true,
       "capabilities": [
         "raw"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jsdelivr-originfastly": {
       "status": "online",
-      "latency_ms": 202,
-      "avg_latency_ms": 240,
+      "latency_ms": 222,
+      "avg_latency_ms": 229,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        331,
         357,
         311,
         201,
@@ -526,24 +526,24 @@
         190,
         70,
         172,
-        202
+        202,
+        222
       ],
       "bandwidth_mbps": null,
       "verified": true,
       "capabilities": [
         "raw"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "wget-la": {
       "status": "online",
-      "latency_ms": 992,
-      "avg_latency_ms": 1366,
+      "latency_ms": 1076,
+      "avg_latency_ms": 1363,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        1106,
         833,
         2184,
         2092,
@@ -552,23 +552,24 @@
         2224,
         1199,
         1133,
-        992
+        992,
+        1076
       ],
-      "bandwidth_mbps": 0.05,
+      "bandwidth_mbps": 0.04,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-idayer-com": {
       "status": "unstable",
       "latency_ms": 136,
       "avg_latency_ms": 201,
-      "consecutive_failures": 1,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 2,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-20T11:42:04Z",
       "history": [
         179,
@@ -594,13 +595,12 @@
     },
     "g-blfrp-cn": {
       "status": "online",
-      "latency_ms": 700,
-      "avg_latency_ms": 900,
+      "latency_ms": 826,
+      "avg_latency_ms": 895,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        876,
         625,
         1101,
         999,
@@ -609,26 +609,26 @@
         889,
         627,
         939,
-        700
+        700,
+        826
       ],
-      "bandwidth_mbps": 0.3,
+      "bandwidth_mbps": 0.2,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "getgit-love8yun-eu-org": {
       "status": "online",
-      "latency_ms": 168,
-      "avg_latency_ms": 182,
+      "latency_ms": 223,
+      "avg_latency_ms": 168,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        370,
         116,
         193,
         140,
@@ -637,26 +637,26 @@
         210,
         223,
         118,
-        168
+        168,
+        223
       ],
-      "bandwidth_mbps": 1.35,
+      "bandwidth_mbps": 2.75,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ggg-clwap-dpdns-org": {
       "status": "online",
-      "latency_ms": 78,
-      "avg_latency_ms": 180,
+      "latency_ms": 113,
+      "avg_latency_ms": 172,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        189,
         134,
         165,
         191,
@@ -665,26 +665,26 @@
         185,
         225,
         196,
-        78
+        78,
+        113
       ],
-      "bandwidth_mbps": 1.23,
+      "bandwidth_mbps": 2.09,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-198962-xyz": {
       "status": "online",
-      "latency_ms": 87,
-      "avg_latency_ms": 133,
+      "latency_ms": 114,
+      "avg_latency_ms": 130,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        145,
         117,
         163,
         119,
@@ -693,26 +693,26 @@
         151,
         129,
         136,
-        87
+        87,
+        114
       ],
-      "bandwidth_mbps": 1.41,
+      "bandwidth_mbps": 2.58,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-39-al": {
       "status": "online",
-      "latency_ms": 483,
-      "avg_latency_ms": 509,
+      "latency_ms": 189,
+      "avg_latency_ms": 472,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        559,
         201,
         473,
         674,
@@ -721,26 +721,26 @@
         583,
         567,
         624,
-        483
+        483,
+        189
       ],
-      "bandwidth_mbps": 1.03,
+      "bandwidth_mbps": 1.16,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-996986-xyz": {
       "status": "online",
-      "latency_ms": 100,
-      "avg_latency_ms": 150,
+      "latency_ms": 101,
+      "avg_latency_ms": 144,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        156,
         152,
         170,
         123,
@@ -749,26 +749,26 @@
         211,
         156,
         167,
-        100
+        100,
+        101
       ],
-      "bandwidth_mbps": 4.23,
+      "bandwidth_mbps": 3.18,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-dpik-top": {
       "status": "online",
-      "latency_ms": 434,
-      "avg_latency_ms": 559,
+      "latency_ms": 777,
+      "avg_latency_ms": 606,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        311,
         813,
         843,
         390,
@@ -777,26 +777,26 @@
         201,
         1099,
         475,
-        434
+        434,
+        777
       ],
-      "bandwidth_mbps": 0.67,
+      "bandwidth_mbps": 0.45,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-noki-icu": {
-      "status": "unstable",
-      "latency_ms": 3712,
-      "avg_latency_ms": 824,
-      "consecutive_failures": 7,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": "2026-12-18T21:38:47Z",
+      "status": "online",
+      "latency_ms": 412,
+      "avg_latency_ms": 842,
+      "consecutive_failures": 0,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": null,
       "history": [
-        240,
         371,
         261,
         317,
@@ -805,28 +805,28 @@
         217,
         570,
         1740,
-        3712
+        3712,
+        412
       ],
-      "bandwidth_mbps": 0.16,
-      "verified": false,
+      "bandwidth_mbps": 0.58,
+      "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-18T12:01:31Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "ghproxy-053000-xyz": {
       "status": "online",
-      "latency_ms": 480,
-      "avg_latency_ms": 898,
+      "latency_ms": 665,
+      "avg_latency_ms": 883,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        807,
         778,
         968,
         934,
@@ -835,26 +835,26 @@
         1057,
         1078,
         973,
-        480
+        480,
+        665
       ],
-      "bandwidth_mbps": 0.42,
+      "bandwidth_mbps": 0.35,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-imciel-com": {
       "status": "online",
-      "latency_ms": 57,
-      "avg_latency_ms": 147,
+      "latency_ms": 127,
+      "avg_latency_ms": 138,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        211,
         112,
         124,
         124,
@@ -863,7 +863,8 @@
         175,
         174,
         261,
-        57
+        57,
+        127
       ],
       "bandwidth_mbps": null,
       "verified": true,
@@ -872,18 +873,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "ghproxy-mirror-skybyte-me": {
       "status": "online",
-      "latency_ms": 170,
-      "avg_latency_ms": 231,
+      "latency_ms": 344,
+      "avg_latency_ms": 246,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        192,
         121,
         229,
         306,
@@ -892,23 +892,24 @@
         210,
         233,
         326,
-        170
+        170,
+        344
       ],
-      "bandwidth_mbps": 0.83,
+      "bandwidth_mbps": 0.08,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-sakuramoe-dev": {
       "status": "unstable",
       "latency_ms": 82,
       "avg_latency_ms": 191,
-      "consecutive_failures": 15,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 16,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-16T01:57:13Z",
       "history": [
         175,
@@ -934,13 +935,12 @@
     },
     "ghproxy-xzhouqd-com": {
       "status": "online",
-      "latency_ms": 86,
-      "avg_latency_ms": 150,
+      "latency_ms": 99,
+      "avg_latency_ms": 141,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        185,
         140,
         136,
         154,
@@ -949,24 +949,25 @@
         183,
         140,
         193,
-        86
+        86,
+        99
       ],
-      "bandwidth_mbps": 3.64,
+      "bandwidth_mbps": 2.74,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "git-669966-xyz": {
-      "status": "online",
+      "status": "unstable",
       "latency_ms": 1128,
       "avg_latency_ms": 1058,
-      "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": null,
+      "consecutive_failures": 1,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": "2026-12-20T16:52:59Z",
       "history": [
         963,
         1226,
@@ -980,7 +981,7 @@
         1128
       ],
       "bandwidth_mbps": 0.13,
-      "verified": true,
+      "verified": false,
       "capabilities": [
         "raw",
         "release",
@@ -991,13 +992,12 @@
     },
     "git-820828-xyz": {
       "status": "online",
-      "latency_ms": 105,
-      "avg_latency_ms": 127,
+      "latency_ms": 121,
+      "avg_latency_ms": 125,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        144,
         141,
         180,
         97,
@@ -1006,26 +1006,26 @@
         155,
         129,
         86,
-        105
+        105,
+        121
       ],
-      "bandwidth_mbps": 4.43,
+      "bandwidth_mbps": 2.75,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "git-951959483-xyz": {
       "status": "online",
-      "latency_ms": 86,
-      "avg_latency_ms": 136,
+      "latency_ms": 200,
+      "avg_latency_ms": 140,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        167,
         128,
         151,
         107,
@@ -1034,26 +1034,26 @@
         190,
         151,
         158,
-        86
+        86,
+        200
       ],
-      "bandwidth_mbps": 4.02,
+      "bandwidth_mbps": 2.92,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-1ms-xx-kg": {
       "status": "online",
-      "latency_ms": 97,
-      "avg_latency_ms": 217,
+      "latency_ms": 130,
+      "avg_latency_ms": 208,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        222,
         131,
         385,
         104,
@@ -1062,27 +1062,27 @@
         191,
         209,
         289,
-        97
+        97,
+        130
       ],
-      "bandwidth_mbps": 3.35,
+      "bandwidth_mbps": 2.8,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "github-788787-xyz": {
       "status": "online",
-      "latency_ms": 79,
-      "avg_latency_ms": 156,
+      "latency_ms": 112,
+      "avg_latency_ms": 150,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        170,
         154,
         176,
         150,
@@ -1091,26 +1091,26 @@
         184,
         150,
         231,
-        79
+        79,
+        112
       ],
-      "bandwidth_mbps": 3.47,
+      "bandwidth_mbps": 3.07,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-880824-xyz": {
       "status": "online",
-      "latency_ms": 77,
-      "avg_latency_ms": 129,
+      "latency_ms": 134,
+      "avg_latency_ms": 125,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        175,
         132,
         157,
         127,
@@ -1119,26 +1119,26 @@
         161,
         129,
         149,
-        77
+        77,
+        134
       ],
-      "bandwidth_mbps": 3.44,
+      "bandwidth_mbps": 2.76,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-cnxiaobai-com": {
       "status": "online",
-      "latency_ms": 300,
-      "avg_latency_ms": 238,
+      "latency_ms": 97,
+      "avg_latency_ms": 228,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        195,
         146,
         227,
         276,
@@ -1147,27 +1147,27 @@
         207,
         212,
         232,
-        300
+        300,
+        97
       ],
-      "bandwidth_mbps": 0.78,
+      "bandwidth_mbps": 1.65,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "github-crdz-eu-org": {
       "status": "online",
-      "latency_ms": 81,
-      "avg_latency_ms": 186,
+      "latency_ms": 121,
+      "avg_latency_ms": 178,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        196,
         148,
         210,
         270,
@@ -1176,26 +1176,26 @@
         213,
         204,
         238,
-        81
+        81,
+        121
       ],
-      "bandwidth_mbps": 3.86,
+      "bandwidth_mbps": 2.5,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-ihnic-com": {
       "status": "online",
-      "latency_ms": 78,
-      "avg_latency_ms": 137,
+      "latency_ms": 141,
+      "avg_latency_ms": 135,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        159,
         143,
         116,
         140,
@@ -1204,26 +1204,26 @@
         200,
         138,
         119,
-        78
+        78,
+        141
       ],
-      "bandwidth_mbps": 3.81,
+      "bandwidth_mbps": 2.8,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-lsdfxdk-nyc-mn": {
       "status": "online",
-      "latency_ms": 98,
-      "avg_latency_ms": 196,
+      "latency_ms": 103,
+      "avg_latency_ms": 183,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        224,
         147,
         362,
         241,
@@ -1232,26 +1232,26 @@
         217,
         200,
         170,
-        98
+        98,
+        103
       ],
-      "bandwidth_mbps": 3.32,
+      "bandwidth_mbps": 2.24,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-xxlab-tech": {
       "status": "online",
-      "latency_ms": 353,
-      "avg_latency_ms": 679,
+      "latency_ms": 374,
+      "avg_latency_ms": 662,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        545,
         378,
         611,
         610,
@@ -1260,26 +1260,26 @@
         492,
         689,
         580,
-        353
+        353,
+        374
       ],
-      "bandwidth_mbps": 0.55,
+      "bandwidth_mbps": 0.32,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gp-871201-xyz": {
       "status": "online",
-      "latency_ms": 84,
-      "avg_latency_ms": 120,
+      "latency_ms": 105,
+      "avg_latency_ms": 118,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        128,
         121,
         140,
         110,
@@ -1288,26 +1288,26 @@
         121,
         109,
         156,
-        84
+        84,
+        105
       ],
-      "bandwidth_mbps": 4.13,
+      "bandwidth_mbps": 2.58,
       "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "proxy-yaoyaoling-net": {
-      "status": "unstable",
-      "latency_ms": 5703,
-      "avg_latency_ms": 6605,
-      "consecutive_failures": 1,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": "2026-12-20T11:42:04Z",
+      "status": "online",
+      "latency_ms": 7148,
+      "avg_latency_ms": 6739,
+      "consecutive_failures": 0,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": null,
       "history": [
-        5806,
         5683,
         8326,
         7966,
@@ -1316,26 +1316,26 @@
         6855,
         8117,
         5725,
-        5703
+        5703,
+        7148
       ],
-      "bandwidth_mbps": 0.02,
-      "verified": false,
+      "bandwidth_mbps": 0.03,
+      "verified": true,
       "capabilities": [
         "raw",
         "clone"
       ],
-      "verified_at": "2026-12-20T03:47:40Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "tvv-tw": {
       "status": "online",
-      "latency_ms": 93,
-      "avg_latency_ms": 181,
+      "latency_ms": 112,
+      "avg_latency_ms": 164,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        276,
         138,
         226,
         188,
@@ -1344,9 +1344,10 @@
         198,
         173,
         192,
-        93
+        93,
+        112
       ],
-      "bandwidth_mbps": 2.83,
+      "bandwidth_mbps": 2.1,
       "verified": true,
       "capabilities": [
         "raw",
@@ -1354,18 +1355,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "hk-gh-proxy-com": {
       "status": "online",
-      "latency_ms": 170,
-      "avg_latency_ms": 155,
-      "bandwidth_mbps": 2.17,
+      "latency_ms": 199,
+      "avg_latency_ms": 158,
+      "bandwidth_mbps": 1.47,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        166,
         183,
         157,
         136,
@@ -1374,7 +1374,8 @@
         159,
         125,
         175,
-        170
+        170,
+        199
       ],
       "verified": true,
       "capabilities": [
@@ -1383,17 +1384,16 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "fastfile-asfd-cn": {
       "status": "online",
-      "latency_ms": 108,
-      "avg_latency_ms": 263,
+      "latency_ms": 147,
+      "avg_latency_ms": 245,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        322,
         197,
         271,
         274,
@@ -1402,9 +1402,10 @@
         311,
         232,
         210,
-        108
+        108,
+        147
       ],
-      "bandwidth_mbps": 2.08,
+      "bandwidth_mbps": 1.53,
       "verified": true,
       "capabilities": [
         "raw",
@@ -1412,15 +1413,15 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "proxy-vvvv-ee": {
       "status": "unstable",
       "latency_ms": 553,
       "avg_latency_ms": 472,
       "bandwidth_mbps": null,
-      "consecutive_failures": 4,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 5,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-19T16:34:30Z",
       "history": [
         80,
@@ -1443,14 +1444,13 @@
     },
     "sina-dev": {
       "status": "online",
-      "latency_ms": 162,
-      "avg_latency_ms": 238,
-      "bandwidth_mbps": 1.27,
+      "latency_ms": 95,
+      "avg_latency_ms": 227,
+      "bandwidth_mbps": 3.4,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        202,
         162,
         308,
         427,
@@ -1459,7 +1459,8 @@
         192,
         195,
         223,
-        162
+        162,
+        95
       ],
       "verified": true,
       "capabilities": [
@@ -1469,15 +1470,15 @@
         "api"
       ],
       "content_failures": 0,
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "cfkua-wokaotianshi-eu-org": {
       "status": "unstable",
       "latency_ms": 333,
       "avg_latency_ms": 332,
       "bandwidth_mbps": 1.19,
-      "consecutive_failures": 8,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 9,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-18T12:01:31Z",
       "history": [
         176,
@@ -1503,14 +1504,13 @@
     },
     "v4-gh-proxy-org": {
       "status": "online",
-      "latency_ms": 53,
-      "avg_latency_ms": 98,
-      "bandwidth_mbps": 4.1,
+      "latency_ms": 107,
+      "avg_latency_ms": 95,
+      "bandwidth_mbps": 2.07,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        138,
         212,
         71,
         86,
@@ -1519,7 +1519,8 @@
         82,
         75,
         112,
-        53
+        53,
+        107
       ],
       "verified": true,
       "capabilities": [
@@ -1528,18 +1529,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-223456-xyz": {
       "status": "online",
-      "latency_ms": 155,
-      "avg_latency_ms": 188,
-      "bandwidth_mbps": 1.98,
+      "latency_ms": 123,
+      "avg_latency_ms": 182,
+      "bandwidth_mbps": 2.88,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        181,
         79,
         226,
         235,
@@ -1548,7 +1548,8 @@
         240,
         180,
         240,
-        155
+        155,
+        123
       ],
       "verified": true,
       "capabilities": [
@@ -1556,15 +1557,15 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-ddlc-top": {
       "status": "unstable",
       "latency_ms": 182,
       "avg_latency_ms": 172,
       "bandwidth_mbps": 0.89,
-      "consecutive_failures": 14,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 15,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-16T16:44:44Z",
       "history": [
         250,
@@ -1591,8 +1592,8 @@
       "latency_ms": 105,
       "avg_latency_ms": 281,
       "bandwidth_mbps": 2.9,
-      "consecutive_failures": 15,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 16,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-16T01:57:13Z",
       "history": [
         335,
@@ -1617,14 +1618,13 @@
     },
     "gh-404cafe-fun": {
       "status": "online",
-      "latency_ms": 79,
-      "avg_latency_ms": 153,
-      "bandwidth_mbps": 2.78,
+      "latency_ms": 118,
+      "avg_latency_ms": 152,
+      "bandwidth_mbps": 2.64,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        129,
         136,
         209,
         92,
@@ -1633,7 +1633,8 @@
         149,
         269,
         212,
-        79
+        79,
+        118
       ],
       "verified": true,
       "capabilities": [
@@ -1641,18 +1642,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-noki-eu-org": {
-      "status": "unstable",
-      "latency_ms": 4493,
-      "avg_latency_ms": 902,
-      "bandwidth_mbps": 0.06,
-      "consecutive_failures": 7,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": "2026-12-18T21:38:47Z",
+      "status": "online",
+      "latency_ms": 373,
+      "avg_latency_ms": 897,
+      "bandwidth_mbps": 0.8,
+      "consecutive_failures": 0,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": null,
       "history": [
-        419,
         313,
         312,
         516,
@@ -1661,28 +1661,28 @@
         351,
         457,
         1528,
-        4493
+        4493,
+        373
       ],
-      "verified": false,
+      "verified": true,
       "capabilities": [
         "raw",
         "release",
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-18T12:01:31Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "gh-sixyin-com": {
       "status": "online",
-      "latency_ms": 596,
-      "avg_latency_ms": 615,
-      "bandwidth_mbps": 0.76,
+      "latency_ms": 377,
+      "avg_latency_ms": 592,
+      "bandwidth_mbps": 0.63,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        610,
         368,
         749,
         721,
@@ -1691,7 +1691,8 @@
         589,
         538,
         604,
-        596
+        596,
+        377
       ],
       "verified": true,
       "capabilities": [
@@ -1699,18 +1700,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-vip": {
       "status": "online",
-      "latency_ms": 148,
-      "avg_latency_ms": 260,
-      "bandwidth_mbps": 1.35,
+      "latency_ms": 198,
+      "avg_latency_ms": 256,
+      "bandwidth_mbps": 1.88,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        233,
         149,
         301,
         270,
@@ -1719,7 +1719,8 @@
         253,
         246,
         261,
-        148
+        148,
+        198
       ],
       "verified": true,
       "capabilities": [
@@ -1729,18 +1730,17 @@
         "api"
       ],
       "content_failures": 0,
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "hub-glowp-xyz": {
       "status": "online",
-      "latency_ms": 487,
-      "avg_latency_ms": 409,
-      "bandwidth_mbps": 0.27,
+      "latency_ms": 453,
+      "avg_latency_ms": 410,
+      "bandwidth_mbps": null,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        443,
         442,
         416,
         299,
@@ -1749,7 +1749,8 @@
         442,
         396,
         423,
-        487
+        487,
+        453
       ],
       "verified": true,
       "capabilities": [
@@ -1757,18 +1758,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "cdn-gh-proxy-org": {
       "status": "online",
-      "latency_ms": 52,
-      "avg_latency_ms": 88,
-      "bandwidth_mbps": 4.58,
+      "latency_ms": 99,
+      "avg_latency_ms": 89,
+      "bandwidth_mbps": 2.58,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        93,
         122,
         74,
         93,
@@ -1777,7 +1777,8 @@
         109,
         81,
         117,
-        52
+        52,
+        99
       ],
       "verified": true,
       "capabilities": [
@@ -1786,18 +1787,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "edgeone-gh-proxy-org": {
       "status": "online",
-      "latency_ms": 59,
-      "avg_latency_ms": 84,
-      "bandwidth_mbps": 4.66,
+      "latency_ms": 93,
+      "avg_latency_ms": 85,
+      "bandwidth_mbps": 3.03,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        89,
         76,
         86,
         51,
@@ -1806,7 +1806,8 @@
         73,
         112,
         162,
-        59
+        59,
+        93
       ],
       "verified": true,
       "capabilities": [
@@ -1815,18 +1816,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gitproxy-127731-xyz": {
       "status": "online",
-      "latency_ms": 277,
-      "avg_latency_ms": 895,
-      "bandwidth_mbps": 0.22,
+      "latency_ms": 2994,
+      "avg_latency_ms": 1108,
+      "bandwidth_mbps": 0.17,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        867,
         258,
         1071,
         908,
@@ -1835,7 +1835,8 @@
         1292,
         1464,
         1385,
-        277
+        277,
+        2994
       ],
       "verified": true,
       "capabilities": [
@@ -1844,18 +1845,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-shiina-rimo-cafe": {
       "status": "online",
-      "latency_ms": 81,
-      "avg_latency_ms": 196,
-      "bandwidth_mbps": 3.31,
+      "latency_ms": 121,
+      "avg_latency_ms": 174,
+      "bandwidth_mbps": 2.97,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        334,
         136,
         280,
         207,
@@ -1864,7 +1864,8 @@
         155,
         175,
         296,
-        81
+        81,
+        121
       ],
       "verified": true,
       "capabilities": [
@@ -1872,15 +1873,15 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghm-078465-xyz": {
       "status": "unstable",
       "latency_ms": 339,
       "avg_latency_ms": 258,
       "bandwidth_mbps": 1.89,
-      "consecutive_failures": 16,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 17,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-15T00:39:06Z",
       "history": [
         154,
@@ -1906,14 +1907,13 @@
     },
     "github-boringhex-top": {
       "status": "online",
-      "latency_ms": 74,
-      "avg_latency_ms": 129,
-      "bandwidth_mbps": 3.72,
+      "latency_ms": 99,
+      "avg_latency_ms": 124,
+      "bandwidth_mbps": 2.43,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        155,
         146,
         136,
         100,
@@ -1922,7 +1922,8 @@
         160,
         140,
         156,
-        74
+        74,
+        99
       ],
       "verified": true,
       "capabilities": [
@@ -1930,18 +1931,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "github-mlmle-cn": {
       "status": "online",
-      "latency_ms": 78,
-      "avg_latency_ms": 180,
-      "bandwidth_mbps": 3.69,
+      "latency_ms": 115,
+      "avg_latency_ms": 169,
+      "bandwidth_mbps": 2.7,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        219,
         153,
         169,
         187,
@@ -1950,7 +1950,8 @@
         218,
         196,
         218,
-        78
+        78,
+        115
       ],
       "verified": true,
       "capabilities": [
@@ -1958,18 +1959,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "hub-ddayh-com": {
       "status": "online",
-      "latency_ms": 87,
-      "avg_latency_ms": 142,
-      "bandwidth_mbps": 3.69,
+      "latency_ms": 126,
+      "avg_latency_ms": 138,
+      "bandwidth_mbps": 3.34,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        161,
         167,
         199,
         123,
@@ -1978,7 +1978,8 @@
         181,
         117,
         138,
-        87
+        87,
+        126
       ],
       "verified": true,
       "capabilities": [
@@ -1986,16 +1987,16 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "jiashu-1win-eu-org": {
-      "status": "online",
+      "status": "unstable",
       "latency_ms": 62,
       "avg_latency_ms": 171,
       "bandwidth_mbps": 3.81,
-      "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": null,
+      "consecutive_failures": 1,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": "2026-12-20T16:52:59Z",
       "history": [
         138,
         116,
@@ -2008,7 +2009,7 @@
         213,
         62
       ],
-      "verified": true,
+      "verified": false,
       "capabilities": [
         "raw",
         "release",
@@ -2020,14 +2021,13 @@
     },
     "proxy-baguoyuyan-com": {
       "status": "online",
-      "latency_ms": 78,
-      "avg_latency_ms": 146,
-      "bandwidth_mbps": 1.85,
+      "latency_ms": 118,
+      "avg_latency_ms": 142,
+      "bandwidth_mbps": 2.82,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        163,
         172,
         186,
         121,
@@ -2036,7 +2036,8 @@
         189,
         171,
         140,
-        78
+        78,
+        118
       ],
       "verified": true,
       "capabilities": [
@@ -2044,15 +2045,15 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-chjina-com": {
       "status": "unstable",
       "latency_ms": 207,
       "avg_latency_ms": 184,
       "bandwidth_mbps": 2.17,
-      "consecutive_failures": 20,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 21,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-12T05:11:34Z",
       "history": [
         234,
@@ -2076,13 +2077,13 @@
       "content_failures": 0
     },
     "ghp-keleyaa-com": {
-      "status": "online",
+      "status": "unstable",
       "latency_ms": 82,
       "avg_latency_ms": 139,
       "bandwidth_mbps": 4.58,
-      "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
-      "first_failed_at": null,
+      "consecutive_failures": 1,
+      "last_check": "2026-12-20T16:52:59Z",
+      "first_failed_at": "2026-12-20T16:52:59Z",
       "history": [
         80,
         122,
@@ -2095,7 +2096,7 @@
         234,
         82
       ],
-      "verified": true,
+      "verified": false,
       "capabilities": [
         "raw",
         "release",
@@ -2110,8 +2111,8 @@
       "latency_ms": 211,
       "avg_latency_ms": 196,
       "bandwidth_mbps": 2.75,
-      "consecutive_failures": 1,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 2,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-20T11:42:04Z",
       "history": [
         118,
@@ -2136,14 +2137,13 @@
     },
     "github-proxy-memory-echoes-cn": {
       "status": "online",
-      "latency_ms": 587,
-      "avg_latency_ms": 330,
-      "bandwidth_mbps": 0.65,
+      "latency_ms": 482,
+      "avg_latency_ms": 368,
+      "bandwidth_mbps": 0.5,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        97,
         669,
         334,
         224,
@@ -2152,7 +2152,8 @@
         308,
         393,
         384,
-        587
+        587,
+        482
       ],
       "content_failures": 0,
       "verified": true,
@@ -2162,15 +2163,15 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "ghproxy-cxkpro-top": {
       "status": "unstable",
       "latency_ms": 103,
       "avg_latency_ms": 140,
       "bandwidth_mbps": 2.96,
-      "consecutive_failures": 14,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 15,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-16T16:44:44Z",
       "history": [
         192,
@@ -2194,14 +2195,13 @@
     },
     "ghproxy-stevenzxs-cn": {
       "status": "online",
-      "latency_ms": 357,
-      "avg_latency_ms": 335,
-      "bandwidth_mbps": 0.61,
+      "latency_ms": 512,
+      "avg_latency_ms": 333,
+      "bandwidth_mbps": 0.46,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        534,
         478,
         276,
         357,
@@ -2210,7 +2210,8 @@
         174,
         289,
         260,
-        357
+        357,
+        512
       ],
       "verified": true,
       "capabilities": [
@@ -2218,18 +2219,17 @@
         "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "axisnow-gh-proxy-org": {
       "status": "online",
-      "latency_ms": 49,
+      "latency_ms": 96,
       "avg_latency_ms": 74,
-      "bandwidth_mbps": 4.71,
+      "bandwidth_mbps": 2.67,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        101,
         80,
         76,
         62,
@@ -2238,7 +2238,8 @@
         78,
         65,
         68,
-        49
+        49,
+        96
       ],
       "verified": true,
       "capabilities": [
@@ -2247,18 +2248,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "cdn-gh-proxy-com": {
       "status": "online",
-      "latency_ms": 77,
-      "avg_latency_ms": 137,
-      "bandwidth_mbps": 2.92,
+      "latency_ms": 152,
+      "avg_latency_ms": 135,
+      "bandwidth_mbps": 1.33,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        166,
         215,
         136,
         97,
@@ -2267,7 +2267,8 @@
         119,
         128,
         180,
-        77
+        77,
+        152
       ],
       "verified": true,
       "capabilities": [
@@ -2276,18 +2277,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "edgeone-gh-proxy-com": {
       "status": "online",
-      "latency_ms": 86,
-      "avg_latency_ms": 123,
-      "bandwidth_mbps": 2.69,
+      "latency_ms": 139,
+      "avg_latency_ms": 120,
+      "bandwidth_mbps": 1.24,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        168,
         184,
         125,
         104,
@@ -2296,7 +2296,8 @@
         109,
         96,
         129,
-        86
+        86,
+        139
       ],
       "verified": true,
       "capabilities": [
@@ -2305,18 +2306,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "v6-gh-proxy-com": {
       "status": "online",
-      "latency_ms": 337,
-      "avg_latency_ms": 170,
-      "bandwidth_mbps": 1.01,
+      "latency_ms": 101,
+      "avg_latency_ms": 165,
+      "bandwidth_mbps": 2.38,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        156,
         145,
         113,
         127,
@@ -2325,7 +2325,8 @@
         129,
         126,
         147,
-        337
+        337,
+        101
       ],
       "verified": true,
       "capabilities": [
@@ -2334,18 +2335,17 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "v6-gh-proxy-org": {
       "status": "online",
-      "latency_ms": 43,
-      "avg_latency_ms": 71,
-      "bandwidth_mbps": 5.09,
+      "latency_ms": 55,
+      "avg_latency_ms": 68,
+      "bandwidth_mbps": 4.17,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        89,
         82,
         64,
         85,
@@ -2354,7 +2354,8 @@
         53,
         85,
         71,
-        43
+        43,
+        55
       ],
       "verified": true,
       "capabilities": [
@@ -2363,15 +2364,15 @@
         "clone",
         "api"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "cors-isteed-cc": {
       "status": "unstable",
       "latency_ms": 328,
       "avg_latency_ms": 344,
       "bandwidth_mbps": 1.5,
-      "consecutive_failures": 1,
-      "last_check": "2026-12-20T11:42:04Z",
+      "consecutive_failures": 2,
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": "2026-12-20T11:42:04Z",
       "history": [
         311,
@@ -2395,14 +2396,13 @@
     },
     "proxy-gitwarp-top": {
       "status": "online",
-      "latency_ms": 259,
-      "avg_latency_ms": 369,
-      "bandwidth_mbps": 2.61,
+      "latency_ms": 611,
+      "avg_latency_ms": 403,
+      "bandwidth_mbps": 3.57,
       "consecutive_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        275,
         127,
         580,
         378,
@@ -2411,29 +2411,28 @@
         918,
         320,
         292,
-        259
+        259,
+        611
       ],
       "verified": true,
       "capabilities": [
         "raw",
-        "release",
         "clone"
       ],
-      "verified_at": "2026-12-20T11:42:04Z",
+      "verified_at": "2026-12-20T16:52:59Z",
       "content_failures": 0
     },
     "free-cn-eu-org": {
       "status": "online",
       "verified": true,
-      "latency_ms": 628,
-      "avg_latency_ms": 566,
+      "latency_ms": 690,
+      "avg_latency_ms": 570,
       "bandwidth_mbps": null,
       "consecutive_failures": 0,
       "content_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        655,
         554,
         494,
         571,
@@ -2442,19 +2441,20 @@
         608,
         498,
         518,
-        628
+        628,
+        690
       ],
       "capabilities": [
         "release"
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-proxy-gdpicp-top": {
       "status": "online",
       "verified": true,
-      "latency_ms": 105,
-      "avg_latency_ms": 159,
-      "bandwidth_mbps": 3.32,
+      "latency_ms": 106,
+      "avg_latency_ms": 154,
+      "bandwidth_mbps": 2.79,
       "capabilities": [
         "raw",
         "release",
@@ -2462,10 +2462,9 @@
       ],
       "consecutive_failures": 0,
       "content_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        158,
         171,
         192,
         145,
@@ -2474,16 +2473,17 @@
         218,
         146,
         164,
-        105
+        105,
+        106
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "gh-linkseek-net-cn": {
       "status": "online",
       "verified": true,
-      "latency_ms": 103,
-      "avg_latency_ms": 222,
-      "bandwidth_mbps": 3.0,
+      "latency_ms": 129,
+      "avg_latency_ms": 203,
+      "bandwidth_mbps": 2.82,
       "capabilities": [
         "raw",
         "release",
@@ -2492,10 +2492,9 @@
       ],
       "consecutive_failures": 0,
       "content_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
-        315,
         282,
         401,
         233,
@@ -2504,16 +2503,17 @@
         255,
         189,
         213,
-        103
+        103,
+        129
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     },
     "hk-gh-proxy-org": {
       "status": "online",
       "verified": true,
-      "latency_ms": 51,
-      "avg_latency_ms": 66,
-      "bandwidth_mbps": 5.09,
+      "latency_ms": 103,
+      "avg_latency_ms": 73,
+      "bandwidth_mbps": 3.6,
       "capabilities": [
         "raw",
         "release",
@@ -2522,88 +2522,90 @@
       ],
       "consecutive_failures": 0,
       "content_failures": 0,
-      "last_check": "2026-12-20T11:42:04Z",
+      "last_check": "2026-12-20T16:52:59Z",
       "first_failed_at": null,
       "history": [
         58,
         75,
         80,
-        51
+        51,
+        103
       ],
-      "verified_at": "2026-12-20T11:42:04Z"
+      "verified_at": "2026-12-20T16:52:59Z"
     }
   },
   "sorted_by_latency": [
     "jsdelivr-cdn",
-    "hk-gh-proxy-org",
     "v6-gh-proxy-org",
+    "hk-gh-proxy-org",
     "axisnow-gh-proxy-org",
     "edgeone-gh-proxy-org",
     "cdn-gh-proxy-org",
     "v4-gh-proxy-org",
     "gp-871201-xyz",
-    "jsdelivr-gcore",
     "edgeone-gh-proxy-com",
+    "jsdelivr-gcore",
+    "github-boringhex-top",
     "git-820828-xyz",
     "github-880824-xyz",
-    "github-boringhex-top",
     "gh-198962-xyz",
-    "git-951959483-xyz",
     "github-ihnic-com",
     "cdn-gh-proxy-com",
-    "ghp-keleyaa-com",
-    "hub-ddayh-com",
-    "proxy-baguoyuyan-com",
     "ghproxy-imciel-com",
-    "gh-996986-xyz",
+    "hub-ddayh-com",
+    "git-951959483-xyz",
     "ghproxy-xzhouqd-com",
-    "gh-404cafe-fun",
-    "hk-gh-proxy-com",
+    "proxy-baguoyuyan-com",
+    "gh-996986-xyz",
     "github-788787-xyz",
+    "gh-404cafe-fun",
     "gh-proxy-gdpicp-top",
+    "hk-gh-proxy-com",
     "jsdelivr-testingcf",
-    "v6-gh-proxy-com",
-    "jiashu-1win-eu-org",
-    "gh-monlor-com",
-    "gh-proxy-org",
-    "gh-proxy-com",
-    "ggg-clwap-dpdns-org",
-    "github-mlmle-cn",
     "tvv-tw",
+    "v6-gh-proxy-com",
+    "gh-monlor-com",
     "getgit-love8yun-eu-org",
+    "github-mlmle-cn",
+    "gh-proxy-org",
+    "ggg-clwap-dpdns-org",
+    "gh-proxy-com",
+    "gh-shiina-rimo-cafe",
     "github-crdz-eu-org",
     "gh-223456-xyz",
     "github-lsdfxdk-nyc-mn",
-    "gh-shiina-rimo-cafe",
     "cdn-crashmc-com",
     "fastgit-cc",
-    "github-1ms-xx-kg",
     "gh-linkseek-net-cn",
-    "ghproxy-mirror-skybyte-me",
+    "github-1ms-xx-kg",
     "jsdelivr-fastly",
-    "github-cnxiaobai-com",
     "sina-dev",
+    "github-cnxiaobai-com",
     "jsdelivr-originfastly",
-    "ghproxy-vip",
     "fastfile-asfd-cn",
-    "github-proxy-memory-echoes-cn",
+    "ghproxy-mirror-skybyte-me",
+    "ghproxy-vip",
     "ghproxy-stevenzxs-cn",
-    "proxy-gitwarp-top",
     "git-yylx-win",
+    "github-proxy-memory-echoes-cn",
+    "proxy-gitwarp-top",
     "hub-glowp-xyz",
     "ghproxy-net",
     "gh-39-al",
-    "gh-dpik-top",
     "free-cn-eu-org",
     "gh-sixyin-com",
+    "gh-dpik-top",
+    "github-ednovas-xyz",
     "github-xxlab-tech",
-    "gitproxy-127731-xyz",
+    "gh-noki-icu",
     "ghproxy-053000-xyz",
     "g-blfrp-cn",
-    "git-669966-xyz",
+    "gh-noki-eu-org",
+    "gitproxy-127731-xyz",
     "wget-la",
-    "gh-nxnow-top",
     "gitclone-com",
-    "ghproxy-monkeyray-net"
+    "gh-nxnow-top",
+    "ghproxy-monkeyray-net",
+    "proxy-yaoyaoling-net"
   ]
 }
