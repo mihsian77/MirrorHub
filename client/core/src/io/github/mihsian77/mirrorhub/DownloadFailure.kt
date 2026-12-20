@@ -16,6 +16,14 @@ object DownloadFailure {
         return where + reason
     }
 
+    /** 下载路线用：保留节点名，把错误翻译成人话。 */
+    fun routeLabel(error: String): String {
+        val raw = error.trim()
+        val node = if (raw.contains(": ")) raw.substringBefore(": ").trim() else ""
+        val reason = label(raw)
+        return if (node.isNotBlank()) "$node：$reason" else reason
+    }
+
     /**
      * 多个节点的失败原因汇总：按原因归类，出现最多的排前面。
      * errors 为空时退回 label(fallback, nodesTried)，兼容「没有可用节点」这类没进循环就失败的情况。
@@ -48,6 +56,7 @@ object DownloadFailure {
             rest.startsWith("HTTP 5") -> "节点或上游出错（${code(rest)}）"
             rest.startsWith("HTTP ") -> "节点返回 ${code(rest)}"
             rest == "range_not_satisfiable" -> "断点续传对不上，重下也没成"
+            rest == "sha256_mismatch" -> "文件校验没过（SHA-256 与发布摘要不一致）"
             cls == "SocketTimeoutException" -> "超时，节点没响应"
             cls == "UnknownHostException" -> "域名解析失败，检查网络"
             cls == "SSLHandshakeException" -> "TLS 握手失败"

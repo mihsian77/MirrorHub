@@ -3,10 +3,15 @@ package io.github.mihsian77.mirrorhub
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 data class DownloadResult(
@@ -18,13 +23,18 @@ data class DownloadResult(
     val cancelled: Boolean = false,
     /** 试过的节点数，报错时告诉用户换了几家还是不行 */
     val nodesTried: Int = 0,
-    /** 每个失败节点的原始错误（节点id: 原因），报错时汇总用 */
+    /** 每个失败节点的原始错误（节点id: 原因）；下载成功时也保留，供「下载路线」回看 */
     val errors: List<String> = emptyList(),
+    /** 下载完成后对本地文件实算的 SHA-256（小写十六进制） */
+    val sha256: String? = null,
+    /** 取消后是否留下了可续传的 .part；分块下载取消时会清掉预分配文件，下次重新开始 */
+    val resumable: Boolean = false,
 )
 
 /**
- * 顺序换节点下载：一个节点失败就换下一个，本地已有部分时用 Range 续传。
- * 不做多线程分块——GitHub Release 的镜像节点对 Range 支持参差，分块反而更容易踩坑。
+ * 换节点下载：节点之间顺序尝试，单个节点内可按 Range 多连接分块。
+ * 先发一个 bytes=0-0 探测 Range 支持，支持且文件够大才分块；
+ * 已有 .part 续传、服务器不支持 206、分块失败时都回退到单流逻辑。
  */
 object Downloader {
 
@@ -36,32 +46,18 @@ object Downloader {
     /** 这么久没收到任何数据就收手，失败路径别让用户干等几分钟 */
     private const val DEFAULT_STALL_BUDGET_MS = 120_000L
 
-    fun download(
-        target: GitHubUrl,
-        candidates: List<Candidate>,
-        outFile: File,
-        timeoutMs: Int = 20000,
-        attemptsPerNode: Int = 2,
-        stallBudgetMs: Long = DEFAULT_STALL_BUDGET_MS,
-        onProgress: ((written: Long, total: Long?) -> Unit)? = null,
-        shouldCancel: (() -> Boolean)? = null,
-    ): DownloadResult {
-        if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
-        outFile.parentFile?.mkdirs()
+    /** 低于这个大小不值得拆连接，探针和线程开销比省下的时间多 */
+    private const val MULTI_MIN_BYTES = 1_000_000L
+    private const val MAX_CONNECTIONS = 8
 
-        val errors = mutableListOf<String>()
-        var tried = 0
-        var clientErrorStreak = 0
-        var lastProgressAt = System.currentTimeMillis()
-
-        // 连接和读响应都是阻塞调用，只在循环里查取消标志没用；
-        // 起个守护线程盯着，一取消就把当前连接断开，让阻塞中的调用立刻抛出来
-        val active = AtomicReference<HttpURLConnection?>(null)
-        val done = AtomicBoolean(false)
-        val watcher = if (shouldCancel != null) Thread {
+    /** 当前下载里所有活动连接，取消/分片失败时统一断开 */
+    private class ActiveConnections(private val shouldCancel: (() -> Boolean)?) {
+        private val conns = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        private val done = AtomicBoolean(false)
+        private val watcher: Thread? = if (shouldCancel != null) Thread {
             while (!done.get()) {
                 if (shouldCancel.invoke()) {
-                    active.getAndSet(null)?.disconnect()
+                    abortAll()
                     break
                 }
                 try {
@@ -76,14 +72,66 @@ object Downloader {
             start()
         } else null
 
+        fun attach(conn: HttpURLConnection) {
+            if (shouldCancel?.invoke() == true) throw IOException("cancelled")
+            conns.add(conn)
+            if (shouldCancel?.invoke() == true) throw IOException("cancelled")
+        }
+
+        fun detach(conn: HttpURLConnection) {
+            conns.remove(conn)
+            conn.disconnect()
+        }
+
+        fun isCancelled(): Boolean = shouldCancel?.invoke() == true
+
+        fun abortAll() {
+            conns.forEach { runCatching { it.disconnect() } }
+        }
+
+        fun close() {
+            done.set(true)
+            watcher?.interrupt()
+            abortAll()
+        }
+    }
+
+    fun download(
+        target: GitHubUrl,
+        candidates: List<Candidate>,
+        outFile: File,
+        timeoutMs: Int = 20_000,
+        connectTimeoutMs: Int = minOf(8_000, timeoutMs),
+        attemptsPerNode: Int = 2,
+        stallBudgetMs: Long = DEFAULT_STALL_BUDGET_MS,
+        /** GitHub Release 提供的资产摘要；给了就必须对上，否则删掉重下、换下一个节点 */
+        expectedSha256: String? = null,
+        /** 单个节点内的 Range 连接数；1 表示保持单流，节点不支持 Range 时自动回退 */
+        connections: Int = 1,
+        onProgress: ((written: Long, total: Long?) -> Unit)? = null,
+        shouldCancel: (() -> Boolean)? = null,
+    ): DownloadResult {
+        if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
+        val expectedDigest = FileHash.normalizeSha256(expectedSha256)
+        outFile.parentFile?.mkdirs()
+        val parallel = connections.coerceIn(1, MAX_CONNECTIONS)
+
+        val errors = mutableListOf<String>()
+        var tried = 0
+        var clientErrorStreak = 0
+        val lastProgressAt = AtomicLong(System.currentTimeMillis())
+        val active = ActiveConnections(shouldCancel)
+
         fun cancelled(nodeId: String?) = DownloadResult(
             false, outFile, if (outFile.exists()) outFile.length() else 0, nodeId, "已取消", true, tried,
+            errors = errors.toList(),
+            resumable = outFile.exists() && outFile.length() > 0,
         )
 
         try {
             for (candidate in candidates) {
                 if (shouldCancel?.invoke() == true) return cancelled(null)
-                if (System.currentTimeMillis() - lastProgressAt > stallBudgetMs) break
+                if (System.currentTimeMillis() - lastProgressAt.get() > stallBudgetMs) break
                 tried++
                 var attempts = 0
                 var restarts = 0
@@ -94,11 +142,31 @@ object Downloader {
                     attempts++
                     try {
                         val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
-                        fetchOnce(link, outFile, timeoutMs, active) { written, total ->
-                            lastProgressAt = System.currentTimeMillis()
-                            onProgress?.invoke(written, total)
+                        val existing = if (outFile.exists()) outFile.length() else 0L
+                        val total = if (parallel > 1 && existing == 0L) {
+                            probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
+                        } else null
+                        if (total != null && total >= MULTI_MIN_BYTES) {
+                            fetchMulti(link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active) { written, totalBytes ->
+                                lastProgressAt.set(System.currentTimeMillis())
+                                onProgress?.invoke(written, totalBytes)
+                            }
+                        } else {
+                            fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active) { written, totalBytes ->
+                                lastProgressAt.set(System.currentTimeMillis())
+                                onProgress?.invoke(written, totalBytes)
+                            }
                         }
-                        return DownloadResult(true, outFile, outFile.length(), candidate.id, null, nodesTried = tried)
+                        val digest = FileHash.sha256(outFile)
+                        if (expectedDigest != null && digest != expectedDigest) {
+                            outFile.delete()
+                            nodeError = "${candidate.id}: sha256_mismatch"
+                            break
+                        }
+                        return DownloadResult(
+                            true, outFile, outFile.length(), candidate.id, null,
+                            nodesTried = tried, errors = errors.toList(), sha256 = digest,
+                        )
                     } catch (e: RestartNeeded) {
                         // 服务端不认本地那段（416），文件已删，同一节点重来一次
                         if (restarts++ >= 1) {
@@ -122,9 +190,7 @@ object Downloader {
                 }
             }
         } finally {
-            done.set(true)
-            watcher?.interrupt()
-            active.getAndSet(null)?.disconnect()
+            active.close()
         }
         return DownloadResult(
             false, outFile, if (outFile.exists()) outFile.length() else 0, null,
@@ -132,20 +198,167 @@ object Downloader {
         )
     }
 
+    /**
+     * 用 bytes=0-0 探测节点是否支持 Range。支持返回文件总大小，不支持返回 null。
+     * HTTP 错误照常抛出，让调用方把它记成该节点的失败。
+     */
+    private fun probeRangeTotal(
+        link: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        active: ActiveConnections,
+    ): Long? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = URL(link).openConnection() as HttpURLConnection
+            active.attach(conn)
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.setRequestProperty("Range", "bytes=0-0")
+            val code = conn.responseCode
+            if (code == 206) {
+                val contentRange = conn.getHeaderField("Content-Range").orEmpty()
+                val total = Regex("bytes 0-0/(\\d+)").find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                conn.inputStream.use { it.read() }
+                return total?.takeIf { it > 0 }
+            }
+            if (code in 200..299) return null
+            if (code == 416) return null
+            throw IOException("HTTP $code")
+        } finally {
+            if (conn != null) {
+                active.detach(conn)
+            }
+        }
+    }
+
+    private fun fetchMulti(
+        link: String,
+        out: File,
+        total: Long,
+        connections: Int,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        active: ActiveConnections,
+        onProgress: ((written: Long, total: Long?) -> Unit)?,
+    ) {
+        if (out.exists()) out.delete()
+        RandomAccessFile(out, "rw").use { it.setLength(total) }
+        val chunkSize = ((total + connections - 1) / connections).coerceAtLeast(1)
+        val pool = Executors.newFixedThreadPool(connections) { r ->
+            Thread(r, "mirrorhub-part").apply { isDaemon = true }
+        }
+        val failure = AtomicReference<Throwable?>(null)
+        val written = AtomicLong(0)
+        val progressLock = Any()
+        var reported = 0L
+        fun report(delta: Long) {
+            val sum = written.addAndGet(delta)
+            synchronized(progressLock) {
+                if (sum == total || sum - reported >= 256 * 1024L) {
+                    reported = sum
+                    onProgress?.invoke(sum, total)
+                }
+            }
+        }
+        val futures = (0 until connections).mapNotNull { index ->
+            val start = index * chunkSize
+            if (start >= total) return@mapNotNull null
+            val end = minOf(total - 1, start + chunkSize - 1)
+            pool.submit {
+                try {
+                    fetchRange(link, out, start, end, connectTimeoutMs, readTimeoutMs, active) { n -> report(n) }
+                } catch (t: Throwable) {
+                    if (failure.compareAndSet(null, t)) active.abortAll()
+                }
+            }
+        }
+        try {
+            futures.forEach { future ->
+                try {
+                    future.get()
+                } catch (e: ExecutionException) {
+                    failure.compareAndSet(null, e.cause ?: e)
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            pool.awaitTermination(2, TimeUnit.SECONDS)
+        }
+        val error = failure.get()
+        if (error != null) {
+            out.delete()
+            throw if (error is IOException) error else IOException("${error.javaClass.simpleName} ${error.message.orEmpty()}".trim())
+        }
+        if (out.length() != total) {
+            out.delete()
+            throw IOException("size_mismatch")
+        }
+    }
+
+    private fun fetchRange(
+        link: String,
+        out: File,
+        start: Long,
+        end: Long,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        active: ActiveConnections,
+        onData: (Long) -> Unit,
+    ) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = URL(link).openConnection() as HttpURLConnection
+            active.attach(conn)
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.setRequestProperty("Range", "bytes=$start-$end")
+            val code = conn.responseCode
+            if (code != 206) throw IOException("HTTP $code")
+            val contentRange = conn.getHeaderField("Content-Range").orEmpty()
+            if (!contentRange.startsWith("bytes $start-")) throw IOException("bad_content_range")
+            conn.inputStream.use { input ->
+                RandomAccessFile(out, "rw").use { raf ->
+                    raf.seek(start)
+                    val buf = ByteArray(64 * 1024)
+                    var pos = start
+                    while (pos <= end) {
+                        if (active.isCancelled()) throw IOException("cancelled")
+                        val want = minOf(buf.size.toLong(), end - pos + 1).toInt()
+                        val n = input.read(buf, 0, want)
+                        if (n < 0) throw IOException("short_read")
+                        raf.write(buf, 0, n)
+                        pos += n
+                        onData(n.toLong())
+                    }
+                }
+            }
+        } finally {
+            if (conn != null) active.detach(conn)
+        }
+    }
+
     private fun fetchOnce(
         link: String,
         out: File,
-        timeoutMs: Int,
-        active: AtomicReference<HttpURLConnection?>,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        active: ActiveConnections,
         onProgress: ((written: Long, total: Long?) -> Unit)?,
     ) {
         var conn: HttpURLConnection? = null
         try {
             val existing = if (out.exists()) out.length() else 0L
             conn = URL(link).openConnection() as HttpURLConnection
-            active.set(conn)
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
+            active.attach(conn)
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
             if (existing > 0) conn.setRequestProperty("Range", "bytes=$existing-")
@@ -178,10 +391,7 @@ object Downloader {
                 }
             }
         } finally {
-            if (conn != null) {
-                active.compareAndSet(conn, null)
-                conn.disconnect()
-            }
+            if (conn != null) active.detach(conn)
         }
     }
 

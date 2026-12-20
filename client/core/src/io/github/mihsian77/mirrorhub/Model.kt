@@ -4,6 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/** 当前节点清单与下载凭证共用的数据契约版本；不兼容改动才升。 */
+const val CONTRACT_SCHEMA_VERSION = "1"
+
 /** 解析失败时不要因为上游多一个字段就整个崩掉 */
 val json = Json {
     ignoreUnknownKeys = true
@@ -20,7 +23,7 @@ data class BootstrapNode(
 
 @Serializable
 data class Bootstrap(
-    @SerialName("schema_version") val schemaVersion: String = "1",
+    @SerialName("schema_version") val schemaVersion: String = CONTRACT_SCHEMA_VERSION,
     val source: String = "",
     val count: Int = 0,
     @SerialName("fetch_path") val fetchPath: String = "",
@@ -43,7 +46,7 @@ data class MirrorNode(
 
 @Serializable
 data class Mirrors(
-    @SerialName("schema_version") val schemaVersion: String = "1",
+    @SerialName("schema_version") val schemaVersion: String = CONTRACT_SCHEMA_VERSION,
     val source: String = "",
     val count: Int = 0,
     @SerialName("freshness_hours") val freshnessHours: Int = 14,

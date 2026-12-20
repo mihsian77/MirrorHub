@@ -16,8 +16,8 @@ import java.net.URLEncoder
 /**
  * 查 GitHub 接口，给收藏和浏览用。
  *
- * 请求先打到支持 api 的节点（`{node}/https://api.github.com/...`），节点全挂再直连兜底。
- * 直连受出口 IP 60 次/小时限制，国内网络还常不通，所以节点排前面。
+ * 不填 token 时先走支持 api 的镜像节点，全挂再直连兜底。
+ * 填了 token 只直连 api.github.com：Authorization 里的凭据不能交给第三方节点。
  */
 object GitHubApi {
     const val API = "https://api.github.com"
@@ -61,7 +61,15 @@ object GitHubApi {
         val name: String,
         val size: Long,
         val downloadUrl: String,
+        /** GitHub 发布的摘要，形如 sha256:<64位十六进制>；老接口或未提供时为空 */
+        val digest: String? = null,
     )
+
+    /** /tags 返回的一项：tag 名和指向的 commit sha（用于批量补日期）。 */
+    data class TagRef(val name: String, val sha: String? = null)
+
+    /** /commits 返回的一项：commit sha 和提交时间。 */
+    data class CommitMeta(val sha: String, val date: String)
 
     /** 一个 Release：tag、发布时间、说明和它挂的文件。 */
     data class ReleaseItem(
@@ -76,6 +84,15 @@ object GitHubApi {
     /** 一页一页取回来的结果；truncated 表示后面可能还有没取到的 */
     data class Paged<T>(val items: List<T>, val truncated: Boolean)
 
+    /** 公开的作者资料，只取页面展示需要的字段，不抓邮箱、公司、位置这些。 */
+    data class UserProfile(
+        val login: String,
+        val name: String? = null,
+        val avatarUrl: String? = null,
+        val bio: String? = null,
+        val htmlUrl: String? = null,
+    )
+
     /** 项目基本信息，仓库页顶部用。 */
     data class RepoInfo(
         val fullName: String,
@@ -87,6 +104,15 @@ object GitHubApi {
         val forks: Int = 0,
         val isFork: Boolean = false,
         val defaultBranch: String? = null,
+        val topics: List<String> = emptyList(),
+        val archived: Boolean = false,
+        val isPrivate: Boolean = false,
+        val visibility: String? = null,
+        val homepage: String? = null,
+        val updatedAt: String? = null,
+        val openIssues: Int = 0,
+        /** fork 仓库的上游全名，例如 owner/repo；不是 fork 或接口没给时为 null */
+        val parentFullName: String? = null,
     )
 
     /** 一个版本行：Release 的带资产，只有 tag 的带源码包地址。 */
@@ -169,11 +195,15 @@ object GitHubApi {
      * 200 里塞了 `message` 是节点自己报的错（限流、仓库不存在之类），换下一个未必更好；
      * 4xx 说明地址本身有问题，重试同一条路径没意义。
      */
+    /** 只有连不上和 5xx 才让接口节点冷却；403/429 限流或 2xx 里带 message 不代表节点坏了。 */
+    fun shouldCoolEndpoint(code: Int): Boolean = code == 0 || code >= 500
+
     private fun body(url: String, token: String?): Pair<JsonElement?, Boolean> {
         val raw = getRaw(url, token)
-        if (raw.text == null) return null to (raw.code == 0 || raw.code >= 500)
+        if (raw.text == null) return null to shouldCoolEndpoint(raw.code)
         val el = runCatching { json.parseToJsonElement(raw.text) }.getOrNull()
-        if (el is JsonObject && el["message"] != null) return null to true
+        // 2xx 里带 message 多半是上游限流/仓库错误，换下一个节点可以试，但别把这个节点判死
+        if (el is JsonObject && el["message"] != null) return null to false
         return el to false
     }
 
@@ -202,12 +232,20 @@ object GitHubApi {
     ): List<ApiEndpoint> = endpoints.filterNot { it.base in dead || cooling(it.base) }.take(limit)
 
     /**
-     * 按节点顺序试，最后直连。path 不带前导斜杠，例如 `users/foo/repos`。
+     * 有 token 时不走第三方节点：节点会看到 Authorization 头，凭据只能发给 GitHub 自己。
+     * 直接返回空列表，让 fetch 只请求 api.github.com。
+     */
+    fun endpointsFor(token: String?, endpoints: List<ApiEndpoint>): List<ApiEndpoint> =
+        if (token.isNullOrBlank()) endpoints else emptyList()
+
+    /**
+     * 无 token 时按节点顺序试，最后直连；有 token 时只直连。
+     * path 不带前导斜杠，例如 `users/foo/repos`。
      * 连不上或 5xx 的节点记下来，本次运行内不再重试；返回了 404 之类的说明节点本身是通的。
      */
     fun fetch(path: String, endpoints: List<ApiEndpoint>, token: String? = null): JsonElement? {
         val p = path.trimStart('/')
-        for (e in liveEndpoints(endpoints)) {
+        for (e in liveEndpoints(endpointsFor(token, endpoints))) {
             val (el, failed) = body("${e.base}/https://api.github.com/$p", token)
             if (failed) {
                 deadUntil[e.base] = System.currentTimeMillis() + DEAD_COOLDOWN_MS
@@ -293,7 +331,8 @@ object GitHubApi {
                 val ao = runCatching { a.jsonObject }.getOrNull() ?: return@asset null
                 val name = ao["name"]?.jsonPrimitive?.contentOrNull ?: return@asset null
                 val url = ao["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@asset null
-                ReleaseAsset(name, ao["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L, url)
+                val digest = ao["digest"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ReleaseAsset(name, ao["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L, url, digest)
             } ?: emptyList()
             ReleaseItem(
                 tagName = tag,
@@ -317,11 +356,45 @@ object GitHubApi {
             language = o["language"]?.jsonPrimitive?.contentOrNull,
             license = runCatching {
                 o["license"]?.jsonObject?.get("spdx_id")?.jsonPrimitive?.contentOrNull
-            }.getOrNull(),
+            }.getOrNull()?.takeIf { it != "NOASSERTION" },
             forks = o["forks_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
             isFork = o["fork"]?.jsonPrimitive?.booleanOrNull ?: false,
             defaultBranch = o["default_branch"]?.jsonPrimitive?.contentOrNull,
+            topics = runCatching {
+                o["topics"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            }.getOrNull() ?: emptyList(),
+            archived = o["archived"]?.jsonPrimitive?.booleanOrNull ?: false,
+            isPrivate = o["private"]?.jsonPrimitive?.booleanOrNull ?: false,
+            visibility = o["visibility"]?.jsonPrimitive?.contentOrNull,
+            homepage = o["homepage"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            updatedAt = o["updated_at"]?.jsonPrimitive?.contentOrNull,
+            openIssues = o["open_issues_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+            parentFullName = runCatching {
+                o["parent"]?.jsonObject?.get("full_name")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /** 解析 /users/{owner} 的公开资料，只取页面要显示的部分。 */
+    fun parseUserProfile(el: JsonElement, fallbackLogin: String): UserProfile? {
+        val o = runCatching { el.jsonObject }.getOrNull() ?: return null
+        return UserProfile(
+            login = o["login"]?.jsonPrimitive?.contentOrNull ?: fallbackLogin,
+            name = o["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            avatarUrl = o["avatar_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            bio = o["bio"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    /** 公开的作者资料；失败返回 null，页面照常用登录名展示。 */
+    fun userProfile(
+        owner: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+    ): UserProfile? {
+        val el = fetch("users/${enc(owner)}", endpoints, token) ?: return null
+        return parseUserProfile(el, owner)
     }
 
     /** 仓库基本信息。 */
@@ -399,11 +472,42 @@ object GitHubApi {
         return dated + undated
     }
 
-    /** 解析 /tags 的返回，只留名字。 */
-    fun parseTagNames(el: JsonElement): List<String> {
+    /** 解析 /tags 的返回，保留 tag 名和 commit sha。 */
+    fun parseTagRefs(el: JsonElement): List<TagRef> {
         val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
-        return arr.mapNotNull { runCatching { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+        return arr.mapNotNull { item ->
+            runCatching {
+                val o = item.jsonObject
+                val name = o["name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val sha = o["commit"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
+                TagRef(name, sha)
+            }.getOrNull()
+        }
     }
+
+    /** 解析 /tags 的返回，只留名字。 */
+    fun parseTagNames(el: JsonElement): List<String> = parseTagRefs(el).map { it.name }
+
+    /** 解析 /commits 的返回，取 sha 和提交时间。 */
+    fun parseCommitDates(el: JsonElement): List<CommitMeta> {
+        val arr = runCatching { el.jsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull { item ->
+            runCatching {
+                val o = item.jsonObject
+                val sha = o["sha"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val date = parseCommitDate(item) ?: return@runCatching null
+                CommitMeta(sha, date)
+            }.getOrNull()
+        }
+    }
+
+    /** 用 tag 的 commit sha 去最近提交列表里对日期，一条接口翻页能覆盖大量 tag。 */
+    fun matchTagDates(tags: List<TagRef>, commits: Map<String, String>): Map<String, String> =
+        tags.mapNotNull { t ->
+            val sha = t.sha ?: return@mapNotNull null
+            val date = commits[sha] ?: return@mapNotNull null
+            t.name to date
+        }.toMap()
 
     /**
      * 逐页取，取到不满一页就停。
@@ -436,6 +540,19 @@ object GitHubApi {
         el?.let { parseReleases(it) }
     }
 
+    /** 项目的 tag 名与指向的 commit sha，最新的在前 */
+    fun tagsDetailed(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 100,
+        maxPages: Int = MAX_VERSION_PAGES,
+    ): Paged<TagRef> = collectPages(maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseTagRefs(it) }
+    }
+
     /** 项目的 tag 名列表，最新的在前 */
     fun tags(
         owner: String,
@@ -444,10 +561,20 @@ object GitHubApi {
         token: String? = null,
         perPage: Int = 100,
         maxPages: Int = MAX_VERSION_PAGES,
-    ): Paged<String> = collectPages(maxPages, perPage) { page ->
-        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage&page=$page", endpoints, token)
-        el?.let { parseTagNames(it) }
-    }
+    ): Paged<String> = tagsDetailed(owner, repo, endpoints, token, perPage, maxPages).let { Paged(it.items.map { t -> t.name }, it.truncated) }
+
+    /** 最近若干页提交的 sha -> 提交时间，用来批量补 tag 日期。 */
+    fun recentCommitDates(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 100,
+        maxPages: Int = MAX_VERSION_PAGES,
+    ): Map<String, String> = collectPages(maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/commits?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseCommitDates(it) }
+    }.items.associate { it.sha to it.date }
 
     /** 提交时间：annotated tag 走 commits 接口会自动解引用到它指的那次提交 */
     fun parseCommitDate(el: JsonElement): String? =

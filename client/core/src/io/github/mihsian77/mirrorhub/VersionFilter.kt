@@ -1,7 +1,7 @@
 package io.github.mihsian77.mirrorhub
 
 /**
- * 版本表筛选：按 tag 名搜索 + 按类型过滤，两条件是且的关系。
+ * 版本表筛选：按 tag 名 / Release 说明 / 资产名搜索 + 按类型过滤，两条件是且的关系。
  * 只过滤展示，不改原始列表，切回「全部」还能看到全部。
  */
 object VersionFilter {
@@ -24,7 +24,11 @@ object VersionFilter {
                 TAG -> !v.fromRelease
                 else -> true
             }
-            kindOk && (q.isEmpty() || v.tag.lowercase().contains(q))
+            val textOk = q.isEmpty() ||
+                v.tag.lowercase().contains(q) ||
+                v.notes?.lowercase()?.contains(q) == true ||
+                v.assets.any { it.name.lowercase().contains(q) }
+            kindOk && textOk
         }
     }
 }

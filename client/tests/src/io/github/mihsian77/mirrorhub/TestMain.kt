@@ -74,6 +74,29 @@ fun main() {
     eq("cap.release", "release", LinkBuilder.capabilityFor(target))
     eq("cap.repo", "clone", LinkBuilder.capabilityFor(repo))
 
+    // 节点加速命令：按节点模板和能力生成，不支持的节点不出空命令
+    val rawCmds = NodeCommand.build("https://gh.example.com", "{node_url}/{github_url}", listOf("raw", "clone"))
+    eq("cmd.generic.count", 2, rawCmds.size)
+    eq(
+        "cmd.generic.curl",
+        "curl -L \"https://gh.example.com/https://raw.githubusercontent.com/OWNER/REPO/REF/FILE\" -o FILE",
+        rawCmds[0].text,
+    )
+    eq("cmd.generic.git", "git clone \"https://gh.example.com/https://github.com/OWNER/REPO.git\"", rawCmds[1].text)
+    val jsdCmds = NodeCommand.build(
+        "https://cdn.jsdelivr.net", "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}", listOf("raw"),
+    )
+    eq("cmd.jsd.count", 1, jsdCmds.size)
+    eq("cmd.jsd.curl", "curl -L \"https://cdn.jsdelivr.net/gh/OWNER/REPO@REF/FILE\" -o FILE", jsdCmds[0].text)
+    val relCmds = NodeCommand.build("https://gh.example.com", null, listOf("release"))
+    eq("cmd.release.count", 1, relCmds.size)
+    eq(
+        "cmd.release.curl",
+        "curl -L \"https://gh.example.com/https://github.com/OWNER/REPO/releases/download/TAG/FILE\" -o FILE",
+        relCmds[0].text,
+    )
+    eq("cmd.api.empty", 0, NodeCommand.build("https://gh.example.com", null, listOf("api")).size)
+
     // bootstrap 解析与排序
     val boot = BootstrapLoader.parse(
         """
@@ -116,7 +139,8 @@ fun main() {
     val relJson = json.parseToJsonElement(
         """
         [{"tag_name":"v1.2","published_at":"2026-12-01T00:00:00Z","prerelease":true,
-          "assets":[{"name":"app.apk","size":1234,"browser_download_url":"https://github.com/a/b/releases/download/v1.2/app.apk"},
+          "assets":[{"name":"app.apk","size":1234,"browser_download_url":"https://github.com/a/b/releases/download/v1.2/app.apk",
+                     "digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
                     {"no_name":1}]},
          {"tag_name":"v1.1"},
          {"no_tag":true}]
@@ -129,6 +153,7 @@ fun main() {
     eq("rel.assets", 1, rels[0].assets.size)
     eq("rel.asset.size", 1234L, rels[0].assets[0].size)
     eq("rel.asset.url", "https://github.com/a/b/releases/download/v1.2/app.apk", rels[0].assets[0].downloadUrl)
+    eq("rel.asset.digest", "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", rels[0].assets[0].digest)
     eq("rel.empty.assets", 0, rels[1].assets.size)
     eq("rel.bad", 0, GitHubApi.parseReleases(json.parseToJsonElement("{}")).size)
 
@@ -185,6 +210,66 @@ fun main() {
     eq("info.branch", "main", info?.defaultBranch)
     eq("info.bad", null, GitHubApi.parseRepoInfo(json.parseToJsonElement("[]"), "a/b"))
 
+    val fullInfo = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement(
+            """{"full_name":"a/b","description":"d","stargazers_count":7,"pushed_at":"2026-12-01T00:00:00Z","language":"Kotlin","license":{"spdx_id":"NOASSERTION"},"forks_count":3,"fork":true,"default_branch":"main","topics":["android","proxy"],"archived":true,"private":false,"visibility":"public","homepage":"https://example.com","updated_at":"2026-12-02T00:00:00Z","open_issues_count":4,"parent":{"full_name":"up/stream"}}"""
+        ),
+        "a/b",
+    )
+    eq("info.license.noassertion", null, fullInfo?.license)
+    eq("info.topics", listOf("android", "proxy"), fullInfo?.topics)
+    eq("info.archived", true, fullInfo?.archived)
+    eq("info.homepage", "https://example.com", fullInfo?.homepage)
+    eq("info.updated", "2026-12-02T00:00:00Z", fullInfo?.updatedAt)
+    eq("info.issues", 4, fullInfo?.openIssues)
+    eq("info.parent", "up/stream", fullInfo?.parentFullName)
+
+    val profile = GitHubApi.parseUserProfile(
+        json.parseToJsonElement(
+            """{"login":"octocat","name":"The Octocat","avatar_url":"https://avatars.githubusercontent.com/u/1","bio":"Cat","html_url":"https://github.com/octocat","email":"private@example.com"}"""
+        ),
+        "octocat",
+    )
+    eq("user.login", "octocat", profile?.login)
+    eq("user.name", "The Octocat", profile?.name)
+    eq("user.avatar", "https://avatars.githubusercontent.com/u/1", profile?.avatarUrl)
+    eq("user.bio", "Cat", profile?.bio)
+    eq("user.html", "https://github.com/octocat", profile?.htmlUrl)
+    eq("user.bad", null, GitHubApi.parseUserProfile(json.parseToJsonElement("[]"), "octocat"))
+
+    // 带 token 时只能直连，不能把 Authorization 交给第三方镜像节点
+    val epsTok = listOf(GitHubApi.ApiEndpoint("n1", "https://mirror.example"))
+    eq("token.endpoints.empty", emptyList<GitHubApi.ApiEndpoint>(), GitHubApi.endpointsFor("ghp_x", epsTok))
+    eq("token.endpoints.keep", epsTok, GitHubApi.endpointsFor(null, epsTok))
+    eq("token.endpoints.blank", epsTok, GitHubApi.endpointsFor("  ", epsTok))
+
+    // 翻译：切块、响应解析、实体还原、失败降级
+    val chunks = Translator.chunk("line one\nline two", 12)
+    eq("tr.chunk.lines", listOf("line one", "line two"), chunks)
+    val longChunks = Translator.chunk("a".repeat(25), 10)
+    eq("tr.chunk.long.count", 3, longChunks.size)
+    check("tr.chunk.long.size", longChunks.all { it.length <= 10 }, longChunks.toString())
+    eq(
+        "tr.mymemory.json",
+        "你好",
+        Translator.parseMyMemory("""{"responseStatus":200,"responseData":{"translatedText":"你好"}}"""),
+    )
+    eq(
+        "tr.mymemory.quota",
+        null,
+        Translator.parseMyMemory("""{"responseStatus":429,"responseData":{"translatedText":"MYMEMORY WARNING: limit"}}"""),
+    )
+    eq(
+        "tr.google.json",
+        "你好世界",
+        Translator.parseGoogle("""[[["你好","hello ",null,null,10],["世界","world",null,null,10]],null,"en"]"""),
+    )
+    eq("tr.google.bad", null, Translator.parseGoogle("not json"))
+    eq("tr.entities", "it's \"ok\" & <tag>", Translator.decodeEntities("it&#39;s &quot;ok&quot; &amp; &lt;tag&gt;"))
+    eq("tr.fail", null, Translator.translateToZh("hello", providers = listOf({ null }, { throw RuntimeException("x") })))
+    eq("tr.fallback", "你好", Translator.translateToZh("hello", providers = listOf({ null }, { "你好" })))
+    eq("tr.empty", null, Translator.translateToZh("   ", providers = listOf({ "x" })))
+
     // 节点池快照：新鲜度、可用性、新旧取舍
     val snapNew = """{"updated_at":"2026-12-10T09:39:09Z","nodes":[{"id":"a","url":"https://a"}]}"""
     val snapOld = """{"updated_at":"2026-12-09T20:00:56Z","nodes":[{"id":"b","url":"https://b"}]}"""
@@ -215,9 +300,9 @@ fun main() {
     eq("pool.fetch.count", 3, urls.size)
 
     // 接口节点：跳过连不上的，限制尝试数量
-    val eps = (1..8).map { GitHubApi.ApiEndpoint("n$it", "https://n$it") }
-    eq("api.live.limit", 6, GitHubApi.liveEndpoints(eps, emptySet()).size)
-    eq("api.live.skip", listOf("https://n2", "https://n3"), GitHubApi.liveEndpoints(eps, setOf("https://n1")).take(2).map { it.base })
+    val epsPool = (1..8).map { GitHubApi.ApiEndpoint("n$it", "https://n$it") }
+    eq("api.live.limit", 6, GitHubApi.liveEndpoints(epsPool, emptySet()).size)
+    eq("api.live.skip", listOf("https://n2", "https://n3"), GitHubApi.liveEndpoints(epsPool, setOf("https://n1")).take(2).map { it.base })
 
 
     // 分页：不满一页就停，到上限标 truncated，中间页失败保留已取到的
@@ -352,6 +437,15 @@ fun main() {
     eq("dl.range", "断点续传对不上，重下也没成", DownloadFailure.label("node-c: range_not_satisfiable", 1))
     eq("dl.none", "没有可用节点", DownloadFailure.label("没有可用节点"))
     eq("dl.blank", "未知原因", DownloadFailure.label(null))
+    eq("dl.sha.label", "文件校验没过（SHA-256 与发布摘要不一致）", DownloadFailure.label("node-x: sha256_mismatch"))
+    eq("dl.route.label", "node-x：文件校验没过（SHA-256 与发布摘要不一致）", DownloadFailure.routeLabel("node-x: sha256_mismatch"))
+    eq("dl.route.http", "node-a：镜像上没有这个文件（404）", DownloadFailure.routeLabel("node-a: IOException HTTP 404"))
+    val abcDigest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    eq("hash.abc", abcDigest, FileHash.sha256("abc".toByteArray()))
+    eq("hash.norm", abcDigest, FileHash.normalizeSha256("sha256:${abcDigest.uppercase()}"))
+    eq("hash.norm.bare", abcDigest, FileHash.normalizeSha256(abcDigest))
+    eq("hash.norm.bad", null, FileHash.normalizeSha256("md5:$abcDigest"))
+    eq("hash.norm.blank", null, FileHash.normalizeSha256(" "))
     eq("dl.5xx", "试了 2 个节点：节点或上游出错（502）", DownloadFailure.label("node-d: IOException HTTP 502", 2))
     // 多节点失败：原因汇总，出现次数多的排前面，不能只留最后一个节点的错
     eq(
@@ -425,6 +519,7 @@ fun main() {
     // 下载器：本地 HTTP 服务模拟 404、超时、慢响应，验证不重试、连续 4xx 早停和取消能断开阻塞中的连接
     run {
         val dir = java.nio.file.Files.createTempDirectory("mirrorhub-dl-test").toFile()
+        val big = ByteArray(2_500_000) { (it % 251).toByte() }
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val hits = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
         val pool = java.util.concurrent.Executors.newCachedThreadPool()
@@ -445,6 +540,41 @@ fun main() {
                         ex.sendResponseHeaders(404, b.size.toLong())
                         ex.responseBody.use { it.write(b) }
                     }
+                    path.contains("/badsha/") -> {
+                        val b = "evil".toByteArray()
+                        ex.sendResponseHeaders(200, b.size.toLong())
+                        ex.responseBody.use { it.write(b) }
+                    }
+                    path.contains("/rangedfail/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        if (range == "bytes=0-0") {
+                            ex.responseHeaders.add("Content-Range", "bytes 0-0/${big.size}")
+                            ex.sendResponseHeaders(206, 1)
+                            ex.responseBody.use { it.write(big, 0, 1) }
+                        } else {
+                            ex.sendResponseHeaders(500, -1)
+                        }
+                    }
+                    path.contains("/ranged/") || path.contains("/norange/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
+                        if (range != null && m != null && path.contains("/ranged/")) {
+                            val s = m.groupValues[1].toLong()
+                            val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
+                            val e = minOf(requestedEnd, big.size - 1L)
+                            if (s > e) {
+                                ex.sendResponseHeaders(416, -1)
+                            } else {
+                                val len = (e - s + 1).toInt()
+                                ex.responseHeaders.add("Content-Range", "bytes $s-$e/${big.size}")
+                                ex.sendResponseHeaders(206, len.toLong())
+                                ex.responseBody.use { it.write(big, s.toInt(), len) }
+                            }
+                        } else {
+                            ex.sendResponseHeaders(200, big.size.toLong())
+                            ex.responseBody.use { it.write(big) }
+                        }
+                    }
                     else -> {
                         val b = "ok".toByteArray()
                         ex.sendResponseHeaders(200, b.size.toLong())
@@ -459,6 +589,7 @@ fun main() {
         val port = server.address.port
         val rawMissing = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/missing.txt")
         val rawSlow = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/slow.txt")
+        val rawOk = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/ok.txt")
         fun cand(id: String) = Candidate(id, "http://127.0.0.1:$port/$id", "http://127.0.0.1:$port/$id/{path}")
         try {
             // 单节点 404：同一个节点不重试第二次
@@ -493,12 +624,172 @@ fun main() {
             val elapsed = System.currentTimeMillis() - started
             eq("dl.cancel.flag", true, cancelled.cancelled)
             check("dl.cancel.fast", elapsed < 2500, "elapsed=$elapsed")
+            // 摘要：没有发布摘要时也记录实算值
+            val digestOk = FileHash.sha256("ok".toByteArray())
+            val plain = Downloader.download(rawOk, listOf(cand("plain")), File(dir, "plain.part"), timeoutMs = 2000)
+            eq("dl.sha.plain.ok", true, plain.ok)
+            eq("dl.sha.plain.value", digestOk, plain.sha256)
+            // 摘要对不上：删掉这份文件，继续换下一个节点，最后用对的节点成功
+            val checked = Downloader.download(
+                rawOk, listOf(cand("badsha"), cand("good")), File(dir, "checked.part"),
+                timeoutMs = 2000, expectedSha256 = "sha256:$digestOk",
+            )
+            eq("dl.sha.checked.ok", true, checked.ok)
+            eq("dl.sha.checked.node", "good", checked.nodeId)
+            eq("dl.sha.checked.value", digestOk, checked.sha256)
+            eq("dl.sha.checked.tried", 2, checked.nodesTried)
+            eq("dl.sha.checked.content", "ok", File(dir, "checked.part").readText())
+            eq("dl.sha.checked.route", listOf("badsha: sha256_mismatch"), checked.errors)
+            // 所有节点摘要都不对：失败并清掉校验不过的文件
+            val mismatch = Downloader.download(
+                rawOk, listOf(cand("badsha")), File(dir, "mismatch.part"),
+                timeoutMs = 2000, expectedSha256 = digestOk,
+            )
+            eq("dl.sha.mismatch.ok", false, mismatch.ok)
+            eq("dl.sha.mismatch.file", false, File(dir, "mismatch.part").exists())
+            eq(
+                "dl.sha.mismatch.sum",
+                "文件校验没过（SHA-256 与发布摘要不一致）",
+                DownloadFailure.summary(mismatch.errors, mismatch.nodesTried, mismatch.error),
+            )
+
+            // 多连接 Range：探针 + 4 段并发，拼出的文件必须逐字节一致
+            val rawBig = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/big.bin")
+            val bigDigest = FileHash.sha256(big)
+            val lastTotal = java.util.concurrent.atomic.AtomicReference<Long?>(null)
+            val multiProgress = java.util.concurrent.atomic.AtomicLong(0)
+            val multi = Downloader.download(
+                rawBig, listOf(cand("ranged")), File(dir, "multi.bin"),
+                timeoutMs = 5000, connections = 4,
+                onProgress = { bytes, total ->
+                    multiProgress.set(bytes)
+                    lastTotal.set(total)
+                },
+            )
+            eq("dl.multi.ok", true, multi.ok)
+            eq("dl.multi.bytes", big.size.toLong(), multi.bytes)
+            check("dl.multi.content", File(dir, "multi.bin").readBytes().contentEquals(big))
+            eq("dl.multi.sha", bigDigest, multi.sha256)
+            check(
+                "dl.multi.hits",
+                (hits["/ranged/big.bin"]?.get() ?: 0) >= 5,
+                "hits=${hits["/ranged/big.bin"]?.get()}",
+            )
+            eq("dl.multi.progress", big.size.toLong(), multiProgress.get())
+            eq("dl.multi.total", big.size.toLong(), lastTotal.get())
+
+            // 服务器不支持 Range：探测到 200 后回退单流，不重复下多份
+            val noRange = Downloader.download(
+                rawBig, listOf(cand("norange")), File(dir, "norange.bin"),
+                timeoutMs = 5000, connections = 4,
+            )
+            eq("dl.norange.ok", true, noRange.ok)
+            check("dl.norange.content", File(dir, "norange.bin").readBytes().contentEquals(big))
+            eq("dl.norange.hits", 2, hits["/norange/big.bin"]?.get())
+
+            // 分块中途失败：删掉半成品并换下一个节点成功
+            val failMulti = Downloader.download(
+                rawBig, listOf(cand("rangedfail"), cand("ranged")), File(dir, "failmulti.bin"),
+                timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
+            )
+            eq("dl.multi.fallback.ok", true, failMulti.ok)
+            eq("dl.multi.fallback.node", "ranged", failMulti.nodeId)
+            check(
+                "dl.multi.fallback.route",
+                failMulti.errors.singleOrNull()?.startsWith("rangedfail:") == true &&
+                    failMulti.errors.single().contains("HTTP 500"),
+                failMulti.errors.toString(),
+            )
+            check("dl.multi.fallback.content", File(dir, "failmulti.bin").readBytes().contentEquals(big))
+
+            // 机器可读凭证：字段用下划线名，校验重新算本地文件
+            val okDigest = FileHash.sha256("ok".toByteArray())
+            val plainFile = File(dir, "plain.part")
+            val receipt = DownloadReceipt(
+                title = "plain.part",
+                url = "https://raw.githubusercontent.com/octocat/Hello-World/master/ok.txt",
+                localPath = plainFile.absolutePath,
+                bytes = plainFile.length(),
+                nodeId = "plain",
+                time = 1700000000000,
+                sha256 = okDigest,
+                expectedSha256 = okDigest,
+                route = listOf("bad: sha256_mismatch"),
+                status = "verified_digest",
+            )
+            val encoded = Receipts.encode(receipt)
+            check(
+                "receipt.json.fields",
+                encoded.contains("\"schema_version\"") && encoded.contains("\"local_path\"") &&
+                    encoded.contains("\"expected_sha256\""),
+                encoded,
+            )
+            eq("receipt.roundtrip", receipt, Receipts.parse(encoded))
+            eq("receipt.verify.ok", true, Receipts.verify(receipt).ok)
+            eq("receipt.verify.reason.ok", "ok", Receipts.verify(receipt).reason)
+            eq("receipt.verify.missing", "missing_file", Receipts.verify(receipt.copy(localPath = File(dir, "nope").absolutePath)).reason)
+            val wrongSize = File(dir, "wrong-size.txt").apply { writeText("ok!") }
+            eq("receipt.verify.size", "size_mismatch", Receipts.verify(receipt.copy(localPath = wrongSize.absolutePath)).reason)
+            val tampered = File(dir, "tampered.txt").apply { writeText("no") }
+            val tamperedCheck = Receipts.verify(receipt.copy(localPath = tampered.absolutePath))
+            eq("receipt.verify.sha.reason", "sha256_mismatch", tamperedCheck.reason)
+            eq("receipt.verify.sha.actual", FileHash.sha256("no".toByteArray()), tamperedCheck.actualSha256)
+            eq(
+                "receipt.verify.digest",
+                "digest_mismatch",
+                Receipts.verify(receipt.copy(expectedSha256 = "0".repeat(64))).reason,
+            )
+            eq("receipt.verify.no.sha", "receipt_no_sha256", Receipts.verify(receipt.copy(sha256 = null)).reason)
         } finally {
             server.stop(0)
             pool.shutdownNow()
             dir.deleteRecursively()
         }
     }
+
+    // tag sha 与批量日期匹配：20 个之后的 tag 不靠逐条查
+    val tagRefs = GitHubApi.parseTagRefs(
+        json.parseToJsonElement(
+            """[{"name":"v2","commit":{"sha":"222"}},{"name":"v1","commit":{"sha":"111"}},{"name":"bad"}]"""
+        )
+    )
+    eq("tags.names", listOf("v2", "v1", "bad"), tagRefs.map { it.name })
+    eq("tags.sha", listOf("222", "111", null), tagRefs.map { it.sha })
+    val commitMetas = GitHubApi.parseCommitDates(
+        json.parseToJsonElement(
+            """[{"sha":"222","commit":{"committer":{"date":"2026-12-02T00:00:00Z"}}},
+                {"sha":"111","commit":{"author":{"date":"2026-12-01T00:00:00Z"}}},
+                {"sha":"bad"}]"""
+        )
+    )
+    eq("commits.count", 2, commitMetas.size)
+    val commitMap = commitMetas.associate { it.sha to it.date }
+    eq(
+        "tags.match",
+        mapOf("v2" to "2026-12-02T00:00:00Z", "v1" to "2026-12-01T00:00:00Z"),
+        GitHubApi.matchTagDates(tagRefs, commitMap),
+    )
+    eq("tags.match.miss", emptyMap<String, String>(), GitHubApi.matchTagDates(tagRefs, mapOf("zzz" to "x")))
+    eq("cool.zero", true, GitHubApi.shouldCoolEndpoint(0))
+    eq("cool.5xx", true, GitHubApi.shouldCoolEndpoint(503))
+    eq("cool.403", false, GitHubApi.shouldCoolEndpoint(403))
+    eq("cool.429", false, GitHubApi.shouldCoolEndpoint(429))
+    eq("cool.404", false, GitHubApi.shouldCoolEndpoint(404))
+
+    // 版本搜索也匹配 Release 说明和资产名
+    val searchable = listOf(
+        GitHubApi.VersionEntry(
+            "v2", true, "2026-12-02T00:00:00Z", false, "Added ARM64 build",
+            listOf(GitHubApi.ReleaseAsset("mirrorhub-linux-x64.tar.gz", 1, "u")), "z", "t",
+        ),
+        GitHubApi.VersionEntry(
+            "v1", true, "2026-12-01T00:00:00Z", false, "Fix crash",
+            listOf(GitHubApi.ReleaseAsset("mirrorhub-android.apk", 1, "u")), "z", "t",
+        ),
+    )
+    eq("filter.notes", listOf("v2"), VersionFilter.apply(searchable, "arm64", VersionFilter.ALL).map { it.tag })
+    eq("filter.asset", listOf("v1"), VersionFilter.apply(searchable, "ANDROID.APK", VersionFilter.ALL).map { it.tag })
+    eq("filter.search.miss", 0, VersionFilter.apply(searchable, "nothing", VersionFilter.ALL).size)
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
