@@ -34,7 +34,8 @@ def _setup(tmp_path, monkeypatch, status_entry, extra_category=None, active_node
     _write(tmp_path / "PENDING_FILE.json", {"nodes": []})
     _write(tmp_path / "STATUS_FILE.json", {"nodes": statuses})
     _write(tmp_path / "GRAVEYARD_FILE.json", {"nodes": []})
-    _write(tmp_path / "ACTIVE_FILE.json", {"total_online": len(active), "distinct_domains": len({n["apex"] for n in active}),
+    _write(tmp_path / "ACTIVE_FILE.json", {"schema_version": "1", "total_online": len(active),
+                                          "distinct_domains": len({n["apex"] for n in active}),
                                           "nodes": active})
     mirror_nodes = [{"id": n["id"], "capabilities": n.get("capabilities", ["raw"])} for n in active]
     _write(tmp_path / "MIRRORS_FILE.json", {"schema_version": "1", "count": len(mirror_nodes),
@@ -51,6 +52,17 @@ def _setup(tmp_path, monkeypatch, status_entry, extra_category=None, active_node
 def test_consistent_repo_passes(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
     validate.main()
+
+
+def test_schema_version_mismatch_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
+    path = tmp_path / "ACTIVE_FILE.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["schema_version"] = "2"
+    _write(path, payload)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
 
 
 def test_stale_verified_fails(tmp_path, monkeypatch):

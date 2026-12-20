@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from domain_utils import apex
 from jsonio import load_json
 from layout import data_path, write_published_text
+from allowlist import load_blocked_domains, is_blocked_node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("active-nodes.json")
@@ -40,13 +41,16 @@ def main():
     import json
     doc = json.loads(data)
     allowed = set(load_json(ALLOWLIST_FILE, {"allowed_apex": []}).get("allowed_apex") or [])
+    blocked = load_blocked_domains()
     bad = []
     for n in doc.get("nodes", []):
         host = (n.get("domain") or "").strip().lower()
-        if not host or apex(host) not in allowed:
+        if is_blocked_node(n, blocked):
+            bad.append((n.get("id") or host) + "(opt-out)")
+        elif not host or apex(host) not in allowed:
             bad.append(n.get("id") or host)
     if bad:
-        sys.exit(f"拒绝签名：{len(bad)} 个节点域名不在 domain_allowlist.json 白名单内: {bad}")
+        sys.exit(f"拒绝签名：{len(bad)} 个节点域名不在白名单内或命中黑名单: {bad}")
 
     sig = key.sign(data)
     write_published_text(

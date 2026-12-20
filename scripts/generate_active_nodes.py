@@ -11,8 +11,10 @@ from domain_utils import apex, spread_by_apex
 from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, is_contract_form
+from allowlist import load_allowed_apex, load_blocked_domains, is_blocked_node
 
 skipped_non_allowlisted = 0  # 白名单外被跳过的节点计数
+skipped_blocked = 0  # 黑名单（opt-out）被跳过的节点计数
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -29,9 +31,10 @@ ALLOWLIST_FILE = os.path.join(HERE, "domain_allowlist.json")
 
 
 def main():
-    global skipped_non_allowlisted
+    global skipped_non_allowlisted, skipped_blocked
     config = load_json(NODES_FILE, {"categories": {}})
-    allowed_apex = set(load_json(ALLOWLIST_FILE, {"allowed_apex": []}).get("allowed_apex") or [])
+    allowed_apex = load_allowed_apex()
+    blocked_domains = load_blocked_domains()
     status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
 
     # 展平所有节点；只收「域名 + 原始 URL」形态的类目
@@ -54,6 +57,9 @@ def main():
         # 从 url 提取 domain
         domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
         if domain in seen_domains:
+            continue
+        if is_blocked_node(n, blocked_domains):
+            skipped_blocked += 1
             continue
         if allowed_apex and apex(domain) not in allowed_apex:
             skipped_non_allowlisted += 1
@@ -98,6 +104,8 @@ def main():
     save_published_json(OUTPUT_FILE, output, "active-nodes.json")
 
     print("✅ active-nodes.json 已生成")
+    if skipped_blocked:
+        print(f"  ⚠️ 黑名单跳过: {skipped_blocked} 个（见 scripts/domain_blocklist.json）")
     if skipped_non_allowlisted:
         print(f"  ⚠️ 白名单外跳过: {skipped_non_allowlisted} 个（见 scripts/domain_allowlist.json）")
     print(f"  校验通过节点: {total_verified} 个，输出前 {len(active)} 个（覆盖 {distinct_apexes} 个注册域）")

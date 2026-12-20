@@ -22,6 +22,7 @@ from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
 from layout import data_path, save_published_json
+from allowlist import load_blocked_domains, filter_blocked_domains
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -233,10 +234,11 @@ def main():
 
     # graveyard 里的域名不再回填，否则 pending 淘汰多少、下一轮同步原样加回来
     blocked_domains = recently_dead_domains(load_json(GRAVEYARD_FILE, {"nodes": []}), block_since)
-    existing_domains |= blocked_domains
+    opt_out_domains = load_blocked_domains()
+    existing_domains |= blocked_domains | opt_out_domains
     blocked = len(blocked_domains)
 
-    print(f"已有节点域名: {len(existing_domains)} 个（其中 {blocked} 个为近期退役、不再回填）")
+    print(f"已有节点域名: {len(existing_domains)} 个（其中 {blocked} 个为近期退役、{len(opt_out_domains)} 个为 opt-out，不再回填）")
 
     new_domains = set()
     # 通道 1：来源清单
@@ -271,6 +273,12 @@ def main():
         cs_new = {d for d in cs_domains if d not in existing_domains and d not in new_domains}
         print(f"  Code Search 新增: {len(cs_new)} 个")
         new_domains |= cs_new
+
+    # 维护者明确要求移除的域名（domain_blocklist.json）永远不再回填
+    dropped_blocked = len(new_domains) - len(filter_blocked_domains(new_domains, opt_out_domains))
+    if dropped_blocked:
+        print(f"  ⏭ opt-out 黑名单跳过 {dropped_blocked} 个域名")
+    new_domains = filter_blocked_domains(new_domains, opt_out_domains)
 
     # 新节点加入 pending
     added = 0

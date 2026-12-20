@@ -29,6 +29,8 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/bootstrap.json
 
 **不要把 bootstrap 当成节点清单来用**：它只有几条，作用是帮你拿到完整数据；也不要假设直连 GitHub 可用。
 
+对外三份节点清单（`active-nodes.json`、`mirrors.json`、`bootstrap.json`）只收录 `scripts/domain_allowlist.json` 白名单注册域内的节点。巡检自动发现的陌生域名不会进入这些清单；新公益镜像接入需先在白名单登记。维护者明确要求不再收录的域名记在 `scripts/domain_blocklist.json`，同步和生成阶段都会跳过。`nodes.json` / `pending.json` 保留完整节点目录（不含 opt-out 域名），方便调整名单后重新生成。
+
 ## 1. 配置文件地址
 
 ### 推荐：active-nodes.json（一键接入）
@@ -52,6 +54,13 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "usage_policy": "...",
   "updated_at": "<本轮巡检时间>",
+  "schema_version": "1",
+  "contract": {
+    "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
+    "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",
+    "clone": "git clone {node}/https://github.com/{owner}/{repo}.git",
+    "api": "{node}/https://api.github.com/{path}"
+  },
   "total_online": "<在线节点数>",
   "nodes": [
     {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy",
@@ -144,6 +153,10 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 ```
 
 失败切换的判定不要只看 HTTP 状态码：镜像站返回落地页、软 404 也是 200。至少要确认响应体是目标文件（大小合理、内容开头符合预期），否则换下一个。
+
+### 数据契约版本
+
+当前 `schema_version` 为 `1`，`active-nodes.json`、`mirrors.json`、`bootstrap.json` 均带该字段。小版本内只做向后兼容的字段追加，不删除、不改名、不改已有字段语义；出现不兼容改动才升版本号。接入方解析时建议忽略未知字段、把缺失的可选字段当默认值处理，并在 `schema_version` 主版本不认识时回退到自身内置快照。
 
 ## 4. 拼接下载 URL 示例
 

@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, node_template
+from allowlist import load_allowed_apex, load_blocked_domains, is_allowed_node, is_blocked_node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -33,7 +34,11 @@ def main():
         for n in cat["nodes"]:
             index[n["id"]] = (cat_name, n, cat)
 
+    allowed_apex = load_allowed_apex()
+    blocked_domains = load_blocked_domains()
     nodes = []
+    skipped_non_allowlisted = []
+    skipped_blocked = []
     seen_domains = set()
     for nid, e in status["nodes"].items():
         if e.get("status") != "online" or not e.get("verified") or nid not in index:
@@ -43,7 +48,7 @@ def main():
         if domain in seen_domains:
             continue
         seen_domains.add(domain)
-        nodes.append({
+        entry = {
             "id": nid,
             "url": n["url"].rstrip("/"),
             "domain": domain,
@@ -52,7 +57,14 @@ def main():
             "bandwidth_mbps": e.get("bandwidth_mbps"),
             "capabilities": sorted(set(e.get("capabilities") or [])),
             "url_template": node_template(cat_cfg, n),
-        })
+        }
+        if is_blocked_node(entry, blocked_domains):
+            skipped_blocked.append(nid)
+            continue
+        if not is_allowed_node(entry, allowed_apex):
+            skipped_non_allowlisted.append(nid)
+            continue
+        nodes.append(entry)
 
     nodes.sort(key=lambda x: (x["latency_ms"] or 99999))
 
@@ -74,6 +86,8 @@ def main():
         "verified_policy": "仅收录通过内容校验的节点：实际拉取 GitHub 上的已知文件并与预期内容比对，"
                            "返回落地页、软 404 或内容不符的一律不收录。",
         "usage_policy": "欢迎接入使用，请在产品 UI 中保留来源声明；二次分发需遵守 MIT 协议。",
+        "allowlist_policy": "只收录 scripts/domain_allowlist.json 白名单注册域内、通过内容校验的节点；"
+                            "自动巡检发现的陌生域名不会进入本清单。",
         "contract": URL_CONTRACT,
         "url_template_policy": "节点带 url_template 时必须按它拼：{node_url} 换成节点 url，"
                                "{github_url} 换成原始 GitHub URL，{owner}/{repo}/{ref}/{path} 按需替换。"
@@ -87,7 +101,7 @@ def main():
 
     save_published_json(OUTPUT_FILE, output, "mirrors.json")
 
-    print(f"✅ mirrors.json 已生成：{len(nodes)} 个节点")
+    print(f"✅ mirrors.json 已生成：{len(nodes)} 个节点（黑名单跳过 {len(skipped_blocked)} 个，白名单外跳过 {len(skipped_non_allowlisted)} 个）")
     print("  按能力: " + ", ".join(f"{k}={v}" for k, v in by_cap.items()))
 
 

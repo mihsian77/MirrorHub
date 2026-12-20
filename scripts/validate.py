@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_utils import apex
 from jsonio import load_json_strict
 from layout import data_path, legacy_path, load_platform
-from contract import URL_CONTRACT, is_contract_form
+from contract import URL_CONTRACT, SCHEMA_VERSION, is_contract_form
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -183,6 +183,8 @@ def main():
         active = load_json_strict(ACTIVE_FILE)
         statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         active_nodes = active.get("nodes", [])
+        if active.get("schema_version") != SCHEMA_VERSION:
+            errors.append(f"active-nodes schema_version({active.get('schema_version')}) 与平台契约({SCHEMA_VERSION})不一致")
         for n in active_nodes:
             nid = n.get("id", "?")
             if not n.get("verified"):
@@ -220,6 +222,8 @@ def main():
     try:
         boot = load_json_strict(BOOTSTRAP_FILE)
         b_nodes = boot.get("nodes", [])
+        if boot.get("schema_version") != SCHEMA_VERSION:
+            errors.append(f"bootstrap schema_version({boot.get('schema_version')}) 与平台契约({SCHEMA_VERSION})不一致")
         if boot.get("count") != len(b_nodes):
             errors.append(f"bootstrap count({boot.get('count')}) 与实际条目({len(b_nodes)})不一致")
         if not boot.get("fetch_path"):
@@ -253,6 +257,8 @@ def main():
         mirrors = load_json_strict(MIRRORS_FILE)
         statuses = load_json_strict(STATUS_FILE).get("nodes", {})
         m_nodes = mirrors.get("nodes", [])
+        if mirrors.get("schema_version") != SCHEMA_VERSION:
+            errors.append(f"mirrors schema_version({mirrors.get('schema_version')}) 与平台契约({SCHEMA_VERSION})不一致")
         # 使用条款要求下游显示来源声明，两个对外文件都得带上这三项
         if mirrors.get("attribution_required") is not True:
             errors.append("mirrors 缺少 attribution_required=true")

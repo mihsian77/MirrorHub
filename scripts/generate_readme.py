@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
 from layout import data_path
+from allowlist import load_blocked_domains, is_blocked_node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -22,10 +23,14 @@ def main():
     status = load_json(STATUS_FILE, {"nodes": {}, "summary": {}, "checked_at": "未知"})
     graveyard = load_json(GRAVEYARD_FILE, {"nodes": []})
 
-    # 展平所有节点
+    blocked_domains = load_blocked_domains()
+
+    # 展平所有节点（opt-out 黑名单里的节点不出现在任何榜单/统计里）
     all_nodes = {}
     for cat_name, cat in config["categories"].items():
         for n in cat["nodes"]:
+            if is_blocked_node(n, blocked_domains):
+                continue
             all_nodes[n["id"]] = (cat_name, n)
 
     # 在线节点按延迟排序
@@ -44,8 +49,11 @@ def main():
             cat, n = all_nodes[nid]
             unstable.append((nid, n["name"], e.get("consecutive_failures", 0)))
 
-    # 分类统计
-    cat_counts = {cat: len(data["nodes"]) for cat, data in config["categories"].items()}
+    # 分类统计（同样排除黑名单节点）
+    cat_counts = {
+        cat: sum(1 for n in data["nodes"] if not is_blocked_node(n, blocked_domains))
+        for cat, data in config["categories"].items()
+    }
     cat_labels = {
         "universal_proxy": "通用代理",
         "web_mirror": "网页镜像",

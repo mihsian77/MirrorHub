@@ -16,6 +16,7 @@ from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION
 from domain_utils import spread_by_apex
+from allowlist import load_allowed_apex, load_blocked_domains, filter_excluded
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MIRRORS_FILE = data_path("mirrors.json")
@@ -91,6 +92,7 @@ def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
         "fetch_path": FETCH_PATH,
         "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；"
                            "不要只用一个节点，也不要假设直连 GitHub 可用。",
+        "allowlist_policy": "只从 scripts/domain_allowlist.json 白名单注册域内的节点中挑选；scripts/domain_blocklist.json 内的节点不会收录。",
         "count": len(picked),
         "nodes": [
             {
@@ -107,11 +109,14 @@ def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
 def main():
     mirrors = load_json(MIRRORS_FILE, {"nodes": []})
     status = load_json(STATUS_FILE, {"nodes": {}, "checked_at": "未知"})
-    payload = build_payload(mirrors, status)
+    allowed_apex = load_allowed_apex()
+    blocked_domains = load_blocked_domains()
+    kept, skipped = filter_excluded(mirrors.get("nodes") or [], allowed_apex, blocked_domains)
+    payload = build_payload(dict(mirrors, nodes=kept), status)
     save_published_json(OUTPUT_FILE, payload, "bootstrap.json")
 
     size = os.path.getsize(OUTPUT_FILE)
-    print(f"✅ bootstrap.json 已生成：{payload['count']} 个节点，{size} 字节")
+    print(f"✅ bootstrap.json 已生成：{payload['count']} 个节点，{size} 字节（黑名单/白名单外跳过 {len(skipped)} 个）")
     for n in payload["nodes"]:
         print(f"   {n['latency_ms']}ms  {n['id']}  {n['url']}")
 
