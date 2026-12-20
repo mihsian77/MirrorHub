@@ -6,14 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,8 +25,15 @@ private const val PREFS = "mirrorhub"
 private const val KEY_HISTORY = "history"
 private const val MAX_HISTORY = 50
 private const val KEY_FAVORITES = "favorites"
-private const val KEY_TOKEN = "github_token"
-private const val TAG_DATE_LIMIT = 20
+private const val KEY_EXPORT_FAILURES = "export_failures"
+private const val TAG_DATE_FALLBACK_LIMIT = 40
+
+private data class LoadedRepo(
+    val info: GitHubApi.RepoInfo?,
+    val versions: List<GitHubApi.VersionEntry>,
+    val truncated: Boolean,
+    val tagRefs: List<GitHubApi.TagRef>,
+)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -44,6 +48,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val tagDateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var snapshotText: String = ""
     @Volatile private var refreshing = false
+    private val tokenLock = Any()
+    @Volatile private var cachedToken: String? = null
+    @Volatile private var tokenLoaded = false
 
     init {
         loadSnapshot()
@@ -51,6 +58,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadFavorites()
         loadToken()
         loadExportDir()
+        loadExportFailures()
         refreshFiles()
     }
 
@@ -88,7 +96,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val where = withContext(Dispatchers.IO) {
                 ExportDir.copyTo(ctx, file, tree, FileOpener.mimeOf(file))
             }
-            emit(if (where == null) "自动导出失败，可以到文件页手动导出" else "已复制到 $where", where == null)
+            if (where == null) {
+                val message = "自动复制失败：目录可能没写权限，可在文件页重试"
+                recordExportFailure(file, message)
+                emit(message, true)
+            } else {
+                removeExportFailure(file.absolutePath)
+                emit("已复制到 $where")
+            }
         }
     }
 
@@ -102,7 +117,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(saveAsSeq = it.saveAsSeq + 1, saveAsPath = path) }
     }
 
-    /** 单个文件导出到已选目录；没选目录就先让界面去挑 */
+    /** 单个文件导出到已选目录；没选目录就先让界面去挑，失败会留在文件页清单里 */
     fun exportFileToDir(path: String) {
         val ctx = getApplication<Application>()
         val tree = ExportDir.tree(ctx)
@@ -112,6 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val file = File(path)
         if (!file.exists()) {
+            removeExportFailure(path)
             emit("文件不在了", true)
             return
         }
@@ -119,8 +135,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val where = withContext(Dispatchers.IO) {
                 ExportDir.copyTo(ctx, file, tree, FileOpener.mimeOf(file))
             }
-            emit(if (where == null) "导出失败，目录可能没写权限了，重选一次" else "已导出到 $where", where == null)
+            if (where == null) {
+                val message = "导出失败：目录可能没写权限或授权已失效，重选目录后再试"
+                recordExportFailure(file, message)
+                emit(message, true)
+            } else {
+                removeExportFailure(path)
+                emit("已导出到 $where")
+            }
         }
+    }
+
+    fun dismissExportFailure(path: String) {
+        removeExportFailure(path)
+    }
+
+    fun clearExportFailures() {
+        persistExportFailures(emptyList())
+        _state.update { it.copy(exportFailures = emptyList()) }
+        emit("已清空自动复制失败记录")
+    }
+
+    private fun recordExportFailure(file: File, message: String) {
+        val rows = listOf(
+            ExportFailure(file.name, file.absolutePath, message, System.currentTimeMillis()),
+        ) + _state.value.exportFailures.filterNot { it.path == file.absolutePath }
+        persistExportFailures(rows)
+        _state.update { it.copy(exportFailures = rows) }
+    }
+
+    private fun removeExportFailure(path: String) {
+        val before = _state.value.exportFailures
+        val rows = before.filterNot { it.path == path }
+        if (rows.size == before.size) return
+        persistExportFailures(rows)
+        _state.update { it.copy(exportFailures = rows) }
+    }
+
+    private fun loadExportFailures() {
+        val raw = prefs().getString(KEY_EXPORT_FAILURES, null) ?: return
+        val rows = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val path = o.optString("path")
+                    if (path.isNotBlank() && File(path).isFile) {
+                        add(
+                            ExportFailure(
+                                name = o.optString("name").ifBlank { File(path).name },
+                                path = path,
+                                message = o.optString("message"),
+                                at = o.optLong("at"),
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+        _state.update { it.copy(exportFailures = rows) }
+    }
+
+    private fun persistExportFailures(rows: List<ExportFailure>) {
+        val arr = JSONArray()
+        rows.forEach { f ->
+            arr.put(
+                JSONObject().apply {
+                    put("name", f.name)
+                    put("path", f.path)
+                    put("message", f.message)
+                    put("at", f.at)
+                }
+            )
+        }
+        prefs().edit().putString(KEY_EXPORT_FAILURES, arr.toString()).apply()
     }
 
     /** 单个文件「另存为」到用户临时选的位置 */
@@ -139,12 +227,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } != null
                 }.getOrDefault(false)
             }
-            emit(if (ok) "已另存为 ${file.name}" else "另存失败，换个位置试试", !ok)
+            val savedName = withContext(Dispatchers.IO) {
+                ExportDir.displayNameOf(ctx, target)
+            } ?: file.name
+            emit(if (ok) "已另存为 $savedName" else "另存失败，换个位置试试", !ok)
         }
     }
 
     fun selectTab(tab: Int) {
-        _state.update { it.copy(tab = tab, authorView = null, repoView = null, lastMessage = null, error = null) }
+        _state.update {
+            it.copy(
+                tab = tab,
+                authorView = null,
+                repoView = null,
+                authorOnTop = false,
+                lastMessage = null,
+                error = null,
+            )
+        }
     }
 
     /** 通用提示，带 msgSeq 保证同样文案重复触发也会弹。 */
@@ -228,42 +328,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val bootstrap = withContext(Dispatchers.IO) {
                     runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
                 }
-                val stamp = System.currentTimeMillis()
-                val urls = PoolRefresh.fetchUrls(bootstrap).map { url ->
-                    // 带上时间戳，绕开节点和 CDN 上的旧缓存；节点把整条目标地址当路径代理，查询串会一起带过去
-                    "$url${if ('?' in url) '&' else '?'}x=$stamp"
-                }
-                val started = System.currentTimeMillis()
-                val seen = java.util.concurrent.atomic.AtomicReference<String?>(null)
-                val got = withContext(Dispatchers.IO) {
-                    // 几个节点同时抢，谁先给出新快照用谁的，剩下的取消，不再一个一个等超时
-                    supervisorScope {
-                        val winner = CompletableDeferred<String>()
-                        val jobs = urls.map { url ->
-                            launch {
-                                val text = runCatching {
-                                    GitHubApi.getText(url, connectTimeoutMs = 3_000, readTimeoutMs = 4_000)
-                                }.getOrNull()
-                                if (text != null) {
-                                    seen.compareAndSet(null, text)
-                                    if (PoolRefresh.isNewer(text, snapshotText)) winner.complete(text)
-                                }
-                            }
-                        }
-                        val hit = withTimeoutOrNull(7_000) { winner.await() }
-                        jobs.forEach { it.cancel() }
-                        hit
-                    }
-                }
-                val cost = System.currentTimeMillis() - started
-                if (got != null) {
-                    store.write(got)
-                    applySnapshot(got)
-                    emit("节点数据已更新（${cost / 1000.0} 秒）")
+                val outcome = SnapshotFetcher.fetch(bootstrap, snapshotText)
+                if (outcome.got != null) {
+                    store.write(outcome.got)
+                    applySnapshot(outcome.got)
+                    emit("节点数据已更新（${outcome.elapsedMs / 1000.0} 秒）")
                 } else if (force) {
                     // 拉到了但更新时间和本地一样，就是「已最新」，别报成失败
-                    if (seen.get() != null) {
-                        emit("已经是最新的一份（${cost / 1000.0} 秒）")
+                    if (outcome.sawAny) {
+                        emit("已经是最新的一份（${outcome.elapsedMs / 1000.0} 秒）")
                     } else {
                         emit("没连上任何节点，先用手上这份", true)
                     }
@@ -432,8 +505,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Release 资产的下载入口。 */
-    fun downloadAsset(url: String, name: String) {
+    /** Release 资产的下载入口；expectedSha256 来自 GitHub 发布的 asset digest。 */
+    fun downloadAsset(url: String, name: String, expectedSha256: String? = null) {
         if (_state.value.downloading) return
         val target = try {
             GitHubUrl.parse(url)
@@ -441,7 +514,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             emit("链接解析失败", true)
             return
         }
-        startDownload(url, target, name.ifBlank { url.substringAfterLast('/') })
+        startDownload(url, target, name.ifBlank { url.substringAfterLast('/') }, expectedSha256)
     }
 
     /** 取消当前下载：留半截文件，下次同一链接还能 Range 续传。 */
@@ -449,8 +522,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         downloadCancelled = true
     }
 
-    private fun startDownload(link: String, target: GitHubUrl, fileName: String) {
+    private fun startDownload(
+        link: String,
+        target: GitHubUrl,
+        fileName: String,
+        expectedSha256: String? = null,
+    ) {
+        val expectedDigest = FileHash.normalizeSha256(expectedSha256)
         viewModelScope.launch {
+            val app = getApplication<Application>()
             downloadCancelled = false
             _state.update {
                 it.copy(
@@ -461,18 +541,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     speedBytes = 0,
                 )
             }
+            runCatching { DownloadKeepAliveService.start(app, fileName) }
             try {
-                val outDir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
+                val outDir = File(app.getExternalFilesDir(null), "downloads")
                 outDir.mkdirs()
-                val finalFile = DownloadFiles.targetFile(outDir, DownloadFiles.sanitize(fileName))
+                val safeName = DownloadFiles.sanitize(fileName)
+                val finalFile = DownloadFiles.targetFile(outDir, safeName)
                 val partFile = DownloadFiles.partFile(finalFile)
 
                 // 300ms 一档算速度，太密会刷爆界面，太稀看着像卡住
                 var windowAt = System.nanoTime()
                 var windowBytes = 0L
+                var lastNotifyAt = 0L
                 val result = withContext(Dispatchers.IO) {
                     Downloader.download(
                         target, candidatesFor(target), partFile,
+                        expectedSha256 = expectedDigest,
+                        connections = 4,
                         onProgress = { bytes, total ->
                             val now = System.nanoTime()
                             val elapsedMs = (now - windowAt) / 1_000_000
@@ -485,6 +570,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                         progressBytes = bytes,
                                         totalBytes = total ?: it.totalBytes,
                                         speedBytes = speed,
+                                    )
+                                }
+                                val nowMs = System.currentTimeMillis()
+                                if (nowMs - lastNotifyAt >= 500) {
+                                    lastNotifyAt = nowMs
+                                    DownloadKeepAliveService.update(
+                                        app, fileName, bytes, total ?: _state.value.totalBytes,
                                     )
                                 }
                             }
@@ -501,6 +593,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             bytes = finalFile.length(),
                             nodeId = result.nodeId,
                             at = System.currentTimeMillis(),
+                            sha256 = result.sha256,
+                            expectedSha256 = expectedDigest,
+                            route = result.errors,
                         )
                     )
                     refreshFiles()
@@ -514,25 +609,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             tab = TAB_DOWNLOADS,
                             authorView = null,
                             repoView = null,
+                            authorOnTop = false,
                         )
                     }
-                    emit("下载完成：${finalFile.name}，已在「文件」页")
+                    emit(
+                        if (expectedDigest != null) "下载完成：${finalFile.name}，SHA-256 已核对，已在「文件」页"
+                        else "下载完成：${finalFile.name}，已在「文件」页"
+                    )
                     maybeAutoExport(finalFile)
                 } else if (result.cancelled) {
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit("已取消，已下的部分留着，下次续传")
+                    emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
                 } else if (result.ok) {
+                    val message = "下载完成但改不了文件名，文件还在 .part 里"
+                    recordFailedDownload(link, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, expectedDigest)
                     _state.update { it.copy(downloading = false, speedBytes = 0) }
-                    emit("下载完成但改不了文件名，文件还在 .part 里", true)
+                    emit(message, true)
                 } else {
+                    val message = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                    recordFailedDownload(link, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, expectedDigest)
                     _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit("下载失败：${DownloadFailure.summary(result.errors, result.nodesTried, result.error)}", true)
+                    emit("下载失败：$message", true)
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(downloading = false) }
-                emit("下载失败：${DownloadFailure.label(e.message)}", true)
+                val message = DownloadFailure.label(e.message)
+                recordFailedDownload(link, DownloadFiles.sanitize(fileName), 0L, message, expectedDigest)
+                _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
+                emit("下载失败：$message", true)
+            } finally {
+                runCatching { DownloadKeepAliveService.stop(app) }
             }
         }
+    }
+
+    private fun recordFailedDownload(
+        link: String,
+        title: String,
+        bytes: Long,
+        message: String,
+        expectedSha256: String? = null,
+    ) {
+        addHistory(
+            HistoryRow(
+                title = title,
+                url = link,
+                file = "",
+                bytes = bytes.coerceAtLeast(0L),
+                nodeId = null,
+                at = System.currentTimeMillis(),
+                ok = false,
+                error = message,
+                expectedSha256 = expectedSha256,
+            )
+        )
+    }
+
+    /** 失败记录点重试：把原链接填回首页再走同一套解析和下载 */
+    fun retryDownload(row: HistoryRow) {
+        if (_state.value.downloading) {
+            emit("正在下载，完成或取消后再试", true)
+            return
+        }
+        _state.update {
+            it.copy(
+                input = row.url,
+                tab = TAB_HOME,
+                authorView = null,
+                repoView = null,
+                authorOnTop = false,
+                lastMessage = null,
+                error = null,
+            )
+        }
+        val expected = FileHash.normalizeSha256(row.expectedSha256)
+        val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull()
+        if (expected != null && target != null && target.kind !in listOf(
+                GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN
+            )
+        ) {
+            startDownload(row.url, target, row.title.ifBlank { row.url.substringAfterLast('/') }, expected)
+        } else {
+            download()
+        }
+    }
+
+    fun clearFailedHistory() {
+        val rows = _state.value.history.filter { it.ok }
+        persistHistory(rows)
+        _state.update { it.copy(history = rows) }
+        emit("已清空失败记录")
     }
 
     fun openFile(path: String) {
@@ -559,6 +724,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteFile(path: String) {
         val f = File(path)
         val ok = !f.exists() || f.delete()
+        if (ok) {
+            // 文件都没了，首页「最近」别还挂着一条点开就报不存在的记录
+            val rows = _state.value.history.filterNot { it.ok && it.file == f.absolutePath }
+            persistHistory(rows)
+            removeExportFailure(f.absolutePath)
+            _state.update { it.copy(history = rows) }
+        }
         refreshFiles()
         emit(if (ok) "已删除 ${f.name}" else "删不掉这个文件")
     }
@@ -593,18 +765,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAuthor(name: String) {
-        // 从仓库页点作者进来时 repoView 还挂着，页面分支会一直停在仓库页，进作者页前先清掉
-        _state.update { it.copy(authorView = AuthorView(name = name, loading = true), repoView = null) }
+        // 入口可能是仓库页的作者链接；保留 repoView 在下面，返回时能回到仓库页
+        _state.update {
+            it.copy(
+                authorView = AuthorView(name = name, loading = true),
+                authorOnTop = true,
+            )
+        }
         viewModelScope.launch {
-            val page = withContext(Dispatchers.IO) {
-                GitHubApi.ownerReposPaged(name, endpoints, token())
+            val (profile, page) = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val profileD = async { GitHubApi.userProfile(name, endpoints, token()) }
+                    val reposD = async { GitHubApi.ownerReposPaged(name, endpoints, token()) }
+                    profileD.await() to reposD.await()
+                }
             }
-            val error = if (page == null) "没拉到仓库列表，节点和直连都没成功" else null
-            _state.update {
-                it.copy(
+            val error = if (page == null) {
+                "没拉到仓库列表；如果设置了 token，请求只直连 api.github.com，直连失败可到「收藏」页清除 token 改走镜像节点"
+            } else null
+            _state.update { s ->
+                val current = s.authorView
+                if (current == null || current.name != name) s else s.copy(
                     authorView = AuthorView(
                         name = name,
                         loading = false,
+                        profile = profile,
                         repos = page?.items ?: emptyList(),
                         error = error,
                         truncated = page?.truncated ?: false,
@@ -615,7 +800,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeAuthor() {
-        _state.update { it.copy(authorView = null) }
+        _state.update { it.copy(authorView = null, authorOnTop = false) }
     }
 
     fun setAuthorKind(kind: String) {
@@ -627,6 +812,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 repoView = RepoView(fullName = fullName, loading = true),
+                authorOnTop = false,
                 repoQuery = "",
                 repoKind = VersionFilter.ALL,
             )
@@ -643,53 +829,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 coroutineScope {
                     val infoD = async { GitHubApi.repoInfo(owner, repo, endpoints, token()) }
                     val relD = async { GitHubApi.releases(owner, repo, endpoints, token()) }
-                    val tagD = async { GitHubApi.tags(owner, repo, endpoints, token()) }
+                    val tagD = async { GitHubApi.tagsDetailed(owner, repo, endpoints, token()) }
                     val rels = relD.await()
                     val tgs = tagD.await()
-                    val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items)
-                    Triple(infoD.await(), versions, rels.truncated || tgs.truncated)
+                    val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items.map { it.name })
+                    LoadedRepo(infoD.await(), versions, rels.truncated || tgs.truncated, tgs.items)
                 }
             }
-            val (info, versions, truncated) = data
+            val info = data.info
+            val versions = data.versions
+            val truncated = data.truncated
             val err = if (versions.isEmpty()) {
-                "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败"
+                "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败；如果设置了 token，请求只直连 api.github.com，直连失败可到「收藏」页清除 token 改走镜像节点"
             } else null
-            _state.update {
-                it.copy(repoView = RepoView(fullName, false, info, versions, truncated, err))
+            _state.update { s ->
+                if (s.repoView?.fullName != fullName) s else s.copy(
+                    repoView = RepoView(fullName, false, info, versions, truncated, err)
+                )
             }
-            fillTagDates(fullName, owner, repo)
+            fillTagDates(fullName, owner, repo, data.tagRefs)
         }
     }
 
     /**
-     * tag-only 的版本没有发布时间，tags 接口也不给。
-     * 只补前 TAG_DATE_LIMIT 个，连续 4 个查不到就停，剩下的照旧标「仅 tag」。
+     * tag-only 的版本没有发布时间。优先用 tag 的 commit sha 去最近提交里批量对日期，
+     * 覆盖到第 20 个之后的 tag；对不上的少量旧 tag 再走单条查询兜底，连续 4 个查不到就停。
      */
-    private suspend fun fillTagDates(fullName: String, owner: String, repo: String) {
+    private suspend fun fillTagDates(
+        fullName: String,
+        owner: String,
+        repo: String,
+        refs: List<GitHubApi.TagRef>,
+    ) {
         val pending = _state.value.repoView
             ?.takeIf { it.fullName == fullName }
             ?.versions
             ?.filter { !it.fromRelease && it.publishedAt == null }
-            ?.take(TAG_DATE_LIMIT)
             ?: return
         if (pending.isEmpty()) return
-        val dates = withContext(Dispatchers.IO) {
-            val out = mutableMapOf<String, String>()
-            var misses = 0
-            for (v in pending) {
-                val key = "$fullName@${v.tag}"
-                val date = tagDateCache[key] ?: GitHubApi.tagDate(owner, repo, v.tag, endpoints.take(2), token())
-                if (date != null) {
-                    tagDateCache[key] = date
-                    out[v.tag] = date
-                    misses = 0
-                } else {
-                    misses++
-                    if (misses >= 4) break
-                }
-            }
-            out
+        val dates = mutableMapOf<String, String>()
+        val unresolved = mutableListOf<GitHubApi.VersionEntry>()
+        for (v in pending) {
+            val cached = tagDateCache["$fullName@${v.tag}"]
+            if (cached != null) dates[v.tag] = cached else unresolved += v
         }
+        if (unresolved.isEmpty()) {
+            applyTagDates(fullName, dates)
+            return
+        }
+
+        val commits = withContext(Dispatchers.IO) {
+            runCatching { GitHubApi.recentCommitDates(owner, repo, endpoints, token()) }.getOrNull() ?: emptyMap()
+        }
+        val matched = GitHubApi.matchTagDates(refs, commits)
+        for (v in unresolved) {
+            val date = matched[v.tag] ?: continue
+            tagDateCache["$fullName@${v.tag}"] = date
+            dates[v.tag] = date
+        }
+        if (dates.isNotEmpty()) applyTagDates(fullName, dates)
+
+        var misses = 0
+        var lookups = 0
+        for (v in unresolved) {
+            if (v.tag in dates) continue
+            if (lookups >= TAG_DATE_FALLBACK_LIMIT || misses >= 4) break
+            lookups++
+            val date = withContext(Dispatchers.IO) {
+                GitHubApi.tagDate(owner, repo, v.tag, endpoints.take(2), token())
+            }
+            if (date != null) {
+                tagDateCache["$fullName@${v.tag}"] = date
+                dates[v.tag] = date
+                misses = 0
+            } else {
+                misses++
+            }
+        }
+        if (lookups > 0) applyTagDates(fullName, dates)
+    }
+
+    private fun applyTagDates(fullName: String, dates: Map<String, String>) {
         if (dates.isEmpty()) return
         _state.update { s ->
             val view = s.repoView?.takeIf { it.fullName == fullName } ?: return@update s
@@ -710,7 +930,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeRepo() {
-        _state.update { it.copy(repoView = null) }
+        _state.update { it.copy(repoView = null, authorOnTop = false) }
+    }
+
+    /** 翻译用户点开的公开英文文本；结果按原文缓存在本次会话里 */
+    fun translate(text: String) {
+        val key = text.trim()
+        if (key.isEmpty()) return
+        val s = _state.value
+        if (s.translations.containsKey(key) || key in s.translating) return
+        _state.update {
+            it.copy(
+                translating = it.translating + key,
+                translateErrors = it.translateErrors - key,
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { Translator.translateToZh(key) }.getOrNull()
+            }
+            _state.update { state ->
+                if (result.isNullOrBlank()) {
+                    state.copy(
+                        translating = state.translating - key,
+                        translateErrors = state.translateErrors + (key to "翻译服务暂时不可用，可复制原文到翻译应用"),
+                    )
+                } else {
+                    state.copy(
+                        translating = state.translating - key,
+                        translations = state.translations + (key to result),
+                        translateErrors = state.translateErrors - key,
+                    )
+                }
+            }
+        }
     }
 
     fun isFavorited(key: String): Boolean = _state.value.favorites.any { it.key == key }
@@ -749,6 +1002,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 翻译接口都不可用时，把原文交给用户自备的翻译应用；系统选择器决定发去哪 */
+    fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching {
+            val chooser = Intent.createChooser(send, "用其他应用翻译")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            getApplication<Application>().startActivity(chooser)
+        }.onFailure { emit("没有能接收文本的应用，可以先复制原文", true) }
+    }
+
     fun openInBrowser(url: String) {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -777,6 +1043,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             bytes = o.optLong("bytes"),
                             nodeId = o.optString("nodeId").ifBlank { null },
                             at = o.optLong("at"),
+                            ok = o.optBoolean("ok", true),
+                            error = o.optString("error").ifBlank { null },
+                            sha256 = o.optString("sha256").ifBlank { null },
+                            expectedSha256 = o.optString("expectedSha256").ifBlank { null },
+                            route = o.optJSONArray("route")?.let { arr ->
+                                buildList {
+                                    for (j in 0 until arr.length()) {
+                                        val v = arr.optString(j)
+                                        if (v.isNotBlank()) add(v)
+                                    }
+                                }
+                            } ?: emptyList(),
                         )
                     )
                 }
@@ -787,7 +1065,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(history = rows) }
     }
 
-    private fun token(): String? = prefs().getString(KEY_TOKEN, null)
+    private fun token(): String? = synchronized(tokenLock) {
+        if (!tokenLoaded) {
+            cachedToken = TokenStore.read(getApplication())
+            tokenLoaded = true
+        }
+        cachedToken
+    }
 
     private fun loadToken() {
         _state.update { it.copy(tokenSaved = !token().isNullOrBlank()) }
@@ -800,12 +1084,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveToken() {
         val v = _state.value.tokenInput.trim()
         if (v.isEmpty()) {
-            prefs().edit().remove(KEY_TOKEN).apply()
-            _state.update { it.copy(tokenSaved = false, tokenInput = "", favMessage = "已清掉 token") }
-        } else {
-            prefs().edit().putString(KEY_TOKEN, v).apply()
-            _state.update { it.copy(tokenSaved = true, tokenInput = "", favMessage = "token 已存下，之后请求会带上") }
+            clearToken()
+            return
         }
+        if (v.any { it.isWhitespace() }) {
+            emit("token 里不能有空格或换行，重新复制一次", true)
+            return
+        }
+        val ok = TokenStore.save(getApplication(), v)
+        if (!ok) {
+            emit("保存失败：系统密钥库不可用，token 没有落盘", true)
+            return
+        }
+        synchronized(tokenLock) {
+            cachedToken = v
+            tokenLoaded = true
+        }
+        _state.update { it.copy(tokenSaved = true, tokenInput = "") }
+        emit("token 已保存；之后接口请求只直连 api.github.com")
+    }
+
+    fun clearToken() {
+        TokenStore.clear(getApplication())
+        synchronized(tokenLock) {
+            cachedToken = null
+            tokenLoaded = true
+        }
+        _state.update { it.copy(tokenSaved = false, tokenInput = "") }
+        emit("已清除本机保存的 token")
     }
 
     fun onFavInputChange(value: String) {
@@ -887,7 +1193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun checkAuthor(fav: Favorite, now: Long): Favorite {
         val repos = GitHubApi.ownerRepos(fav.name, endpoints, token())
         if (repos.isEmpty()) {
-            return fav.copy(error = "没拉到仓库列表，节点和直连都没成功", checkedAt = now)
+            return fav.copy(error = "没拉到仓库列表，接口请求失败或限流", checkedAt = now)
         }
         val since = Instant.ofEpochSecond(fav.baselineAt / 1000).toString()
         val fresh = repos.mapNotNull { r ->
@@ -903,7 +1209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (parts.size < 2) return fav.copy(error = "项目名要写成 owner/repo", checkedAt = now)
         val tag = GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
         if (tag == null) {
-            return fav.copy(error = "没拿到 tag，可能项目没打过 tag，或者节点都失败了", checkedAt = now)
+            return fav.copy(error = "没拿到 tag，可能项目没打过 tag，或者接口请求失败", checkedAt = now)
         }
         return when {
             fav.knownTag == null -> fav.copy(knownTag = tag, updates = emptyList(), error = null, checkedAt = now)
@@ -961,7 +1267,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun addHistory(row: HistoryRow) {
-        val rows = (listOf(row) + _state.value.history).take(MAX_HISTORY)
+        // 同一个链接的旧失败记录不保留，重试失败只留最新一条
+        val kept = _state.value.history.filterNot { !it.ok && it.url == row.url }
+        val rows = (listOf(row) + kept).take(MAX_HISTORY)
+        persistHistory(rows)
+        _state.update { it.copy(history = rows) }
+    }
+
+    private fun persistHistory(rows: List<HistoryRow>) {
         val arr = JSONArray()
         rows.forEach { r ->
             arr.put(
@@ -972,10 +1285,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     put("bytes", r.bytes)
                     put("nodeId", r.nodeId ?: "")
                     put("at", r.at)
+                    put("ok", r.ok)
+                    put("error", r.error ?: "")
+                    put("sha256", r.sha256 ?: "")
+                    put("expectedSha256", r.expectedSha256 ?: "")
+                    put("route", JSONArray(r.route))
                 }
             )
         }
         prefs().edit().putString(KEY_HISTORY, arr.toString()).apply()
-        _state.update { it.copy(history = rows) }
     }
 }

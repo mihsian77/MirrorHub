@@ -1,5 +1,9 @@
 package io.github.mihsian77.mirrorhub
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 /**
  * 界面状态与列表模型。
  * 单独放一个文件，不碰 Android API，桌面端预览可以直接编译同一份代码。
@@ -29,7 +33,54 @@ data class HistoryRow(
     val bytes: Long,
     val nodeId: String?,
     val at: Long,
+    /** 旧记录没有这个字段时按完成处理，兼容升级上来的历史 */
+    val ok: Boolean = true,
+    val error: String? = null,
+    /** 下载完成时对本地文件实算的 SHA-256 */
+    val sha256: String? = null,
+    /** GitHub Release 给出的 sha256 摘要，可能没有 */
+    val expectedSha256: String? = null,
+    /** 本次下载过程中失败的节点及原因（按尝试顺序），成功记录也保留，供下载路线展示 */
+    val route: List<String> = emptyList(),
 )
+
+private val ReceiptTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    .withZone(ZoneId.systemDefault())
+
+/** 文件页和首页共用的摘要对照结论。 */
+fun HistoryRow.digestStatus(): String = when {
+    sha256.isNullOrBlank() -> "未计算"
+    expectedSha256.isNullOrBlank() -> "未对照发布摘要"
+    sha256.equals(expectedSha256, ignoreCase = true) -> "已对照 GitHub 发布摘要"
+    else -> "与 GitHub 发布摘要不一致"
+}
+
+/** 可复制、可分享的下载凭证：来源、节点、大小、时间与摘要一目了然。 */
+fun HistoryRow.receiptText(): String {
+    val time = runCatching { ReceiptTimeFormat.format(Instant.ofEpochMilli(at)) }.getOrElse { at.toString() }
+    return buildString {
+        appendLine("MirrorHub 下载凭证")
+        appendLine("文件：$title")
+        appendLine("大小：$bytes 字节")
+        appendLine("来源：$url")
+        if (route.isEmpty()) {
+            appendLine("节点：${nodeId ?: "直连"}")
+            appendLine("下载路线：${nodeId ?: "直连"}（首次命中）")
+        } else {
+            appendLine("节点：${nodeId ?: "直连"}")
+            appendLine("下载路线：")
+            route.forEachIndexed { index, err ->
+                appendLine("  ${index + 1}. ${DownloadFailure.routeLabel(err)}")
+            }
+            appendLine("  ${route.size + 1}. ${nodeId ?: "直连"}（成功）")
+        }
+        appendLine("完成时间：$time")
+        appendLine("SHA-256：${sha256 ?: "未计算"}")
+        appendLine("发布摘要：${digestStatus()}")
+        expectedSha256?.takeIf { !sha256.isNullOrBlank() }?.let { appendLine("GitHub 摘要：$it") }
+        append("本地路径：$file")
+    }
+}
 
 /** 下载目录里的一个真实文件，文件管理页按 category 分组显示。 */
 data class FileRow(
@@ -42,9 +93,18 @@ data class FileRow(
     val shownPath: String = "",
 )
 
+/** 自动复制到自定义目录失败的文件，留在文件页提供重试和移除。 */
+data class ExportFailure(
+    val name: String,
+    val path: String,
+    val message: String,
+    val at: Long,
+)
+
 data class AuthorView(
     val name: String,
     val loading: Boolean = false,
+    val profile: GitHubApi.UserProfile? = null,
     val repos: List<GitHubApi.RepoItem> = emptyList(),
     val error: String? = null,
     val truncated: Boolean = false,
@@ -95,6 +155,8 @@ data class UiState(
     val exportAuto: Boolean = true,
     /** 每次 +1 让宿主 Activity 去拉系统目录选择器，界面层不直接依赖 Activity */
     val pickDirSeq: Long = 0,
+    /** 自动复制失败清单：默认复制不出声，失败后集中列在文件页，可单个重试或移除 */
+    val exportFailures: List<ExportFailure> = emptyList(),
     /** 每次 +1 让宿主 Activity 去拉「另存为」，配合 saveAsPath */
     val saveAsSeq: Long = 0,
     val saveAsPath: String? = null,
@@ -110,4 +172,24 @@ data class UiState(
     val repoKind: String = VersionFilter.ALL,
     val authorView: AuthorView? = null,
     val repoView: RepoView? = null,
+    /** 作者页是叠在仓库页上还是首页/列表上；作者页打开仓库时不置位，返回能回到作者页 */
+    val authorOnTop: Boolean = false,
+    val translations: Map<String, String> = emptyMap(),
+    val translating: Set<String> = emptySet(),
+    val translateErrors: Map<String, String> = emptyMap(),
 )
+
+/** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */
+fun looksEnglish(text: String): Boolean {
+    val s = text.trim()
+    if (s.length < 8) return false
+    var latin = 0
+    var cjk = 0
+    for (c in s) {
+        when {
+            c in 'A'..'Z' || c in 'a'..'z' -> latin++
+            c in '\u4e00'..'\u9fff' -> cjk++
+        }
+    }
+    return latin >= 8 && (cjk == 0 || latin > cjk * 3)
+}

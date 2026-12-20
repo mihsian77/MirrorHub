@@ -1,6 +1,9 @@
 package io.github.mihsian77.mirrorhub
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -10,12 +13,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PoolRefreshScheduler.schedule(applicationContext)
         setContent {
             val vm: MainViewModel = viewModel()
             val state by vm.state.collectAsState()
@@ -44,6 +51,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Android 13+ 下载前台服务的进度通知需要通知权限；拒绝也不影响下载本身
+            var notifyAsked by remember { mutableStateOf(false) }
+            val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+            LaunchedEffect(state.downloading) {
+                if (state.downloading && !notifyAsked &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifyAsked = true
+                    runCatching { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                }
+            }
+
             LaunchedEffect(state.pickDirSeq) {
                 if (state.pickDirSeq > 0) treePicker.launch(ExportDir.intentForTree())
             }
@@ -55,9 +75,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // 仓库页/作者页是叠在标签页上的，返回键先退这一层，别直接退应用
+            // 仓库页/作者页是叠在标签页上的，返回键先退最上面一层，别直接退应用
             BackHandler(enabled = state.repoView != null || state.authorView != null) {
-                if (state.repoView != null) vm.closeRepo() else vm.closeAuthor()
+                if (state.authorOnTop && state.authorView != null) {
+                    vm.closeAuthor()
+                } else if (state.repoView != null) {
+                    vm.closeRepo()
+                } else {
+                    vm.closeAuthor()
+                }
             }
             MirrorHubApp(vm = vm)
         }

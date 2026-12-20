@@ -42,7 +42,18 @@ object ExportDir {
         docId.substringAfterLast(':').ifBlank { docId.substringAfterLast('/') }
     }.getOrDefault("已选目录")
 
-    /** 把文件复制进授权的目录，返回落点；失败返回 null */
+    /** 单个文档在文件管理器里实际显示的文件名；SAF 重名会自动加 (1)，不能拿原名硬报 */
+    fun displayNameOf(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+        }
+    }.getOrNull()
+
+    /** 把文件复制进授权的目录，返回落点（用目标文档实际名称）；失败返回 null */
     fun copyTo(context: Context, file: File, tree: Uri, mime: String): String? = runCatching {
         val resolver = context.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(
@@ -50,10 +61,17 @@ object ExportDir {
         )
         val target = DocumentsContract.createDocument(resolver, parent, mime, file.name)
             ?: return@runCatching null
-        resolver.openOutputStream(target)?.use { out ->
-            file.inputStream().use { it.copyTo(out) }
-        } ?: return@runCatching null
-        displayName(context, tree) + "/" + file.name
+        val copied = runCatching {
+            resolver.openOutputStream(target)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            } != null
+        }.getOrDefault(false)
+        if (!copied) {
+            runCatching { DocumentsContract.deleteDocument(resolver, target) }
+            return@runCatching null
+        }
+        val actualName = displayNameOf(context, target) ?: file.name
+        displayName(context, tree) + "/" + actualName
     }.getOrNull()
 
     fun intentForTree(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {

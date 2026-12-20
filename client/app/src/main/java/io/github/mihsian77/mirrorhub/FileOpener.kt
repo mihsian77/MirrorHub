@@ -1,5 +1,6 @@
 package io.github.mihsian77.mirrorhub
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
@@ -41,17 +42,28 @@ object FileOpener {
 
     fun share(context: Context, file: File): Boolean {
         if (!file.exists()) return false
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrNull() ?: return false
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeOf(file)
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            context.startActivity(Intent.createChooser(intent, "分享文件"))
+            // 这里传进来的是 Application context，选择器的 Intent 也得带 NEW_TASK 才能拉起
+            context.startActivity(Intent.createChooser(intent, "分享文件").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
             true
         } catch (e: Exception) {
-            false
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (e2: Exception) {
+                false
+            }
         }
     }
 }

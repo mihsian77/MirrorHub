@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +74,7 @@ fun MirrorHubApp(vm: MainViewModel) {
         val repo = state.repoView
         val author = state.authorView
         when {
+            state.authorOnTop && author != null -> AuthorScreen(author, state, vm, snackbar)
             repo != null -> RepoScreen(repo, state, vm, snackbar)
             author != null -> AuthorScreen(author, state, vm, snackbar)
             else -> Scaffold(
@@ -98,9 +101,14 @@ fun MirrorHubApp(vm: MainViewModel) {
 private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val p = LocalLedger.current
     val clipboard = LocalClipboardManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val parsed = remember(state.input) { runCatching { GitHubUrl.parse(state.input) }.getOrNull() }
         ?.takeIf { it.kind != GitHubUrl.Kind.UNKNOWN }
     val okCount = state.nodes.count { it.ok == true }
+    LaunchedEffect(state.downloading) {
+        // 下载一开始就收起输入法，别让键盘盖住下面的进度和取消按钮
+        if (state.downloading) keyboard?.hide()
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -196,6 +204,8 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 @Composable
 private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl?) {
     val p = LocalLedger.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     LedgerCard {
         LedgerTextField(
             value = state.input,
@@ -238,7 +248,11 @@ private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl
         Row(verticalAlignment = Alignment.CenterVertically) {
             LedgerButton(
                 text = if (state.downloading) "下载中" else "开始下载 →",
-                onClick = vm::download,
+                onClick = {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                    vm.download()
+                },
                 enabled = !state.downloading && state.input.isNotBlank(),
                 modifier = Modifier.weight(0.46f),
             )
@@ -254,7 +268,7 @@ private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl
             }
         }
         Text(
-            "节点测速是挨个请求节点池里的节点，挑出快的排前面；下载时优先用排行靠前的节点，跟上面这条链接无关",
+            "节点测速只测各节点的连通性和延迟，不测账号或宽带限速；下载时优先用排行靠前的节点，跟上面这条链接无关",
             color = p.muted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -373,6 +387,7 @@ private fun PathStep(step: String, mirror: Boolean, kind: String, value: String,
 @Composable
 private fun RecentRow(index: Int, row: HistoryRow, vm: MainViewModel) {
     val p = LocalLedger.current
+    val failed = !row.ok
     val parsed = remember(row.url) { runCatching { GitHubUrl.parse(row.url) }.getOrNull() }
     val kind = parsed?.let { kindLabel(it.kind) }
     val repo = parsed?.let { repoOfUrl(it) }?.takeIf { it.isNotBlank() }
@@ -383,16 +398,18 @@ private fun RecentRow(index: Int, row: HistoryRow, vm: MainViewModel) {
         Text(
             "%02d".format(index + 1),
             modifier = Modifier.width(26.dp),
-            color = p.muted,
+            color = if (failed) p.red else p.muted,
             fontFamily = LedgerMono,
             fontSize = 10.sp,
         )
         Column(
-            modifier = Modifier.weight(1f).clickable { vm.openFile(row.file) },
+            modifier = Modifier.weight(1f).clickable {
+                if (failed) vm.retryDownload(row) else vm.openFile(row.file)
+            },
         ) {
             Text(
                 row.title,
-                color = p.text,
+                color = if (failed) p.red else p.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -400,18 +417,113 @@ private fun RecentRow(index: Int, row: HistoryRow, vm: MainViewModel) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(kind, repo, row.nodeId ?: "直连").joinToString(" · "),
-                color = p.muted,
+                if (failed) (row.error ?: "下载失败")
+                else listOfNotNull(kind, repo, row.nodeId ?: "直连").joinToString(" · "),
+                color = if (failed) p.red else p.muted,
                 fontSize = 10.sp,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(fmtBytes(row.bytes), color = p.text, fontFamily = LedgerMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (failed) {
+                Text("失败", color = p.red, fontFamily = LedgerMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Text(fmtBytes(row.bytes), color = p.text, fontFamily = LedgerMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
             Text(fmtTime(row.at), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
-            LedgerLink("分享", onClick = { vm.shareFile(row.file) })
+            if (failed) {
+                LedgerLink("重试", onClick = { vm.retryDownload(row) })
+            } else {
+                LedgerLink("分享", onClick = { vm.shareFile(row.file) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallTextLink(text: String, color: Color, size: Int, onClick: () -> Unit) {
+    Text(
+        text,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 3.dp),
+        color = color,
+        fontSize = size.sp,
+        fontWeight = FontWeight.Bold,
+        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        maxLines = 1,
+    )
+}
+
+/**
+ * 英文简介 / 仓库描述 / Release Notes 的展示块：默认原文，用户主动点「在线译成中文」才发送文本并切换译文，
+ * 随时能切回原文；翻译失败时把原文复制和其他应用入口留在原地。
+ */
+@Composable
+private fun TranslatableText(
+    text: String,
+    state: UiState,
+    vm: MainViewModel,
+    modifier: Modifier = Modifier,
+    color: Color,
+    fontSize: Int,
+    lineHeight: Int,
+    maxLines: Int = Int.MAX_VALUE,
+    fontWeight: FontWeight? = null,
+    compact: Boolean = false,
+) {
+    val p = LocalLedger.current
+    val clipboard = LocalClipboardManager.current
+    val key = text.trim()
+    val translated = state.translations[key]
+    var showOriginal by remember(key) { mutableStateOf(false) }
+    val showTranslated = translated != null && !showOriginal
+    Column(modifier) {
+        Text(
+            if (showTranslated) translated.orEmpty() else text,
+            color = color,
+            fontSize = fontSize.sp,
+            lineHeight = lineHeight.sp,
+            fontWeight = fontWeight,
+            maxLines = if (showTranslated && maxLines != Int.MAX_VALUE) maxLines + 1 else maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (looksEnglish(key)) {
+            Spacer(Modifier.height(2.dp))
+            val small = if (compact) 10 else 11
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    key in state.translating -> Text("翻译中…", color = p.muted, fontSize = small.sp)
+                    state.translateErrors[key] != null -> {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                state.translateErrors[key].orEmpty(),
+                                color = p.red,
+                                fontSize = small.sp,
+                                lineHeight = (small + 3).sp,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SmallTextLink("重试", p.blue, small) { vm.translate(key) }
+                                SmallTextLink("用其他应用翻译", p.blue, small) { vm.shareText(key) }
+                                SmallTextLink("复制原文", p.muted, small) {
+                                    clipboard.setText(AnnotatedString(key))
+                                    vm.message("原文已复制")
+                                }
+                            }
+                        }
+                    }
+                    translated != null -> {
+                        SmallTextLink(if (showOriginal) "看译文" else "看原文", p.blue, small) {
+                            showOriginal = !showOriginal
+                        }
+                        if (!compact) Text("在线翻译", color = p.muted, fontSize = small.sp)
+                    }
+                    else -> SmallTextLink("在线译成中文", p.blue, small) { vm.translate(key) }
+                }
+            }
         }
     }
 }
@@ -422,10 +534,13 @@ private fun RecentRow(index: Int, row: HistoryRow, vm: MainViewModel) {
 private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val p = LocalLedger.current
     val files = state.files
+    val failed = state.history.filter { !it.ok }
     val grouped = files.groupBy { it.category }
     val filtered = state.fileFilter?.let { f -> grouped[f] ?: emptyList() } ?: files
     var pendingDelete by remember { mutableStateOf<FileRow?>(null) }
     var exportRow by remember { mutableStateOf<FileRow?>(null) }
+    var receiptRow by remember { mutableStateOf<HistoryRow?>(null) }
+    val clipboard = LocalClipboardManager.current
 
     LazyColumn(
         modifier = modifier,
@@ -437,9 +552,39 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         item { ExportDirSection(state, vm) }
         item { Spacer(Modifier.height(4.dp)) }
 
+        if (state.exportFailures.isNotEmpty()) {
+            item {
+                LedgerSectionLabel(
+                    title = "自动复制失败 · ${state.exportFailures.size}",
+                    action = "清空",
+                    actionColor = p.red,
+                    onAction = vm::clearExportFailures,
+                )
+            }
+            itemsIndexed(state.exportFailures) { index, row ->
+                ExportFailureRow(row, vm, showDivider = index < state.exportFailures.lastIndex)
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+
         if (state.downloading) {
             item { LedgerSectionLabel(title = "进行中 · 1", caption = "完成后落到下方") }
             item { ProgressLedgerCard(state, vm, showFilename = true) }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+
+        if (failed.isNotEmpty()) {
+            item {
+                LedgerSectionLabel(
+                    title = "失败 · ${failed.size}",
+                    action = "清空",
+                    actionColor = p.red,
+                    onAction = vm::clearFailedHistory,
+                )
+            }
+            itemsIndexed(failed) { index, row ->
+                FailedRow(row, vm, showDivider = index < failed.lastIndex)
+            }
             item { Spacer(Modifier.height(8.dp)) }
         }
 
@@ -481,11 +626,16 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 LedgerEmpty("这个分类下没有文件", "换个分类看看，或者回首页下点新的")
             }
             else -> itemsIndexed(filtered) { index, row ->
+                val receipt = state.history.firstOrNull {
+                    it.ok && it.file == row.path && !it.sha256.isNullOrBlank()
+                }
                 FileRowItem(
                     row = row,
+                    receipt = receipt,
                     vm = vm,
                     showDivider = index < filtered.lastIndex,
                     onMore = { exportRow = row },
+                    onReceipt = { receiptRow = receipt },
                 )
             }
         }
@@ -545,6 +695,46 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         )
     }
 
+    receiptRow?.let { row ->
+        AlertDialog(
+            onDismissRequest = { receiptRow = null },
+            shape = RectangleShape,
+            containerColor = p.panel,
+            title = {
+                Text("下载凭证", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    row.receiptText(),
+                    color = p.text,
+                    fontFamily = LedgerMono,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            },
+            confirmButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LedgerLink("复制文本", onClick = {
+                        clipboard.setText(AnnotatedString(row.receiptText()))
+                        vm.message("下载凭证已复制")
+                    })
+                    Spacer(Modifier.width(12.dp))
+                    LedgerLink("复制 JSON", onClick = {
+                        clipboard.setText(AnnotatedString(row.receiptJson()))
+                        vm.message("JSON 凭证已复制")
+                    })
+                }
+            },
+            dismissButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LedgerLink("分享", onClick = { vm.shareText(row.receiptText()) })
+                    Spacer(Modifier.width(8.dp))
+                    LedgerLink("关闭", color = p.muted, onClick = { receiptRow = null })
+                }
+            },
+        )
+    }
+
     pendingDelete?.let { row ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -571,6 +761,89 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 LedgerLink("取消", color = p.muted, onClick = { pendingDelete = null })
             },
         )
+    }
+}
+
+@Composable
+private fun FailedRow(row: HistoryRow, vm: MainViewModel, showDivider: Boolean) {
+    val p = LocalLedger.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    row.title,
+                    color = p.red,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    row.error ?: "下载失败",
+                    color = p.red.copy(alpha = 0.9f),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    buildString {
+                        append(fmtTime(row.at))
+                        if (row.bytes > 0) append(" · 已下 ${fmtBytes(row.bytes)}")
+                    },
+                    color = p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 9.sp,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            LedgerLink("重试", onClick = { vm.retryDownload(row) })
+        }
+        if (showDivider) LedgerDivider()
+    }
+}
+
+@Composable
+private fun ExportFailureRow(row: ExportFailure, vm: MainViewModel, showDivider: Boolean) {
+    val p = LocalLedger.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    row.name,
+                    color = p.red,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    row.message,
+                    color = p.red.copy(alpha = 0.9f),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(fmtTime(row.at), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                LedgerLink("重试", onClick = { vm.exportFileToDir(row.path) })
+                LedgerLink("移除", color = p.muted, onClick = { vm.dismissExportFailure(row.path) })
+            }
+        }
+        if (showDivider) LedgerDivider()
     }
 }
 
@@ -615,7 +888,14 @@ private fun ExportDirSection(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun FileRowItem(row: FileRow, vm: MainViewModel, showDivider: Boolean, onMore: () -> Unit) {
+private fun FileRowItem(
+    row: FileRow,
+    receipt: HistoryRow?,
+    vm: MainViewModel,
+    showDivider: Boolean,
+    onMore: () -> Unit,
+    onReceipt: () -> Unit,
+) {
     val p = LocalLedger.current
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
@@ -640,6 +920,29 @@ private fun FileRowItem(row: FileRow, vm: MainViewModel, showDivider: Boolean, o
             }
             Spacer(Modifier.height(2.dp))
             Text(row.category, color = p.muted, fontSize = 10.sp)
+            receipt?.sha256?.let { digest ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "SHA-256 ${digest.take(12)}… · ${receipt.digestStatus()}",
+                    modifier = Modifier.clickable(onClick = onReceipt),
+                    color = if (digest.equals(receipt.expectedSha256, ignoreCase = true)) p.green else p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (receipt != null && receipt.route.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "下载路线：${receipt.route.size} 个节点未成，改用 ${receipt.nodeId ?: "直连"}",
+                    modifier = Modifier.clickable(onClick = onReceipt),
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (row.shownPath.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -659,6 +962,7 @@ private fun FileRowItem(row: FileRow, vm: MainViewModel, showDivider: Boolean, o
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 LedgerLink("用其他应用打开 ↗", onClick = { vm.openFile(row.path) })
                 LedgerLink("分享", onClick = { vm.shareFile(row.path) })
+                if (receipt?.sha256 != null) LedgerLink("凭证", onClick = onReceipt)
                 LedgerLink("更多", color = p.muted, onClick = onMore)
             }
         }
@@ -714,25 +1018,92 @@ private fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         }
         item { Spacer(Modifier.height(12.dp)) }
         item { LedgerSectionLabel(index = "03", title = "GitHub token（可选）") }
-        item {
-            LedgerCard {
-                LedgerTextField(
-                    value = state.tokenInput,
-                    onValueChange = vm::onTokenInputChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "不填也能用，直连限 60 次/小时",
-                    password = true,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (state.tokenSaved) "已存下，接口请求会带上" else "填了之后额度高很多，也存在本机",
-                        modifier = Modifier.weight(1f),
-                        color = p.muted,
-                        fontSize = 11.sp,
-                    )
-                    LedgerLink(if (state.tokenSaved) "更新" else "保存", onClick = vm::saveToken)
-                }
+        item { TokenSection(state, vm) }
+    }
+}
+
+@Composable
+private fun TokenSection(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    LedgerCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("状态", modifier = Modifier.weight(1f), color = p.muted, fontSize = 10.sp)
+            SquareTag(
+                if (state.tokenSaved) "已保存" else "未设置",
+                if (state.tokenSaved) p.green else p.muted,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "作用：只提高 GitHub API 查询额度（不填约 60 次/小时，填了约 5000 次/小时），用于作者仓库列表、仓库信息/Release/tag、收藏更新检查。不提高文件下载速度。",
+            color = p.text,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "安全：设置后接口请求只直连 api.github.com，不经过第三方镜像节点；token 用系统密钥库加密后只存本机，不参与系统备份。",
+            color = p.muted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        LedgerDivider(color = p.line2)
+        Spacer(Modifier.height(6.dp))
+        Text("怎么获取（公开信息只读，不需要写权限）", color = p.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LedgerLink(
+                "打开 Classic 申请页 ↗",
+                modifier = Modifier.weight(1f),
+                onClick = { vm.openInBrowser("https://github.com/settings/tokens/new?description=MirrorHub&scopes=") },
+            )
+            Spacer(Modifier.width(8.dp))
+            LedgerLink(
+                "Fine-grained 申请页 ↗",
+                onClick = { vm.openInBrowser("https://github.com/settings/personal-access-tokens/new") },
+            )
+        }
+        Text(
+            "Classic（最简单）：登录 GitHub → Note 填 MirrorHub → Expiration 按需选 → Scopes 不用勾任何权限 → 点 Generate token → 复制 ghp_ 开头的字符串粘贴到下面。\n" +
+                "Fine-grained：Repository access 选 Public Repositories（只读）→ 生成后复制 github_pat_ 开头的字符串。\n" +
+                "token 只显示一次；过期或撤销后会失效。接口或仓库页一直失败时，回这里清除 token 改走镜像节点。",
+            color = p.muted,
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        LedgerTextField(
+            value = state.tokenInput,
+            onValueChange = vm::onTokenInputChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = if (state.tokenSaved) "输入新 token 可替换已保存的" else "ghp_… 或 github_pat_…",
+            password = true,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (state.tokenSaved) "已加密保存在本机" else "不填也能用，优先走镜像节点",
+                modifier = Modifier.weight(1f),
+                color = p.muted,
+                fontSize = 10.sp,
+            )
+            if (state.tokenSaved) {
+                LedgerLink("清除", color = p.red, onClick = vm::clearToken)
+                Spacer(Modifier.width(8.dp))
             }
+            LedgerLink(
+                "保存",
+                enabled = state.tokenInput.isNotBlank(),
+                onClick = vm::saveToken,
+            )
+        }
+        if (state.tokenSaved) {
+            Text(
+                "直连 api.github.com 不通时（接口或仓库页一直失败），可点「清除」改走镜像节点。",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
     }
 }
@@ -805,6 +1176,8 @@ private fun FavoriteRow(index: Int, fav: Favorite, vm: MainViewModel) {
 @Composable
 private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val p = LocalLedger.current
+    var commandNode by remember { mutableStateOf<NodeRow?>(null) }
+    val clipboard = LocalClipboardManager.current
     val sorted = remember(state.nodes, state.nodeSort) {
         val by = if (state.nodeSort == "snapshot") {
             compareBy<NodeRow>(
@@ -822,9 +1195,22 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val okRows = sorted.filter { it.ok == true }
     val failRows = sorted.filter { it.ok == false }
     val untested = sorted.filter { it.ok == null }
+    val commandReady: (NodeRow) -> Boolean = { r ->
+        r.capabilities.isEmpty() || r.capabilities.any { it == "raw" || it == "release" || it == "clone" }
+    }
+    val bestNode = okRows.filter(commandReady).minByOrNull { it.latencyMs ?: Int.MAX_VALUE }
+        ?: untested.filter(commandReady).minByOrNull { it.poolLatencyMs ?: Int.MAX_VALUE }
+        ?: sorted.firstOrNull(commandReady)
     val caps = sorted.flatMap { it.capabilities }.distinct().sorted()
     val rankOf = HashMap<String, Int>()
     okRows.forEachIndexed { index, row -> rankOf[row.id] = index + 1 }
+    // 「首选」只认本机实测最快，不跟着快照排序/筛选换人
+    val preferredId = remember(state.nodes) {
+        state.nodes
+            .filter { it.ok == true && it.latencyMs != null }
+            .minByOrNull { it.latencyMs ?: Int.MAX_VALUE }
+            ?.id
+    }
 
     val query = state.nodeQuery.trim()
     val shown = sorted.filter { row ->
@@ -877,6 +1263,8 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                             fontFamily = LedgerMono,
                             fontSize = 10.sp,
                         )
+                        // 与 PoolRefresh.TTL_HOURS / PoolRefreshScheduler.INTERVAL_HOURS 保持一致
+                        Text("后台每 12 小时自动刷新", color = p.muted, fontSize = 10.sp)
                         if (state.dataStale) {
                             Text("数据已过期", color = p.red, fontSize = 10.sp)
                         }
@@ -888,7 +1276,7 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                         height = 44.dp,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     LedgerLink(
                         if (state.refreshing) "刷新中…" else "刷新节点",
                         enabled = !state.refreshing,
@@ -897,6 +1285,10 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     if (failRows.isNotEmpty() && !state.probing) {
                         Spacer(Modifier.width(14.dp))
                         LedgerLink("重测失败 ${failRows.size}", onClick = { vm.probe(failedOnly = true) })
+                    }
+                    bestNode?.let { node ->
+                        Spacer(Modifier.weight(1f))
+                        LedgerLink("加速命令", onClick = { commandNode = node })
                     }
                 }
                 if (state.probing && state.probeTotal > 0) {
@@ -987,7 +1379,12 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 LedgerEmpty("没有匹配的节点", "换个关键词，或者清掉上面的筛选")
             }
             else -> itemsIndexed(shown) { index, row ->
-                NodeRow(row, rankOf[row.id], showDivider = index < shown.lastIndex)
+                NodeRow(
+                    row = row,
+                    rank = rankOf[row.id],
+                    preferred = row.id == preferredId,
+                    showDivider = index < shown.lastIndex,
+                )
             }
         }
 
@@ -1000,6 +1397,73 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 lineHeight = 16.sp,
             )
         }
+    }
+
+    commandNode?.let { node ->
+        val commands = remember(node.id, node.url, node.urlTemplate, node.capabilities) {
+            NodeCommand.build(node.url, node.urlTemplate, node.capabilities)
+        }
+        AlertDialog(
+            onDismissRequest = { commandNode = null },
+            shape = RectangleShape,
+            containerColor = p.panel,
+            title = {
+                Text(
+                    if (node.id == preferredId) "加速命令 · 本机最快" else "加速命令 · ${node.id}",
+                    color = p.text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        "节点 ${node.id}；把 OWNER / REPO / REF / FILE 换成自己的项目就能用。",
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                    commands.forEach { cmd ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                cmd.label,
+                                modifier = Modifier.weight(1f),
+                                color = p.muted,
+                                fontFamily = LedgerMono,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            LedgerLink("复制这条", onClick = {
+                                clipboard.setText(AnnotatedString(cmd.text))
+                                vm.message("已复制 ${cmd.label} 命令")
+                            })
+                        }
+                        Text(
+                            cmd.text,
+                            color = p.text,
+                            fontFamily = LedgerMono,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                    if (commands.isEmpty()) {
+                        Text("这个节点缺少可用能力，生成不了命令", color = p.muted, fontSize = 10.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                LedgerLink("复制全部", enabled = commands.isNotEmpty(), onClick = {
+                    clipboard.setText(AnnotatedString(commands.joinToString("\n") { it.text }))
+                    vm.message("加速命令已复制")
+                })
+            },
+            dismissButton = {
+                LedgerLink("关闭", color = p.muted, onClick = { commandNode = null })
+            },
+        )
     }
 }
 
@@ -1057,10 +1521,9 @@ private fun SortCell(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NodeRow(row: NodeRow, rank: Int?, showDivider: Boolean) {
+private fun NodeRow(row: NodeRow, rank: Int?, preferred: Boolean, showDivider: Boolean) {
     val p = LocalLedger.current
     val failed = row.ok == false
-    val preferred = rank == 1 && row.ok == true
     val bg = when {
         failed -> p.errorBg
         preferred -> p.amberSoft
@@ -1192,65 +1655,41 @@ private fun AuthorScreen(author: AuthorView, state: UiState, vm: MainViewModel, 
 @Composable
 private fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel, modifier: Modifier) {
     val p = LocalLedger.current
-    when {
-        author.loading -> Box(modifier, contentAlignment = Alignment.Center) {
+    if (author.loading) {
+        Box(modifier, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(color = p.text)
-                Text("正在拉仓库列表…", color = p.muted, fontSize = 11.sp)
+                Text("正在拉作者资料和仓库列表…", color = p.muted, fontSize = 11.sp)
             }
         }
-        author.error != null -> Column(modifier) {
-            LedgerEmpty(
-                "没拉到仓库列表",
-                "接口请求先走 api 节点，全失败才直连。多半是网络或限流，填个 token 再试。",
-                "重试",
-            ) { vm.openAuthor(author.name) }
-            Text(
-                author.error,
-                modifier = Modifier.padding(horizontal = 24.dp),
-                color = p.red,
-                fontSize = 11.sp,
-            )
-        }
-        author.repos.isEmpty() -> Column(modifier) {
-            LedgerEmpty(
-                "这个作者没有公开仓库",
-                "接口是通的，只是 ${author.name} 名下没有公开仓库或全部是私有仓库",
-            )
-        }
-        else -> {
-            val filtered = when (state.authorKind) {
-                "origin" -> author.repos.filterNot { it.isFork }
-                "fork" -> author.repos.filter { it.isFork }
-                else -> author.repos
+        return
+    }
+    val filtered = when (state.authorKind) {
+        "origin" -> author.repos.filterNot { it.isFork }
+        "fork" -> author.repos.filter { it.isFork }
+        else -> author.repos
+    }
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        item { AuthorHeader(author, state, vm) }
+        when {
+            author.error != null -> item {
+                LedgerEmpty(
+                    "没拉到仓库列表",
+                    author.error.ifBlank { "接口请求失败或限流" },
+                    "重试",
+                ) { vm.openAuthor(author.name) }
             }
-            LazyColumn(
-                modifier = modifier,
-                contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text(
-                            author.name,
-                            color = p.text,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Black,
-                            lineHeight = 32.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "AUTHOR REPOS / 公开仓库",
-                            color = p.muted,
-                            fontFamily = LedgerMono,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        LedgerDivider(color = p.frame)
-                    }
-                }
+            author.repos.isEmpty() -> item {
+                LedgerEmpty(
+                    "这个作者没有公开仓库",
+                    "接口是通的，只是 ${author.name} 名下没有公开仓库或全部是私有仓库",
+                )
+            }
+            else -> {
                 item {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -1271,7 +1710,7 @@ private fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel,
                             LedgerChip("全部 ${author.repos.size}", state.authorKind == "all") { vm.setAuthorKind("all") }
                         }
                         item {
-                            LedgerChip("原创 $origin", state.authorKind == "origin") { vm.setAuthorKind("origin") }
+                            LedgerChip("非 fork $origin", state.authorKind == "origin") { vm.setAuthorKind("origin") }
                         }
                         item {
                             LedgerChip("fork $forks", state.authorKind == "fork") { vm.setAuthorKind("fork") }
@@ -1281,7 +1720,14 @@ private fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel,
                     LedgerDivider(color = p.frame)
                 }
                 itemsIndexed(filtered) { index, repo ->
-                    RepoRow(index, repo, showDivider = index < filtered.lastIndex) { vm.openRepo(repo.fullName) }
+                    RepoRow(
+                        index = index,
+                        repo = repo,
+                        state = state,
+                        vm = vm,
+                        showDivider = index < filtered.lastIndex,
+                        onClick = { vm.openRepo(repo.fullName) },
+                    )
                 }
             }
         }
@@ -1289,7 +1735,63 @@ private fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel,
 }
 
 @Composable
-private fun RepoRow(index: Int, repo: GitHubApi.RepoItem, showDivider: Boolean, onClick: () -> Unit) {
+private fun AuthorHeader(author: AuthorView, state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val profile = author.profile
+    val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: author.name
+    val login = profile?.login?.takeIf { it.isNotBlank() } ?: author.name
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MirrorAvatar(url = profile?.avatarUrl, name = displayName, size = 64.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    displayName,
+                    color = p.text,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = 29.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "@$login",
+                    color = p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        profile?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
+            Spacer(Modifier.height(8.dp))
+            TranslatableText(
+                text = bio,
+                state = state,
+                vm = vm,
+                color = p.text,
+                fontSize = 12,
+                lineHeight = 17,
+                maxLines = 5,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        LedgerDivider(color = p.frame)
+    }
+}
+
+@Composable
+private fun RepoRow(
+    index: Int,
+    repo: GitHubApi.RepoItem,
+    state: UiState,
+    vm: MainViewModel,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+) {
     val p = LocalLedger.current
     val name = repo.fullName.substringAfter('/')
     Column(Modifier.fillMaxWidth()) {
@@ -1319,18 +1821,20 @@ private fun RepoRow(index: Int, repo: GitHubApi.RepoItem, showDivider: Boolean, 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (repo.isFork) SquareTag("fork", p.blue)
                         if (repo.archived) SquareTag("归档", p.muted)
-                        if (repo.isPrivate) SquareTag("私有", p.red) else SquareTag("公开", p.green)
+                        if (repo.isPrivate) SquareTag("私有", p.red)
                     }
                 }
                 repo.description?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(3.dp))
-                    Text(
-                        it,
+                    TranslatableText(
+                        text = it,
+                        state = state,
+                        vm = vm,
                         color = p.muted,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 11,
+                        lineHeight = 15,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        compact = true,
                     )
                 }
                 if (repo.topics.isNotEmpty()) {
@@ -1389,35 +1893,37 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
         snackbarHost = { LedgerSnackbarHost(snackbar) },
         containerColor = p.bg,
     ) { padding ->
-        when {
-            repo.loading -> Box(
+        if (repo.loading) {
+            Box(
                 Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = p.text)
-                    Text("正在拉版本列表…", color = p.muted, fontSize = 11.sp)
+                    Text("正在拉仓库资料和版本列表…", color = p.muted, fontSize = 11.sp)
                 }
             }
-            repo.versions.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding)) {
-                LedgerEmpty(
-                    "没有版本可下",
-                    repo.error ?: "这个项目还没发布过 Release，也没打过 tag",
-                    "重试",
-                ) { vm.retryRepo() }
-            }
-            else -> {
-                val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    item { RepoHeader(repo) }
-                    repo.info?.let { info ->
-                        item { Spacer(Modifier.height(6.dp)) }
-                        item { RepoMetaBlock(repo, info, state, vm) }
+        } else {
+            val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                item { RepoHeader(repo, state, vm) }
+                repo.info?.let { info ->
+                    item { Spacer(Modifier.height(6.dp)) }
+                    item { RepoMetaBlock(repo, info, state, vm) }
+                }
+                if (repo.versions.isEmpty()) {
+                    item {
+                        LedgerEmpty(
+                            "没有版本可下",
+                            repo.error ?: "这个项目还没发布过 Release，也没打过 tag",
+                            "重试",
+                        ) { vm.retryRepo() }
                     }
+                } else {
                     stickyHeader {
                         Column(Modifier.fillMaxWidth().background(p.bg)) {
                             Spacer(Modifier.height(8.dp))
@@ -1484,18 +1990,27 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
 }
 
 @Composable
-private fun RepoHeader(repo: RepoView) {
+private fun RepoHeader(repo: RepoView, state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     val owner = repo.fullName.substringBefore('/')
     val name = repo.fullName.substringAfter('/')
+    val info = repo.info
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text(
-            "$owner /",
-            color = p.muted,
-            fontFamily = LedgerMono,
-            fontSize = 11.sp,
-            letterSpacing = 0.6.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "$owner /",
+                modifier = Modifier.weight(1f),
+                color = p.muted,
+                fontFamily = LedgerMono,
+                fontSize = 11.sp,
+                letterSpacing = 0.6.sp,
+            )
+            if (info?.archived == true) SquareTag("已归档", p.amber)
+            if (info?.isPrivate == true) {
+                Spacer(Modifier.width(4.dp))
+                SquareTag("私有", p.red)
+            }
+        }
         Text(
             name,
             color = p.text,
@@ -1505,9 +2020,34 @@ private fun RepoHeader(repo: RepoView) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        repo.info?.description?.takeIf { it.isNotBlank() }?.let {
+        info?.description?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(4.dp))
-            Text(it, color = p.text, fontSize = 13.sp, lineHeight = 19.sp)
+            TranslatableText(
+                text = it,
+                state = state,
+                vm = vm,
+                color = p.text,
+                fontSize = 13,
+                lineHeight = 19,
+            )
+        }
+        if (info?.isFork == true) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                info.parentFullName?.takeIf { it.isNotBlank() }?.let { "Fork 自 $it" } ?: "Fork 仓库",
+                color = p.blue,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (!info?.topics.isNullOrEmpty()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                info?.topics.orEmpty().take(10).joinToString("  ") { "#$it" },
+                color = p.blue,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
         }
         Spacer(Modifier.height(8.dp))
         LedgerDivider(color = p.frame)
@@ -1516,22 +2056,26 @@ private fun RepoHeader(repo: RepoView) {
 
 @Composable
 private fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiState, vm: MainViewModel) {
-    val p = LocalLedger.current
     val favorited = state.favorites.any { it.key == "repo:${repo.fullName}" }
     val owner = repo.fullName.substringBefore('/')
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(8.dp))
         RepoMetaGrid(info)
         Spacer(Modifier.height(8.dp))
-        CapabilityOverview(state.nodes)
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             LedgerButton(
                 text = if (favorited) "已收藏" else "收藏",
                 onClick = { vm.toggleRepoFavorite(repo.fullName) },
                 height = 42.dp,
             )
             LedgerLink("在浏览器打开 ↗", onClick = { vm.openInBrowser("https://github.com/${repo.fullName}") })
+            info.homepage?.takeIf { it.isNotBlank() }?.let { home ->
+                val url = if (home.startsWith("http://") || home.startsWith("https://")) home else "https://$home"
+                LedgerLink("项目主页 ↗", onClick = { vm.openInBrowser(url) })
+            }
         }
         LedgerLink(
             "作者 $owner · 看他的其他仓库 ↗",
@@ -1557,9 +2101,9 @@ private fun RepoMetaGrid(info: GitHubApi.RepoInfo) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             MetaCell("Fork", fmtCount(info.forks))
             MetaVLine()
-            MetaCell("仓库关系", if (info.isFork) "Fork 仓库" else "原创仓库")
+            MetaCell("Issue", fmtCount(info.openIssues))
             MetaVLine()
-            MetaCell("默认分支", info.defaultBranch ?: "—")
+            MetaCell("最近提交", info.pushedAt?.take(10) ?: "—")
         }
     }
 }
@@ -1587,47 +2131,6 @@ private fun RowScope.MetaCell(label: String, value: String, valueColor: Color? =
 private fun MetaVLine() {
     val p = LocalLedger.current
     Box(Modifier.width(1.dp).fillMaxHeight().background(p.line2))
-}
-
-@Composable
-private fun CapabilityOverview(nodes: List<NodeRow>) {
-    val p = LocalLedger.current
-    val caps = listOf("raw", "release", "clone", "api")
-    Box(Modifier.fillMaxWidth().background(p.contrastBg)) {
-        Row(
-            Modifier.align(Alignment.TopEnd).width(46.dp).height(4.dp),
-        ) {
-            Box(Modifier.weight(1f).fillMaxHeight().background(p.amber))
-            Box(Modifier.weight(1f).fillMaxHeight().background(p.contrastFg))
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            caps.forEach { cap ->
-                val count = nodes.count { it.ok != false && it.capabilities.contains(cap) }
-                Column(Modifier.weight(1f)) {
-                    Text(cap, color = p.contrastFg.copy(alpha = 0.7f), fontFamily = LedgerMono, fontSize = 9.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            count.toString(),
-                            color = p.amber,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black,
-                            lineHeight = 24.sp,
-                        )
-                        Text(
-                            "节点",
-                            modifier = Modifier.padding(start = 3.dp, bottom = 2.dp),
-                            color = p.contrastFg.copy(alpha = 0.75f),
-                            fontSize = 8.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1719,7 +2222,7 @@ private fun VersionCard(
             }
         }
         if (expanded) {
-            ReleaseNotes(v, vm)
+            ReleaseNotes(v, state, vm)
             val sections = AssetGroup.group(v.assets)
             val showHeaders = sections.size > 1
             sections.forEach { section ->
@@ -1748,7 +2251,7 @@ private fun VersionCard(
                     section.assets.forEach { asset ->
                         LedgerDivider(color = p.line2)
                         AssetRow(asset, enabled = !state.downloading) {
-                            vm.downloadAsset(asset.downloadUrl, asset.name)
+                            vm.downloadAsset(asset.downloadUrl, asset.name, asset.digest)
                         }
                     }
                 }
@@ -1793,7 +2296,7 @@ private fun AssetRow(asset: GitHubApi.ReleaseAsset, enabled: Boolean, onDownload
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                fmtBytes(asset.size),
+                listOfNotNull(fmtBytes(asset.size), assetArch(asset.name)).joinToString(" · "),
                 color = p.muted,
                 fontFamily = LedgerMono,
                 fontSize = 10.sp,
@@ -1804,19 +2307,33 @@ private fun AssetRow(asset: GitHubApi.ReleaseAsset, enabled: Boolean, onDownload
     }
 }
 
+/** 从文件名粗分架构，只在标签明确时显示，不猜。 */
+private fun assetArch(name: String): String? {
+    val n = name.lowercase()
+    return when {
+        n.contains("arm64") || n.contains("aarch64") -> "arm64"
+        n.contains("x86_64") || n.contains("amd64") || n.contains("x64") -> "x64"
+        n.contains("armv7") || n.contains("armeabi") -> "armv7"
+        n.contains("i386") || n.contains("i686") || n.contains("x86") || n.contains("win32") -> "x86"
+        n.contains("universal") -> "通用"
+        else -> null
+    }
+}
+
 @Composable
-private fun ReleaseNotes(v: GitHubApi.VersionEntry, vm: MainViewModel) {
+private fun ReleaseNotes(v: GitHubApi.VersionEntry, state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     val notes = v.notes?.let { Notes.plain(it) }?.takeIf { it.isNotEmpty() } ?: return
     var open by remember(v.tag) { mutableStateOf(false) }
     val long = notes.length > 200 || notes.count { it == '\n' } >= 4
-    Text(
-        notes,
+    TranslatableText(
+        text = notes,
+        state = state,
+        vm = vm,
         color = p.muted,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        fontSize = 11,
+        lineHeight = 16,
         maxLines = if (open) Int.MAX_VALUE else 4,
-        overflow = TextOverflow.Ellipsis,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (long) {
