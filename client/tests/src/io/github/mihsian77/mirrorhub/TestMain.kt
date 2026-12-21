@@ -1065,6 +1065,45 @@ fun main() {
         }
     }
 
+    // 节点清单验签：真实密钥测试向量 + 篡改/缺签名拒绝
+    run {
+        val msg = "mirrorhub-ed25519-test-vector"
+        val sig = "sVUU4E5vTVGiWFacVIQEZ94OgBv9XaVEDXeh7l8tMbambd4V0ED3khsDcwAxfCQTrzHSgxLY+NvlxC016bFwBA=="
+        check("sig.ed25519.vector", NodeSignature.verify(msg, sig))
+        check("sig.ed25519.tampered.msg", !NodeSignature.verify("$msg!", sig))
+        check("sig.ed25519.tampered.sig", !NodeSignature.verify(msg, sig.dropLast(4) + "AAAA"))
+        check("sig.ed25519.bad.base64", !NodeSignature.verify(msg, "not base64!"))
+        check("sig.ed25519.empty", !NodeSignature.verify(msg, null) && !NodeSignature.verify(msg, ""))
+        // RFC 8032 测试向量（空消息 / 单字节 / 双字节）覆盖不同公钥与消息
+        check(
+            "sig.ed25519.rfc1",
+            NodeSignature.verify(
+                "",
+                "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==",
+                "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+            ),
+        )
+        check(
+            "sig.ed25519.rfc2",
+            NodeSignature.verify(
+                "r",
+                "kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA==",
+                "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            ),
+        )
+        check(
+            "sig.ed25519.rfc3",
+            NodeSignature.verify(
+                byteArrayOf(0xaf.toByte(), 0x82.toByte()),
+                "YpHWV97sJAJIJ+acOr4BowzlSKKEdDpEXjaA19taw6wY/5tTjRbykK5n92CYTcZZSnwV6XFu0o3AJ77O6h7ECg==",
+                "/FHNjmIYoaONpH7QAjDwWAgW7RO6MwOsXeuRFUiQgCU=",
+            ),
+        )
+        eq("sig.url.json", "https://x.test/a/mirrors.sig?x=1", PoolRefresh.signatureUrl("https://x.test/a/mirrors.json?x=1"))
+        eq("sig.url.proxy", "https://node.test/https://raw.test/mirrors.sig", PoolRefresh.signatureUrl("https://node.test/https://raw.test/mirrors.json"))
+        check("sig.snapshot.invalid", !PoolRefresh.verifySnapshot("""{"nodes":[{"id":"x"}]}""", sig))
+    }
+
     // 诊断摘要：外部错误里的链接、凭据和绝对路径必须脱敏
     run {
         val rawDiag = "失败 https://github.com/a/b?token=abc /storage/emulated/0/Download/x.apk C:\\Users\\me\\x.apk ghp_secret123456 token=xyz"

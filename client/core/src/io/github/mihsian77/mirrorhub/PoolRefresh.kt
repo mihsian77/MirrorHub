@@ -35,6 +35,25 @@ object PoolRefresh {
         return mirrors.nodes.isNotEmpty()
     }
 
+    /** 节点清单必须带合法签名，缺少或验签失败都不采用 */
+    fun verifySnapshot(text: String?, signature: String?): Boolean {
+        if (text.isNullOrBlank() || signature.isNullOrBlank()) return false
+        return NodeSignature.verify(text, signature)
+    }
+
+    /** 清单地址换成同目录的分离签名地址（mirrors.json -> mirrors.sig），保留查询串 */
+    fun signatureUrl(dataUrl: String): String {
+        val queryAt = dataUrl.indexOf('?')
+        val base = if (queryAt >= 0) dataUrl.substring(0, queryAt) else dataUrl
+        val query = if (queryAt >= 0) dataUrl.substring(queryAt) else ""
+        val slash = base.lastIndexOf('/')
+        if (slash < 0) return dataUrl
+        val segment = base.substring(slash + 1)
+        val dot = segment.lastIndexOf('.')
+        val sigSegment = if (dot > 0) segment.substring(0, dot) + ".sig" else "$segment.sig"
+        return base.substring(0, slash + 1) + sigSegment + query
+    }
+
     /** 拉回来的比手上的旧就不换，防止节点回了份历史文件把新数据盖掉 */
     fun isNewer(candidate: String, current: String?): Boolean {
         if (!isUsable(candidate)) return false

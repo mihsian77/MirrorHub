@@ -175,17 +175,21 @@ class PoolRefreshJobService : JobService() {
         val asset = runCatching {
             ctx.assets.open("mirrors.json").bufferedReader().use { it.readText() }
         }.getOrDefault("")
-        val current = PoolRefresh.pickSnapshot(store.read(), asset)
+        val cached = store.read()
+        val cachedSig = store.readSignature()
+        val verifiedCache = cached?.takeIf { PoolRefresh.verifySnapshot(it, cachedSig) }
+        val current = PoolRefresh.pickSnapshot(verifiedCache, asset)
         if (!PoolRefresh.isStale(PoolRefresh.updatedAt(current), Instant.now())) return "已是最新，无需刷新"
         val bootstrap = runCatching {
             ctx.assets.open("bootstrap.json").bufferedReader().use { it.readText() }
         }.getOrNull()?.let { runCatching { BootstrapLoader.parse(it) }.getOrNull() }
         val outcome = SnapshotFetcher.fetch(bootstrap, current)
-        outcome.got?.let {
-            store.write(it)
-            return "已更新节点快照"
+        if (outcome.got != null && outcome.gotSig != null) {
+            store.write(outcome.got, outcome.gotSig)
+            return "已更新节点快照（已验签）"
         }
         if (outcome.sawAny) return "节点返回的快照与本地一样，保持现状"
+        if (outcome.rejected) throw IllegalStateException("节点清单验签失败或缺少签名，已拒绝更新")
         throw IllegalStateException("所有节点均未返回可用快照")
     }
 }

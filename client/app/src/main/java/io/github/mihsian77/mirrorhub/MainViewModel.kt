@@ -358,10 +358,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun loadSnapshot() {
         viewModelScope.launch {
-            val (cached, asset) = withContext(Dispatchers.IO) {
-                store.read() to readAsset("mirrors.json")
+            val (cache, asset) = withContext(Dispatchers.IO) {
+                (store.read() to store.readSignature()) to (readAsset("mirrors.json") to readAsset("mirrors.sig"))
             }
-            val text = PoolRefresh.pickSnapshot(cached, asset)
+            val (cached, cachedSig) = cache
+            val (assetText, assetSig) = asset
+            val verifiedCache = cached?.takeIf { PoolRefresh.verifySnapshot(it, cachedSig) }
+            if (cached != null && verifiedCache == null) {
+                if (PoolRefresh.verifySnapshot(assetText, assetSig)) {
+                    withContext(Dispatchers.IO) { store.write(assetText, assetSig) }
+                }
+                emit("节点缓存缺少有效签名，已改用安装包内置快照")
+            }
+            val text = PoolRefresh.pickSnapshot(verifiedCache, assetText)
             if (text.isNotBlank()) {
                 applySnapshot(text)
             } else {
@@ -429,17 +438,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { BootstrapLoader.parse(readAsset("bootstrap.json")) }.getOrNull()
                 }
                 val outcome = SnapshotFetcher.fetch(bootstrap, snapshotText)
-                if (outcome.got != null) {
-                    store.write(outcome.got)
+                if (outcome.got != null && outcome.gotSig != null) {
+                    store.write(outcome.got, outcome.gotSig)
                     applySnapshot(outcome.got)
-                    emit("节点数据已更新（${outcome.elapsedMs / 1000.0} 秒）")
+                    emit("节点数据已更新（${outcome.elapsedMs / 1000.0} 秒，已验签）")
                 } else if (force) {
                     // 拉到了但更新时间和本地一样，就是「已最新」，别报成失败
-                    if (outcome.sawAny) {
+                    if (outcome.rejected && !outcome.sawAny) {
+                        emit("节点清单验签失败或缺少签名，已拒绝更新", true)
+                    } else if (outcome.sawAny) {
                         emit("已经是最新的一份（${outcome.elapsedMs / 1000.0} 秒）")
                     } else {
                         emit("没连上任何节点，先用手上这份", true)
                     }
+                } else if (outcome.rejected && !outcome.sawAny) {
+                    emit("节点清单验签失败或缺少签名，已拒绝更新", true)
                 }
             } finally {
                 refreshing = false

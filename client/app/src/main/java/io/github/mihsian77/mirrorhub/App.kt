@@ -1968,6 +1968,14 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                         if (state.dataStale) {
                             Text("数据已过期", color = p.red, fontSize = 10.sp)
                         }
+                        Text(
+                            "清单更新启用 Ed25519 验签 · 失败保留旧快照",
+                            color = p.muted,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     LedgerButton(
                         text = if (state.probing) "测速中" else "本机测速",
