@@ -762,6 +762,8 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         item { Spacer(Modifier.height(8.dp)) }
         item { ExportDirSection(state, vm) }
         item { Spacer(Modifier.height(4.dp)) }
+        item { WifiOnlySection(state, vm) }
+        item { Spacer(Modifier.height(4.dp)) }
 
         if (state.exportFailures.isNotEmpty()) {
             item {
@@ -787,13 +789,14 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         if (waiting.isNotEmpty()) {
             item {
                 LedgerSectionLabel(
-                    title = "等待 / 暂停 · ${waiting.size}",
+                    title = if (state.wifiWaiting) "等待 Wi‑Fi · ${waiting.size}" else "等待 / 暂停 · ${waiting.size}",
+                    caption = if (state.wifiWaiting) "当前不是 Wi‑Fi，任务不会消耗移动流量" else null,
                     action = "清空等待",
                     onAction = vm::clearIdleQueue,
                 )
             }
             itemsIndexed(waiting) { index, task ->
-                QueueRow(task, vm, showDivider = index < waiting.lastIndex)
+                QueueRow(task, vm, wifiWaiting = state.wifiWaiting, showDivider = index < waiting.lastIndex)
             }
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -1033,7 +1036,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
 }
 
 @Composable
-private fun QueueRow(task: DownloadTask, vm: MainViewModel, showDivider: Boolean) {
+private fun QueueRow(task: DownloadTask, vm: MainViewModel, wifiWaiting: Boolean, showDivider: Boolean) {
     val p = LocalLedger.current
     val total = task.totalBytes
     val fraction = if (total != null && total > 0) (task.progressBytes.toFloat() / total).coerceIn(0f, 1f) else null
@@ -1050,9 +1053,14 @@ private fun QueueRow(task: DownloadTask, vm: MainViewModel, showDivider: Boolean
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val waitingWifi = task.pausedByWifi || (task.status == "queued" && wifiWaiting)
                 Text(
-                    if (task.status == "paused") "已暂停" else "等待中",
-                    color = if (task.status == "paused") p.blue else p.muted,
+                    when {
+                        waitingWifi -> "等待 Wi‑Fi"
+                        task.status == "paused" -> "已暂停"
+                        else -> "等待中"
+                    },
+                    color = if (waitingWifi || task.status == "paused") p.blue else p.muted,
                     fontSize = 10.sp,
                 )
             }
@@ -1073,7 +1081,7 @@ private fun QueueRow(task: DownloadTask, vm: MainViewModel, showDivider: Boolean
             }
             Spacer(Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (task.status == "paused") {
+                if (task.status == "paused" && !task.pausedByWifi) {
                     LedgerLink("继续", onClick = { vm.resumeTask(task.id) })
                 }
                 LedgerLink("移出队列", color = p.red, onClick = { vm.cancelTask(task.id) })
@@ -1200,6 +1208,30 @@ private fun ExportDirSection(state: UiState, vm: MainViewModel) {
         if (state.exportDirName != null) {
             Spacer(Modifier.height(4.dp))
             LedgerToggle(state.exportAuto, "自动复制", vm::setExportAuto)
+        }
+        Spacer(Modifier.height(8.dp))
+        LedgerDivider()
+    }
+}
+
+@Composable
+private fun WifiOnlySection(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LedgerToggle(state.wifiOnly, "仅 Wi-Fi 下载", vm::setWifiOnly)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                when {
+                    state.wifiWaiting -> "当前网络不是 Wi-Fi，下载已暂停等待；连上 Wi-Fi 自动继续"
+                    state.wifiOnly -> "只在 Wi-Fi / 以太网下下载；切到移动网络会暂停，连回后自动继续"
+                    else -> "移动网络下也会开始排队任务"
+                },
+                modifier = Modifier.weight(1f),
+                color = if (state.wifiWaiting) p.blue else p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
         Spacer(Modifier.height(8.dp))
         LedgerDivider()

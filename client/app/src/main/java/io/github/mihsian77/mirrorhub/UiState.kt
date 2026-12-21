@@ -61,6 +61,8 @@ data class DownloadTask(
     val expectedBytes: Long? = null,
     /** 入队时预留的正式文件路径，重启/续传/移出队列都用同一路径找 .part */
     val targetPath: String? = null,
+    /** 因切到移动网络被暂停：连回 Wi-Fi（或关闭仅 Wi-Fi）后自动排队续传 */
+    val pausedByWifi: Boolean = false,
 )
 
 /** 首页/收藏共用的搜索结果状态。 */
@@ -223,6 +225,10 @@ data class UiState(
     /** 自定义导出目录：null 表示没选，只留在应用私有目录 */
     val exportDirName: String? = null,
     val exportAuto: Boolean = true,
+    /** 仅 Wi-Fi/以太网下载：切到移动网络时暂停当前任务，连回 Wi-Fi 自动继续 */
+    val wifiOnly: Boolean = false,
+    /** 已开启仅 Wi-Fi 但当前网络不是 Wi-Fi，队列在等网络 */
+    val wifiWaiting: Boolean = false,
     /** 每次 +1 让宿主 Activity 去拉系统目录选择器，界面层不直接依赖 Activity */
     val pickDirSeq: Long = 0,
     /** 自动复制失败清单：默认复制不出声，失败后集中列在文件页，可单个重试或移除 */

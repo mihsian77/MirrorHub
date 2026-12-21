@@ -3,6 +3,10 @@ package io.github.mihsian77.mirrorhub
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.StatFs
@@ -35,6 +39,7 @@ private const val KEY_PROBE_CACHE = "probe_cache"
 private const val KEY_TRANSLATIONS = "translation_cache"
 private const val KEY_RECENT_SEARCH = "recent_searches"
 private const val KEY_DOWNLOAD_QUEUE = "download_queue"
+private const val KEY_WIFI_ONLY = "wifi_only"
 private const val MAX_TRANSLATIONS = 80
 private const val MAX_RECENT_SEARCH = 8
 private const val TAG_DATE_FALLBACK_LIMIT = 40
@@ -63,6 +68,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var activeTaskId: Long? = null
     @Volatile private var pauseRequested = false
     @Volatile private var cancelRequested = false
+    /** 网络从 Wi-Fi 切到移动网络（或开着仅 Wi-Fi 时在移动网络启动）触发的中断 */
+    @Volatile private var wifiPauseRequested = false
     private var queueRunning = false
     private var probeCache: Map<String, ProbeResult> = emptyMap()
     @Volatile private var searchSeq = 0
@@ -74,12 +81,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val tokenLock = Any()
     @Volatile private var cachedToken: String? = null
     @Volatile private var tokenLoaded = false
+    private val connectivity by lazy { getApplication<Application>().getSystemService(ConnectivityManager::class.java) }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch { handleNetworkChanged() }
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            viewModelScope.launch { handleNetworkChanged() }
+        }
+
+        override fun onLost(network: Network) {
+            viewModelScope.launch { handleNetworkChanged() }
+        }
+    }
 
     init {
         // 通知栏动作回调要挂在当前 ViewModel 上，进程只有一个下载队列
         DownloadControl.onPause = { pauseDownload() }
         DownloadControl.onCancel = { cancelDownload() }
         loadDownloadQueue()
+        loadWifiOnly()
         loadSnapshot()
         loadHistory()
         loadFavorites()
@@ -95,12 +117,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 deviceAbis = deviceAbis(),
             )
         }
+        runCatching {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivity?.registerNetworkCallback(request, networkCallback)
+        }
         refreshFiles()
     }
 
     override fun onCleared() {
         DownloadControl.onPause = null
         DownloadControl.onCancel = null
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
         super.onCleared()
     }
 
@@ -850,10 +879,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resumeTask(id: Long) {
         val task = _state.value.downloadQueue.firstOrNull { it.id == id } ?: return
         if (task.status != "paused") return
+        if (task.pausedByWifi && _state.value.wifiOnly && !isOnWifi()) {
+            emit("当前不是 Wi-Fi，连上后会自动继续", true)
+            return
+        }
         _state.update { s ->
             s.copy(downloadQueue = s.downloadQueue.map { t ->
                 if (t.id == id && t.status == "paused") {
-                    t.copy(status = "queued", error = null)
+                    t.copy(status = "queued", pausedByWifi = false, error = null)
                 } else t
             })
         }
@@ -885,6 +918,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         emit("已清空等待中的任务")
     }
 
+    fun setWifiOnly(enabled: Boolean) {
+        prefs().edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
+        _state.update { it.copy(wifiOnly = enabled) }
+        if (enabled) {
+            emit("已开启仅 Wi-Fi 下载：切到移动网络会暂停，连回 Wi-Fi 自动继续")
+            handleNetworkChanged()
+        } else {
+            emit("已关闭仅 Wi-Fi 下载")
+            pumpQueue()
+        }
+    }
+
+    /** 网络变化统一入口：仅 Wi-Fi 下切到移动网络就中断当前任务并标记等待 Wi-Fi，再驱动队列。 */
+    private fun handleNetworkChanged() {
+        val s = _state.value
+        if (s.wifiOnly && activeTaskId != null && !isOnWifi() && !wifiPauseRequested &&
+            !pauseRequested && !cancelRequested
+        ) {
+            wifiPauseRequested = true
+            downloadCancelled = true
+            emit("已切到移动网络，当前任务暂停，连回 Wi-Fi 后自动继续")
+        }
+        pumpQueue()
+    }
+
+    private fun loadWifiOnly() {
+        _state.update { it.copy(wifiOnly = prefs().getBoolean(KEY_WIFI_ONLY, false)) }
+    }
+
+    private fun isOnWifi(): Boolean {
+        val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        val wired = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return wired && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     private fun downloadDir(): File =
         File(getApplication<Application>().getExternalFilesDir(null), "downloads").apply { mkdirs() }
 
@@ -911,6 +980,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val existing = _state.value.downloadQueue.firstOrNull { it.url == link }
         if (existing != null) {
             if (existing.status == "paused" && activeTaskId == null) {
+                if (existing.pausedByWifi && _state.value.wifiOnly && !isOnWifi()) {
+                    emit("这个文件正在等待 Wi-Fi，连上后自动继续", true)
+                    return
+                }
                 emit("这个文件已在队列里暂停，已继续")
                 resumeTask(existing.id)
             } else {
@@ -966,6 +1039,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pumpQueue() {
         if (queueRunning) return
+        val s = _state.value
+        if (s.wifiOnly && !isOnWifi()) {
+            val waiting = s.downloadQueue.any { it.status == "queued" || (it.status == "paused" && it.pausedByWifi) }
+            if (waiting) {
+                if (!s.wifiWaiting) {
+                    _state.update { it.copy(wifiWaiting = true, downloading = false, speedBytes = 0, activeNodeId = null) }
+                    emit("仅 Wi-Fi 下载已开启，当前不是 Wi-Fi/以太网，任务等待网络")
+                }
+            } else if (s.wifiWaiting) {
+                _state.update { it.copy(wifiWaiting = false) }
+            }
+            return
+        }
+        if (s.wifiWaiting) _state.update { it.copy(wifiWaiting = false) }
+        // 回到 Wi-Fi（或关掉仅 Wi-Fi）：把因切网暂停的任务自动放回队列续传
+        val resumed = _state.value.downloadQueue.count { it.status == "paused" && it.pausedByWifi }
+        if (resumed > 0) {
+            _state.update { st ->
+                st.copy(downloadQueue = st.downloadQueue.map { t ->
+                    if (t.status == "paused" && t.pausedByWifi) {
+                        t.copy(status = "queued", pausedByWifi = false, error = null)
+                    } else t
+                })
+            }
+            persistQueue()
+            emit("已回到 Wi-Fi，$resumed 个等待中的任务自动继续")
+        }
         var next = _state.value.downloadQueue.firstOrNull { it.status == "queued" }
         while (next != null) {
             val spaceError = spaceErrorFor(next)
@@ -988,6 +1088,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         activeTaskId = task.id
         pauseRequested = false
         cancelRequested = false
+        wifiPauseRequested = false
         downloadCancelled = false
         viewModelScope.launch {
             val app = getApplication<Application>()
@@ -1079,6 +1180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         patchTask(task.id) {
                             it.copy(
                                 status = "paused",
+                                pausedByWifi = false,
                                 progressBytes = result.bytes,
                                 speedBytes = 0,
                                 nodeId = null,
@@ -1090,6 +1192,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     cancelRequested -> {
                         removeTask(task.id)
                         emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
+                    }
+                    wifiPauseRequested && !result.ok -> {
+                        patchTask(task.id) {
+                            it.copy(
+                                status = "paused",
+                                pausedByWifi = true,
+                                progressBytes = result.bytes,
+                                speedBytes = 0,
+                                nodeId = null,
+                                error = if (result.resumable) "已切到移动网络，等待 Wi-Fi 后自动继续"
+                                else "已切到移动网络，等待 Wi-Fi 后自动继续（将重新开始）",
+                            )
+                        }
+                        emit("当前任务已暂停，标记「等待 Wi-Fi」；连回 Wi-Fi 后自动继续")
                     }
                     result.cancelled -> {
                         removeTask(task.id)
@@ -1151,15 +1267,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (pauseRequested) patchTask(task.id) { it.copy(status = "paused", speedBytes = 0) }
                 else removeTask(task.id)
             } catch (e: Exception) {
-                val message = DownloadFailure.label(e.message)
-                recordFailedDownload(task.url, DownloadFiles.sanitize(task.title), 0L, message, task.expectedSha256)
-                removeTask(task.id)
-                emit("下载失败：$message", true)
+                if (wifiPauseRequested && !pauseRequested && !cancelRequested) {
+                    val hasPart = partFile.exists() && partFile.length() > 0
+                    patchTask(task.id) {
+                        it.copy(
+                            status = "paused",
+                            pausedByWifi = true,
+                            progressBytes = if (partFile.exists()) partFile.length() else it.progressBytes,
+                            speedBytes = 0,
+                            nodeId = null,
+                            error = if (hasPart) "已切到移动网络，等待 Wi-Fi 后自动继续"
+                            else "已切到移动网络，等待 Wi-Fi 后自动继续（将重新开始）",
+                        )
+                    }
+                    emit("当前任务已暂停，标记「等待 Wi-Fi」；连回 Wi-Fi 后自动继续")
+                } else {
+                    val message = DownloadFailure.label(e.message)
+                    recordFailedDownload(task.url, DownloadFiles.sanitize(task.title), 0L, message, task.expectedSha256)
+                    removeTask(task.id)
+                    emit("下载失败：$message", true)
+                }
             } finally {
                 runCatching { DownloadKeepAliveService.stop(app) }
                 activeTaskId = null
                 queueRunning = false
-                        _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null, activeNodeId = null, activeTaskId = null) }
+                wifiPauseRequested = false
+                _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null, activeNodeId = null, activeTaskId = null) }
                 pumpQueue()
             }
         }
@@ -1733,6 +1866,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                             expectedBytes = o.optLong("expectedBytes", -1L).takeIf { it > 0 },
                             targetPath = o.optString("targetPath").ifBlank { null },
+                            pausedByWifi = o.optBoolean("pausedByWifi", false),
                         )
                     )
                 }
@@ -1751,16 +1885,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val hasPart = !targetPath.isNullOrBlank() && DownloadFiles.partFile(File(targetPath)).isFile
                     t.copy(
                         status = "paused",
+                        pausedByWifi = false,
                         speedBytes = 0,
                         nodeId = null,
                         error = if (hasPart) "上次退出时下载中断，已保留进度，点继续续传" else "上次退出时下载中断，点继续重新开始",
                     )
                 }
-                "queued" -> t.copy(speedBytes = 0, nodeId = null)
+                "queued" -> t.copy(speedBytes = 0, nodeId = null, pausedByWifi = false)
                 "paused" -> t.copy(
                     speedBytes = 0,
                     nodeId = null,
-                    error = t.error,
+                    error = if (t.pausedByWifi && t.error.isNullOrBlank()) "等待 Wi-Fi 后自动继续" else t.error,
                 )
                 else -> null
             }
@@ -1784,6 +1919,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 put("error", t.error ?: "")
                 put("createdAt", t.createdAt)
                 put("targetPath", t.targetPath ?: "")
+                put("pausedByWifi", t.pausedByWifi)
             })
         }
         prefs().edit().putString(KEY_DOWNLOAD_QUEUE, arr.toString()).apply()
