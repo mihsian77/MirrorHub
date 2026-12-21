@@ -610,5 +610,59 @@ object GitHubApi {
         token: String? = null,
     ): String? = tags(owner, repo, endpoints, token, perPage = 10, maxPages = 1).items.firstOrNull()
 
+    /** 项目最新的正式 Release tag，没有 Release 或请求失败返回 null。 */
+    fun latestReleaseTag(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+    ): String? = releases(owner, repo, endpoints, token, perPage = 1, maxPages = 1)
+        .items.firstOrNull()?.tagName
+
+    /** 按关键词搜仓库（名称、描述等），返回默认相关度排序的一页。 */
+    fun searchRepos(
+        query: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 20,
+    ): Paged<RepoItem>? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val el = fetch("search/repositories?q=${enc(q)}&per_page=$perPage", endpoints, token) ?: return null
+        return parseSearchRepos(el)
+    }
+
+    /** 按关键词搜作者，返回默认相关度排序的一页。 */
+    fun searchUsers(
+        query: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        perPage: Int = 20,
+    ): Paged<UserProfile>? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val el = fetch("search/users?q=${enc(q)}&per_page=$perPage", endpoints, token) ?: return null
+        return parseSearchUsers(el)
+    }
+
+    fun parseSearchRepos(el: JsonElement): Paged<RepoItem>? {
+        val items = runCatching { el.jsonObject["items"]?.jsonArray }.getOrNull() ?: return null
+        return Paged(items.mapNotNull { parseRepoItem(it) }, false)
+    }
+
+    fun parseSearchUsers(el: JsonElement): Paged<UserProfile>? {
+        val items = runCatching { el.jsonObject["items"]?.jsonArray }.getOrNull() ?: return null
+        val users = items.mapNotNull { item ->
+            val o = runCatching { item.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val login = o["login"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            UserProfile(
+                login = login,
+                avatarUrl = o["avatar_url"]?.jsonPrimitive?.contentOrNull,
+                htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull,
+            )
+        }
+        return Paged(users, false)
+    }
+
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 }

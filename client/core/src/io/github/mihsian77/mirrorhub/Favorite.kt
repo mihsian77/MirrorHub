@@ -10,8 +10,35 @@ data class Favorite(
     val updates: List<String>,
     val checkedAt: Long,
     val error: String?,
+    /** 上次记下的最新 Release tag，用来区分「新 Release」和只有新 tag */
+    val knownReleaseTag: String? = null,
 ) {
     val isAuthor: Boolean get() = type == "author"
+}
+
+/** 收藏检查的纯逻辑，抽出来便于单测：比较 tag 与 Release 两种更新。 */
+object FavoriteCheck {
+    data class Result(
+        val knownTag: String?,
+        val knownReleaseTag: String?,
+        val updates: List<String>,
+    )
+
+    fun repo(knownTag: String?, knownReleaseTag: String?, latestTag: String?, latestReleaseTag: String?): Result {
+        val newTag = latestTag?.takeIf { it.isNotBlank() }
+        val newRelease = latestReleaseTag?.takeIf { it.isNotBlank() }
+        val updates = mutableListOf<String>()
+        // 第一次拿到 tag/Release 只记基线，不把已有内容报成更新
+        val baselineTag = knownTag ?: newTag
+        val baselineRelease = knownReleaseTag ?: newRelease
+        if (knownReleaseTag != null && newRelease != null && newRelease != knownReleaseTag) {
+            updates += "新发布 $newRelease"
+        }
+        if (knownTag != null && newTag != null && newTag != knownTag && newTag != newRelease) {
+            updates += "新 tag $newTag"
+        }
+        return Result(baselineTag, baselineRelease, updates)
+    }
 }
 
 /** 把输入解析成收藏对象：认 owner、owner/repo 和 github.com 的各种地址。 */

@@ -159,6 +159,16 @@ fun main() {
     eq("fav.empty", null, FavoriteTarget.parse("   "))
     eq("fav.foreign.host", null, FavoriteTarget.parse("https://example.com/foo"))
     eq("fav.bare.host", null, FavoriteTarget.parse("https://example.com"))
+    val favBase = FavoriteCheck.repo(null, null, "v1", "v1")
+    eq("fav.baseline.tag", "v1", favBase.knownTag)
+    eq("fav.baseline.release", "v1", favBase.knownReleaseTag)
+    eq("fav.baseline.updates", emptyList<String>(), favBase.updates)
+    eq("fav.tag.only", listOf("新 tag v2"), FavoriteCheck.repo("v1", "v1", "v2", "v1").updates)
+    eq("fav.release.new", listOf("新发布 v2"), FavoriteCheck.repo("v1", "v1", "v2", "v2").updates)
+    eq("fav.no.change", emptyList<String>(), FavoriteCheck.repo("v1", "v1", "v1", "v1").updates)
+    eq("fav.tag.null", null, FavoriteCheck.repo(null, null, null, "v1").knownTag)
+    eq("fav.release.baseline", "v1", FavoriteCheck.repo(null, null, null, "v1").knownReleaseTag)
+
     // Release 与 tag 解析
     val relJson = json.parseToJsonElement(
         """
@@ -386,6 +396,35 @@ fun main() {
     )
     eq("asset.sections", listOf("Android", "Linux", "其他"), grouped.map { it.label })
     eq("asset.keep", 3, grouped.sumOf { it.assets.size })
+    eq("abi.arm64", "arm64", AssetGroup.abiOf("app-arm64-v8a.apk"))
+    eq("abi.x64", "x64", AssetGroup.abiOf("tool-x86_64-linux.tar.gz"))
+    eq("abi.x86", "x86", AssetGroup.abiOf("tool-i686.exe"))
+    eq("abi.none", null, AssetGroup.abiOf("app-release.apk"))
+    eq(
+        "asset.platforms",
+        listOf("Android", "Windows", "源码"),
+        AssetGroup.platforms(
+            listOf(
+                GitHubApi.ReleaseAsset("a.apk", 1, "u"),
+                GitHubApi.ReleaseAsset("source.zip", 1, "u"),
+                GitHubApi.ReleaseAsset("b.exe", 1, "u"),
+            )
+        ),
+    )
+    val apkSingle = listOf(GitHubApi.ReleaseAsset("app-release.apk", 1, "u"))
+    eq("asset.rec.single", setOf("app-release.apk"), AssetGroup.recommendedNames(apkSingle, listOf("arm64")))
+    val apkMulti = listOf(
+        GitHubApi.ReleaseAsset("app-arm64-v8a.apk", 1, "u"),
+        GitHubApi.ReleaseAsset("app-armeabi-v7a.apk", 1, "u"),
+        GitHubApi.ReleaseAsset("tool-x86_64.zip", 1, "u"),
+    )
+    eq("asset.rec.arm64", setOf("app-arm64-v8a.apk"), AssetGroup.recommendedNames(apkMulti, listOf("arm64")))
+    eq("asset.rec.universal", setOf("app-universal.apk", "app-arm64.apk"), AssetGroup.recommendedNames(
+        listOf(GitHubApi.ReleaseAsset("app-universal.apk", 1, "u"), GitHubApi.ReleaseAsset("app-arm64.apk", 1, "u")),
+        listOf("arm64"),
+    ))
+    eq("asset.rec.empty", emptySet<String>(), AssetGroup.recommendedNames(apkSingle, emptyList()))
+
     // tag 日期：提交时间解析，只补 tag-only 且没日期的行
     val commitJson = json.parseToJsonElement("""{"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}""")
     eq("tagDate.parse", "2026-11-20T09:00:00Z", GitHubApi.parseCommitDate(commitJson))
@@ -447,6 +486,9 @@ fun main() {
     eq("probe.403", "HTTP 403：节点拒绝访问，多半不代理这个地址", ProbeFailure.label("HTTP 403"))
     eq("probe.mismatch", "返回内容不对：节点改写或限流", ProbeFailure.label("content_mismatch"))
     eq("probe.other", "HTTP 404", ProbeFailure.label("HTTP 404"))
+    eq("probe.socket", "网络连接中断", ProbeFailure.label("SocketException"))
+    eq("probe.generic", "网络异常，没拿到结果", ProbeFailure.label("CustomIOException"))
+    eq("probe.speed_short", "测速样本不足，速度未计入", ProbeFailure.label("speed_sample_short"))
     eq("probe.null", "", ProbeFailure.label(null))
 
     // 下载失败的人话映射：剥掉节点前缀，带上试过几个节点
@@ -541,6 +583,38 @@ fun main() {
         listOf("a", "b", "c"),
         rankCandidatesForDownload(cands.take(3), cands.take(3).associate { it.id to ProbeRank(null, it.latencyMs) }).map { it.id },
     )
+    eq("probe.score.latency", 100L, probeScore(ProbeRank(true, 100, null)))
+    eq("probe.score.fast", 600L, probeScore(ProbeRank(true, 100, 512L * 1024L)))
+    val speedCands = listOf(
+        Candidate("a", "a.example", latencyMs = 100),
+        Candidate("b", "b.example", latencyMs = 100),
+        Candidate("c", "c.example", latencyMs = 50),
+    )
+    eq(
+        "rank.speed.score",
+        listOf("a", "b", "c"),
+        rankCandidatesForDownload(
+            speedCands,
+            mapOf(
+                "a" to ProbeRank(true, 100, null),
+                "b" to ProbeRank(true, 100, 1024L * 1024L),
+                "c" to ProbeRank(true, 50, 100L * 1024L),
+            ),
+        ).map { it.id },
+    )
+    val searchRepos = GitHubApi.parseSearchRepos(
+        json.parseToJsonElement("""{"items":[{"full_name":"a/b","description":"demo"},{"x":1}]}""")
+    )
+    eq("search.repos.count", 1, searchRepos?.items?.size)
+    eq("search.repos.name", "a/b", searchRepos?.items?.firstOrNull()?.fullName)
+    eq("search.repos.bad", null, GitHubApi.parseSearchRepos(json.parseToJsonElement("""{"x":1}""")))
+    val searchUsers = GitHubApi.parseSearchUsers(
+        json.parseToJsonElement("""{"items":[{"login":"octocat","avatar_url":"u"},{"x":1}]}""")
+    )
+    eq("search.users.count", 1, searchUsers?.items?.size)
+    eq("search.users.login", "octocat", searchUsers?.items?.firstOrNull()?.login)
+    eq("search.users.bad", null, GitHubApi.parseSearchUsers(json.parseToJsonElement("""[]""")))
+
     // 测速失败但有旧延迟：排最后且延迟清空
 
     // 下载器：本地 HTTP 服务模拟 404、超时、慢响应，验证不重试、连续 4xx 早停和取消能断开阻塞中的连接
