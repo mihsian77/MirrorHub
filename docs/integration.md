@@ -208,3 +208,66 @@ if config.get("attribution_required"):
 - 建议本地缓存节点列表，不要每次下载都重新拉取
 - 新节点先在 pending.json 中，测速成功后自动进入 nodes.json
 - **请务必在 UI 中保留 MirrorHub 来源声明**
+
+## 7. 接入片段（最小示例）
+
+下面的节点地址只演示拼接格式；实际使用时从 `active-nodes.json` 或 `mirrors.json` 读取，并按 `capabilities` 过滤。
+
+**shell：前缀下载 raw / release 文件**
+
+```bash
+# 通用前缀节点：命令行参数是一整条 GitHub URL
+GH_MIRROR="https://gh-proxy.com"   # 换成清单里支持 raw 或 release 的节点
+curl -fL "$GH_MIRROR/https://raw.githubusercontent.com/owner/repo/main/README.md" -o README.md
+
+# Release 附件同样按原始 GitHub URL 拼接
+curl -fL "$GH_MIRROR/https://github.com/owner/repo/releases/download/v1.0/app.apk" -o app.apk
+```
+
+**git：把 github.com 的克隆地址临时改走支持 clone 的节点**
+
+```bash
+# 只对需要加速的仓库使用，节点必须支持 clone
+git config --global url."https://gh-proxy.com/https://github.com/".insteadOf "https://github.com/"
+git clone https://github.com/owner/repo.git
+# 还原
+git config --global --unset url."https://gh-proxy.com/https://github.com/".insteadOf
+```
+
+如果节点模板不是 `{node}/https://github.com/...`（例如 `cdn_raw` 节点），按 `url_template` 或 `contract` 里的格式拼，不要套用上面的前缀写法。
+
+**Python：按能力选节点，失败自动切下一个**
+
+```python
+import json, urllib.request
+
+SOURCE = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json"
+owner, repo, ref, path = "owner", "repo", "main", "README.md"
+raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}"
+
+config = json.load(urllib.request.urlopen(SOURCE))
+if config.get("attribution_required"):
+    print(config["attribution_text"], config["attribution_url"])  # 接入方应在可见 UI 展示
+
+template = config["contract"]["raw"]  # {node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}
+nodes = [n for n in config["nodes"] if "raw" in (n.get("capabilities") or [])]
+
+def mirror_url(node):
+    return (template.replace("{node}", "https://" + node["domain"])
+            .replace("{owner}", owner).replace("{repo}", repo)
+            .replace("{ref}", ref).replace("{path}", path))
+
+urls = [mirror_url(n) for n in nodes] + [raw_url]
+
+for url in urls:
+    try:
+        data = urllib.request.urlopen(url, timeout=10).read()
+        if data:  # 真实接入还要校验文件头、大小或摘要，不能只看 HTTP 200
+            break
+    except Exception:
+        continue
+else:
+    raise RuntimeError("所有节点和直连都失败")
+```
+
+完整客户端还会在下载器内检查内容、Range 续传和 SHA-256，并记录节点失败路线；上面的片段只用于把节点清单接进已有下载流程。
