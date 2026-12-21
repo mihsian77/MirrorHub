@@ -161,6 +161,8 @@ data class RepoView(
     val versions: List<GitHubApi.VersionEntry> = emptyList(),
     val versionsTruncated: Boolean = false,
     val error: String? = null,
+    /** 命中了私有仓库：不展示元信息、版本和下载入口。 */
+    val privateBlocked: Boolean = false,
 )
 
 data class UiState(

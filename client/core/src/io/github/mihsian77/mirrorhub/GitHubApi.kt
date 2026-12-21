@@ -54,7 +54,11 @@ object GitHubApi {
         val defaultBranch: String? = null,
         val updatedAt: String? = null,
         val sizeKb: Int = 0,
-    )
+    ) {
+        /** 当前版本只展示公开仓库；private=true 或 visibility 非 public 都算私有/内部仓库。 */
+        val isPublic: Boolean
+            get() = !isPrivate && (visibility.isNullOrBlank() || visibility.equals("public", ignoreCase = true))
+    }
 
     /** Release 里的一个可下载文件。 */
     data class ReleaseAsset(
@@ -113,7 +117,10 @@ object GitHubApi {
         val openIssues: Int = 0,
         /** fork 仓库的上游全名，例如 owner/repo；不是 fork 或接口没给时为 null */
         val parentFullName: String? = null,
-    )
+    ) {
+        val isPublic: Boolean
+            get() = !isPrivate && (visibility.isNullOrBlank() || visibility.equals("public", ignoreCase = true))
+    }
 
     /** 一个版本行：Release 的带资产，只有 tag 的带源码包地址。 */
     data class VersionEntry(

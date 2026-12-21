@@ -257,6 +257,28 @@ fun main() {
     eq("info.updated", "2026-12-02T00:00:00Z", fullInfo?.updatedAt)
     eq("info.issues", 4, fullInfo?.openIssues)
     eq("info.parent", "up/stream", fullInfo?.parentFullName)
+    eq("info.public", true, fullInfo?.isPublic)
+    val privateInfo = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement("""{"full_name":"p/r","private":true,"visibility":"private"}"""),
+        "p/r",
+    )
+    eq("info.private", false, privateInfo?.isPublic)
+    val internalInfo = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement("""{"full_name":"p/i","private":true,"visibility":"internal"}"""),
+        "p/i",
+    )
+    eq("info.internal", false, internalInfo?.isPublic)
+    val privateFlagOnly = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement("""{"full_name":"p/f","private":true}"""),
+        "p/f",
+    )
+    eq("info.private_flag", false, privateFlagOnly?.isPublic)
+    val publicNoVisibility = GitHubApi.parseRepoInfo(
+        json.parseToJsonElement("""{"full_name":"p/pub","private":false}"""),
+        "p/pub",
+    )
+    eq("info.public_default", true, publicNoVisibility?.isPublic)
+
     val profile = GitHubApi.parseUserProfile(
         json.parseToJsonElement(
             """{"login":"octocat","name":"The Octocat","avatar_url":"https://avatars.githubusercontent.com/u/1","bio":"Cat","html_url":"https://github.com/octocat","email":"private@example.com"}"""
@@ -551,6 +573,15 @@ fun main() {
     eq("repo.homepage", null, parsed?.homepage)
     eq("repo.size", 2048, parsed?.sizeKb ?: 0)
     eq("repo.branch", "main", parsed?.defaultBranch ?: "")
+    eq("repo.public", true, parsed?.isPublic)
+    val privateItem = GitHubApi.parseRepoItem(
+        Json.parseToJsonElement("""{"full_name":"p/r","private":true,"visibility":"private"}""")
+    )
+    eq("repo.private_item", false, privateItem?.isPublic)
+    val internalItem = GitHubApi.parseRepoItem(
+        Json.parseToJsonElement("""{"full_name":"p/i","private":false,"visibility":"internal"}""")
+    )
+    eq("repo.internal_item", false, internalItem?.isPublic)
     val noLicense = GitHubApi.parseRepoItem(
         Json.parseToJsonElement("""{"full_name":"c/d","license":{"spdx_id":"NOASSERTION"}}""")
     )

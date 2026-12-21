@@ -39,6 +39,9 @@ private const val MAX_TRANSLATIONS = 80
 private const val MAX_RECENT_SEARCH = 8
 private const val TAG_DATE_FALLBACK_LIMIT = 40
 
+/** 收藏检查时命中私有仓库的临时标记：刷新后从收藏列表里剔除。 */
+private const val PRIVATE_FAVORITE_ERROR = "__private_repo_unsupported__"
+
 private data class LoadedRepo(
     val info: GitHubApi.RepoInfo?,
     val versions: List<GitHubApi.VersionEntry>,
@@ -456,7 +459,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (seq != searchSeq) return@launch
-            val repoItems = repos?.items ?: emptyList()
+            // 当前版本只展示公开仓库：带 token 的搜索也可能返回私有仓库，这里统一剔除
+            val repoItems = (repos?.items ?: emptyList()).filter { it.isPublic }
             val userItems = users?.items ?: emptyList()
             val err = if (repos == null && users == null) {
                 "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
@@ -1408,7 +1412,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         name = name,
                         loading = false,
                         profile = profile,
-                        repos = page?.items ?: emptyList(),
+                        repos = (page?.items ?: emptyList()).filter { it.isPublic },
                         error = error,
                         truncated = page?.truncated ?: false,
                     )
@@ -1443,19 +1447,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (owner, repo) = parts
+            // 先确认可见性：私有仓库不请求 Release/tag，不展示简介和文件
+            val info = withContext(Dispatchers.IO) { GitHubApi.repoInfo(owner, repo, endpoints, token()) }
+            if (info != null && !info.isPublic) {
+                if (isFavorited("repo:$fullName")) {
+                    val list = _state.value.favorites.filterNot { it.key == "repo:$fullName" }
+                    saveFavorites(list)
+                    _state.update { it.copy(favorites = list) }
+                }
+                _state.update { s ->
+                    if (s.repoView?.fullName != fullName) s else s.copy(
+                        repoView = RepoView(fullName, false, privateBlocked = true)
+                    )
+                }
+                return@launch
+            }
             val data = withContext(Dispatchers.IO) {
-                // 仓库信息、Release、tag 三路并发，别串着等三次往返
+                // 公开仓库：Release 和 tag 两路并发，省一次往返
                 coroutineScope {
-                    val infoD = async { GitHubApi.repoInfo(owner, repo, endpoints, token()) }
                     val relD = async { GitHubApi.releases(owner, repo, endpoints, token()) }
                     val tagD = async { GitHubApi.tagsDetailed(owner, repo, endpoints, token()) }
                     val rels = relD.await()
                     val tgs = tagD.await()
                     val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items.map { it.name })
-                    LoadedRepo(infoD.await(), versions, rels.truncated || tgs.truncated, tgs.items)
+                    LoadedRepo(info, versions, rels.truncated || tgs.truncated, tgs.items)
                 }
             }
-            val info = data.info
             val versions = data.versions
             val truncated = data.truncated
             val err = if (versions.isEmpty()) {
@@ -1629,6 +1646,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val parts = fullName.split('/', limit = 2)
         if (parts.size < 2) return
         viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) { GitHubApi.repoInfo(parts[0], parts[1], endpoints, token()) }
+            if (info != null && !info.isPublic) {
+                emit("私有仓库暂不支持收藏，当前只显示公开仓库", true)
+                return@launch
+            }
             val (tag, rel) = withContext(Dispatchers.IO) {
                 coroutineScope {
                     val t = async { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
@@ -1873,6 +1895,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val (knownTag, knownRelease) = if (type == "repo") {
                 val parts = name.split('/', limit = 2)
+                val info = withContext(Dispatchers.IO) { GitHubApi.repoInfo(parts[0], parts[1], endpoints, token()) }
+                if (info != null && !info.isPublic) {
+                    _state.update { it.copy(favMessage = "私有仓库暂不支持收藏，当前只显示公开仓库") }
+                    return@launch
+                }
                 withContext(Dispatchers.IO) {
                     coroutineScope {
                         val t = async { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
@@ -1913,7 +1940,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(favChecking = true, favMessage = null) }
             val snapshot = _state.value.favorites
-            val updated = withContext(Dispatchers.IO) {
+            val checked = withContext(Dispatchers.IO) {
                 // 收藏多的时候串行检查要排很久，限 4 路并发
                 coroutineScope {
                     val gate = kotlinx.coroutines.sync.Semaphore(4)
@@ -1922,8 +1949,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .awaitAll()
                 }
             }
+            val updated = checked.filterNot { it.error == PRIVATE_FAVORITE_ERROR }
+            val removed = checked.size - updated.size
             saveFavorites(updated)
-            _state.update { it.copy(favorites = updated, favChecking = false) }
+            _state.update {
+                it.copy(
+                    favorites = updated,
+                    favChecking = false,
+                    favMessage = if (removed > 0) "已移除 $removed 个私有仓库收藏，当前只显示公开仓库" else it.favMessage,
+                )
+            }
         }
     }
 
@@ -1942,7 +1977,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return fav.copy(error = "没拉到仓库列表，接口请求失败或限流", checkedAt = now)
         }
         val since = Instant.ofEpochSecond(fav.baselineAt / 1000).toString()
-        val fresh = repos.mapNotNull { r ->
+        val fresh = repos.filter { it.isPublic }.mapNotNull { r ->
             if (r.isFork) return@mapNotNull null
             val created = r.createdAt ?: return@mapNotNull null
             if (created.compareTo(since) > 0) r.fullName else null
@@ -1953,6 +1988,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun checkRepo(fav: Favorite, now: Long): Favorite {
         val parts = fav.name.split('/', limit = 2)
         if (parts.size < 2) return fav.copy(error = "项目名要写成 owner/repo", checkedAt = now)
+        val info = GitHubApi.repoInfo(parts[0], parts[1], endpoints, token())
+        if (info != null && !info.isPublic) return fav.copy(error = PRIVATE_FAVORITE_ERROR, checkedAt = now)
         val tag = GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
         val release = GitHubApi.latestReleaseTag(parts[0], parts[1], endpoints, token())
         if (tag == null && release == null) {

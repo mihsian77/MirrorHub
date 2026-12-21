@@ -374,6 +374,8 @@ private fun SearchSection(state: UiState, vm: MainViewModel) {
             LedgerLink("清除", color = p.muted, onClick = vm::clearSearch)
         }
         Spacer(Modifier.height(4.dp))
+        Text("只显示公开仓库；私有仓库不会出现在搜索结果里", color = p.muted, fontSize = 10.sp, lineHeight = 14.sp)
+        Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LedgerChip("仓库 ${state.searchRepos.size}", state.searchTab == "repos") { vm.setSearchTab("repos") }
             LedgerChip("作者 ${state.searchUsers.size}", state.searchTab == "users") { vm.setSearchTab("users") }
@@ -1360,14 +1362,14 @@ private fun TokenSection(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "作用：只提高 GitHub API 查询额度（不填约 60 次/小时，填了约 5000 次/小时），用于作者仓库列表、仓库信息/Release/tag、收藏更新检查。不提高文件下载速度。",
+            "作用：只提高公开仓库的 GitHub API 查询额度（不填约 60 次/小时，填了约 5000 次/小时），用于作者仓库列表、仓库信息/Release/tag、收藏更新检查。不提高文件下载速度，也不支持查看或下载私有仓库。",
             color = p.text,
             fontSize = 11.sp,
             lineHeight = 16.sp,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "安全：设置后接口请求只直连 api.github.com，不经过第三方镜像节点；token 用系统密钥库加密后只存本机，不参与系统备份。",
+            "安全：设置后接口请求只直连 api.github.com，不经过第三方镜像节点；私有仓库即使 token 有权限也不会显示、收藏或交给节点；token 用系统密钥库加密后只存本机，不参与系统备份。",
             color = p.muted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -2379,6 +2381,17 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                     CircularProgressIndicator(color = p.text)
                     Text("正在拉仓库资料和版本列表…", color = p.muted, fontSize = 11.sp)
                 }
+            }
+        } else if (repo.privateBlocked) {
+            Box(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LedgerEmpty(
+                    "私有仓库暂不支持",
+                    "当前版本只展示公开仓库。私有仓库的简介、Release 和文件不会加载，也不会经过加速节点。",
+                    "返回",
+                ) { vm.closeRepo() }
             }
         } else {
             val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
