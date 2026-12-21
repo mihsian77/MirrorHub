@@ -104,7 +104,7 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     val parsed = remember(state.input) { runCatching { GitHubUrl.parse(state.input) }.getOrNull() }
         ?.takeIf { it.kind != GitHubUrl.Kind.UNKNOWN }
-    val okCount = state.nodes.count { it.ok == true }
+
     LaunchedEffect(state.downloading) {
         // 下载一开始就收起输入法，别让键盘盖住下面的进度和取消按钮
         if (state.downloading) keyboard?.hide()
@@ -116,30 +116,20 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            LedgerScreenHeading("加速链路", 1, "GITHUB → 镜像节点 → 本地文件") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(if (okCount > 0) p.green else p.line))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        buildString {
-                            append("$okCount 在线")
-                            append(" / 快照 ${state.dataUpdatedAt?.let { fmtTime(it) } ?: "未刷新"}")
-                            append(" / 本机测速 ${state.lastProbeAt?.let { fmtTime(it) } ?: "未测"}")
-                        },
-                        color = p.muted,
-                        fontFamily = LedgerMono,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            LedgerScreenHeading("加速链路", 1, "GITHUB → 镜像节点 → 本地文件", footer = {
+                Text(
+                    "本机可验证传输层 · 无账号 · 不收集",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                )
+            })
         }
-        item { Spacer(Modifier.height(4.dp)) }
+        item { HomeHealthBar(state, vm) }
+        item { Spacer(Modifier.height(8.dp)) }
         item {
             LedgerSectionLabel(
                 index = "01",
-                title = "粘贴链接",
+                title = "粘贴链接 / 搜作者或项目",
                 action = "粘贴",
                 onAction = {
                     val text = clipboard.getText()?.text?.trim().orEmpty()
@@ -148,6 +138,10 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
             )
         }
         item { LinkCardContent(state, vm, parsed) }
+        if (state.searchActive) {
+            item { Spacer(Modifier.height(4.dp)) }
+            item { SearchSection(state, vm) }
+        }
         item { Spacer(Modifier.height(10.dp)) }
 
         if (state.downloading) {
@@ -202,6 +196,55 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 }
 
 @Composable
+private fun HomeHealthBar(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val ok = state.nodes.filter { it.ok == true }
+    val latencies = ok.mapNotNull { it.latencyMs }
+    val avgLatency = if (latencies.isNotEmpty()) latencies.average().toLong() else null
+    val speeds = ok.mapNotNull { it.speedBytesPerSec }.filter { it > 0 }
+    val avgSpeed = if (speeds.isNotEmpty()) speeds.average().toLong() else null
+    val rs = state.refreshStatus
+    LedgerCard(onClick = { vm.selectTab(TAB_NODES) }) {
+        Row(Modifier.fillMaxWidth()) {
+            HealthStat("在线节点", "${ok.size}/${state.nodes.size}", if (ok.isNotEmpty()) p.green else p.muted, Modifier.weight(1f))
+            HealthStat("平均延迟", avgLatency?.let { "${it} ms" } ?: "—", p.text, Modifier.weight(1f))
+            HealthStat("平均速度", avgSpeed?.let { fmtSpeed(it) } ?: "—", p.text, Modifier.weight(1f))
+            HealthStat("快照", state.dataUpdatedAt?.let { fmtTime(it) } ?: "未刷新", if (state.dataStale) p.red else p.muted, Modifier.weight(1.25f))
+        }
+        Text(
+            buildString {
+                append("本机测速 ${state.lastProbeAt?.let { fmtTime(it) } ?: "未测"}")
+                append(" · ")
+                when {
+                    rs.registered == true -> {
+                        append("后台刷新已登记")
+                        rs.nextAt?.let { append(" · 下次 ${fmtTime(it)}") }
+                    }
+                    rs.registered == false -> append("后台刷新未登记")
+                    else -> append("后台刷新状态待同步")
+                }
+                if (rs.registered == false && !rs.error.isNullOrBlank()) append("：${rs.error}")
+            },
+            color = if (rs.registered == false) p.red else p.muted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HealthStat(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val p = LocalLedger.current
+    Column(modifier) {
+        Text(label, color = p.muted, fontSize = 9.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = color, fontFamily = LedgerMono, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl?) {
     val p = LocalLedger.current
     val focusManager = LocalFocusManager.current
@@ -211,7 +254,7 @@ private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl
             value = state.input,
             onValueChange = vm::onInputChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = "粘贴 GitHub Release / raw / 仓库链接",
+            placeholder = "粘贴 GitHub 链接，或输入作者 / 项目名搜索",
             mono = true,
             singleLine = false,
             maxLines = 3,
@@ -243,36 +286,164 @@ private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl
                     )
                 }
             }
+        } else if (state.input.isNotBlank()) {
+            Text(
+                "不是完整链接：点右边按钮按作者 / 项目名搜索，或粘贴 Release、raw、仓库地址",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             LedgerButton(
-                text = if (state.downloading) "下载中" else "开始下载 →",
+                text = when {
+                    parsed != null -> if (state.downloading) "加入下载队列 →" else "开始下载 →"
+                    state.searching -> "搜索中…"
+                    else -> "搜索作者 / 项目"
+                },
                 onClick = {
                     focusManager.clearFocus()
                     keyboard?.hide()
-                    vm.download()
+                    if (parsed != null) vm.download() else vm.search()
                 },
-                enabled = !state.downloading && state.input.isNotBlank(),
-                modifier = Modifier.weight(0.46f),
+                enabled = state.input.isNotBlank() && !state.searching,
+                modifier = Modifier.weight(0.52f),
             )
             Box(
-                modifier = Modifier.weight(0.54f).padding(start = 10.dp),
+                modifier = Modifier.weight(0.48f).padding(start = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 LedgerLink(
-                    if (state.probing) "测速中…" else "节点测速",
-                    enabled = !state.probing,
-                    onClick = vm::probe,
+                    when {
+                        state.probing -> "停止测速"
+                        state.refreshing -> "刷新中…"
+                        else -> "节点测速"
+                    },
+                    color = if (state.probing) p.red else p.blue,
+                    enabled = state.probing || !state.refreshing,
+                    onClick = { if (state.probing) vm.cancelProbe() else vm.probe() },
                 )
             }
         }
         Text(
-            "节点测速只测各节点的连通性和延迟，不测账号或宽带限速；下载时优先用排行靠前的节点，跟上面这条链接无关",
+            "测速先校验 64 字节内容确认节点真能代理，再读 512 KB Range 样本算下载速度；只用于本机挑选和排序节点，不代表宽带测速",
             color = p.muted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
         )
+        if (state.recentSearches.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { Text("最近", color = p.muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)) }
+                items(state.recentSearches) { q ->
+                    LedgerChip(q, state.searchActive && state.searchQuery == q) {
+                        vm.onInputChange(q)
+                        vm.search(q)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSection(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val languages = state.searchRepos.mapNotNull { it.language }.filter { it.isNotBlank() }.distinct().take(8)
+    val filteredRepos = state.searchRepos
+        .filter { state.searchLanguage == null || it.language == state.searchLanguage }
+        .let { list ->
+            when (state.searchSort) {
+                SEARCH_SORT_STARS -> list.sortedByDescending { it.stars }
+                SEARCH_SORT_UPDATED -> list.sortedByDescending { it.pushedAt ?: "" }
+                else -> list
+            }
+        }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "搜索「${state.searchQuery}」",
+                modifier = Modifier.weight(1f),
+                color = p.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LedgerLink("清除", color = p.muted, onClick = vm::clearSearch)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LedgerChip("仓库 ${state.searchRepos.size}", state.searchTab == "repos") { vm.setSearchTab("repos") }
+            LedgerChip("作者 ${state.searchUsers.size}", state.searchTab == "users") { vm.setSearchTab("users") }
+        }
+        if (state.searching) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = p.text, strokeWidth = 2.dp)
+                Text("正在搜索仓库和作者…", color = p.muted, fontSize = 11.sp)
+            }
+        }
+        state.searchError?.let { err ->
+            Spacer(Modifier.height(8.dp))
+            Text(err, color = p.red, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+        if (!state.searching && state.searchTab == "repos") {
+            if (languages.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { LedgerChip("全部语言", state.searchLanguage == null) { vm.setSearchLanguage(null) } }
+                    items(languages) { lang ->
+                        LedgerChip(lang, state.searchLanguage == lang) { vm.setSearchLanguage(lang) }
+                    }
+                }
+            }
+            if (state.searchRepos.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SortCell("相关度", state.searchSort == SEARCH_SORT_BEST) { vm.setSearchSort(SEARCH_SORT_BEST) }
+                    SortCell("星标", state.searchSort == SEARCH_SORT_STARS) { vm.setSearchSort(SEARCH_SORT_STARS) }
+                    SortCell("最近更新", state.searchSort == SEARCH_SORT_UPDATED) { vm.setSearchSort(SEARCH_SORT_UPDATED) }
+                }
+            }
+            if (!state.searching && state.searchError == null && state.searchRepos.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("没搜到匹配的仓库，换个项目名或查看作者页", color = p.muted, fontSize = 11.sp)
+            }
+            filteredRepos.forEachIndexed { index, repo ->
+                RepoRow(
+                    index = index,
+                    repo = repo,
+                    state = state,
+                    vm = vm,
+                    showDivider = index < filteredRepos.lastIndex,
+                    onClick = { vm.openRepo(repo.fullName) },
+                    showFullName = true,
+                )
+            }
+        }
+        if (!state.searching && state.searchTab == "users") {
+            if (!state.searching && state.searchError == null && state.searchUsers.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("没搜到匹配的作者", color = p.muted, fontSize = 11.sp)
+            }
+            state.searchUsers.forEachIndexed { index, user ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { vm.openAuthor(user.login) }.padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("%02d".format(index + 1), modifier = Modifier.width(26.dp), color = p.muted, fontFamily = LedgerMono, fontSize = 10.sp)
+                    MirrorAvatar(url = user.avatarUrl, name = user.login, size = 34.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("@${user.login}", modifier = Modifier.weight(1f), color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LedgerLink("看仓库 →", onClick = { vm.openAuthor(user.login) })
+                }
+                if (index < state.searchUsers.lastIndex) LedgerDivider()
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        LedgerDivider(color = p.frame)
     }
 }
 
@@ -563,8 +734,18 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
     val files = state.files
     val failed = state.history.filter { !it.ok }
     val grouped = files.groupBy { it.category }
+    val fileQuery = state.fileQuery.trim()
+    val filtered = files
+        .filter { state.fileFilter == null || it.category == state.fileFilter }
+        .filter { fileQuery.isEmpty() || it.name.contains(fileQuery, ignoreCase = true) }
+        .let { list ->
+            when (state.fileSort) {
+                "name" -> list.sortedBy { it.name.lowercase() }
+                "size" -> list.sortedByDescending { it.bytes }
+                else -> list.sortedByDescending { it.at }
+            }
+        }
     val waiting = state.downloadQueue.filter { it.status != "running" }
-    val filtered = state.fileFilter?.let { f -> grouped[f] ?: emptyList() } ?: files
     var pendingDelete by remember { mutableStateOf<FileRow?>(null) }
     var exportRow by remember { mutableStateOf<FileRow?>(null) }
     var receiptRow by remember { mutableStateOf<HistoryRow?>(null) }
@@ -640,6 +821,14 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         }
         if (files.isNotEmpty()) {
             item {
+                LedgerTextField(
+                    value = state.fileQuery,
+                    onValueChange = vm::setFileQuery,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "搜文件名",
+                    fontSize = 12,
+                )
+                Spacer(Modifier.height(6.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(end = 4.dp),
@@ -655,11 +844,19 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SortCell("最新", state.fileSort == "time") { vm.setFileSort("time") }
+                    Spacer(Modifier.width(6.dp))
+                    SortCell("名称", state.fileSort == "name") { vm.setFileSort("name") }
+                    Spacer(Modifier.width(6.dp))
+                    SortCell("大小", state.fileSort == "size") { vm.setFileSort("size") }
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
 
         when {
-            files.isEmpty() && !state.downloading && waiting.isEmpty() -> item {
+            files.isEmpty() && !state.downloading -> item {
                 LedgerEmpty(
                     "还没有下载文件",
                     "下载完的文件会出现在这里，按类型分组，点一下用别的应用打开",
@@ -667,7 +864,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 ) { vm.selectTab(TAB_HOME) }
             }
             filtered.isEmpty() -> item {
-                LedgerEmpty("这个分类下没有文件", "换个分类看看，或者回首页下点新的")
+                LedgerEmpty("没有匹配的文件", "换个关键词，或者清掉上面的分类筛选")
             }
             else -> itemsIndexed(filtered) { index, row ->
                 val receipt = state.history.firstOrNull {
@@ -696,45 +893,70 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
     }
 
     exportRow?.let { row ->
+        val receipt = state.history.firstOrNull { it.ok && it.file == row.path && !it.sha256.isNullOrBlank() }
+        val canObtainium = vm.canOpenInObtainium(row.path)
+        val canAppManager = vm.canOpenInAppManager(row.path)
+        val isApk = row.name.lowercase().endsWith(".apk")
         AlertDialog(
             onDismissRequest = { exportRow = null },
             shape = RectangleShape,
             containerColor = p.panel,
             title = {
-                Text("把 ${row.name} 存到别处", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("文件操作 · ${row.name}", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             },
             text = {
-                Text(
-                    if (state.exportDirName != null) {
-                        "可以复制到已选的「${state.exportDirName}」，也可以临时挑个位置另存。"
-                    } else {
-                        "还没选保存目录，可以用「另存为」自己挑一个位置。"
-                    },
-                    color = p.muted,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                )
-            },
-            confirmButton = {
-                LedgerLink("另存为…", onClick = {
-                    exportRow = null
-                    vm.requestSaveAs(row.path)
-                })
-            },
-            dismissButton = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.exportDirName != null) {
-                        LedgerLink("存到已选目录", onClick = {
-                            exportRow = null
-                            vm.exportFileToDir(row.path)
-                        })
+                Column {
+                    Text(
+                        "${fmtBytes(row.bytes)} · ${row.path}",
+                        color = p.muted,
+                        fontFamily = LedgerMono,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LedgerLink("用其他应用打开", onClick = { exportRow = null; vm.openFile(row.path) })
+                        LedgerLink("分享", onClick = { exportRow = null; vm.shareFile(row.path) })
                     }
-                    LedgerLink("删除", color = p.red, onClick = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LedgerLink("复制路径", onClick = {
+                            clipboard.setText(AnnotatedString(row.path))
+                            vm.message("路径已复制")
+                        })
+                        if (receipt != null) LedgerLink("下载凭证", onClick = { exportRow = null; receiptRow = receipt })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LedgerLink("另存为…", onClick = { exportRow = null; vm.requestSaveAs(row.path) })
+                        if (state.exportDirName != null) {
+                            LedgerLink("存到已选目录", onClick = { exportRow = null; vm.exportFileToDir(row.path) })
+                        }
+                    }
+                    if (canObtainium) {
+                        LedgerLink("交给 Obtainium 添加", onClick = { exportRow = null; vm.openInObtainium(row.path) })
+                    }
+                    if (canAppManager) {
+                        LedgerLink("用 AppManager 检查", onClick = { exportRow = null; vm.openInAppManager(row.path) })
+                    }
+                    if (isApk) {
+                        LedgerLink("用系统安装器打开", onClick = { exportRow = null; vm.installWithSystem(row.path) })
+                    }
+                    if (canObtainium || canAppManager || isApk) {
+                        Text(
+                            "外部工具只负责打开链接或文件，安装确认仍由系统弹窗完成；没装对应工具时入口不显示。",
+                            color = p.muted,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    LedgerLink("删除文件", color = p.red, onClick = {
                         exportRow = null
                         pendingDelete = row
                     })
-                    LedgerLink("取消", color = p.muted, onClick = { exportRow = null })
                 }
+            },
+            confirmButton = {
+                LedgerLink("关闭", color = p.muted, onClick = { exportRow = null })
             },
         )
     }
@@ -993,6 +1215,7 @@ private fun FileRowItem(
 ) {
     val p = LocalLedger.current
     val clipboard = LocalClipboardManager.current
+    var shaOpen by remember(row.path) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1018,19 +1241,28 @@ private fun FileRowItem(
             receipt?.sha256?.let { digest ->
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "SHA-256 ${digest.take(12)}… · ${receipt.digestStatus()}",
-                    modifier = Modifier.clickable(onClick = onReceipt),
+                    if (shaOpen) "SHA-256 $digest · ${receipt.digestStatus()}"
+                    else "SHA-256 ${digest.take(12)}… · ${receipt.digestStatus()} · 点开",
+                    modifier = Modifier.clickable { shaOpen = !shaOpen },
                     color = if (digest.equals(receipt.expectedSha256, ignoreCase = true)) p.green else p.muted,
                     fontFamily = LedgerMono,
                     fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 14.sp,
                 )
+                if (shaOpen) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LedgerLink("复制完整 SHA-256", onClick = {
+                            clipboard.setText(AnnotatedString(digest))
+                            vm.message("SHA-256 已复制")
+                        })
+                        LedgerLink("查看凭证", onClick = onReceipt)
+                    }
+                }
             }
             if (receipt != null && receipt.route.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "下载路线：${receipt.route.size} 个节点未成，改用 ${receipt.nodeId ?: "直连"}",
+                    "下载路线：${receipt.route.size} 个线路未成，改用 ${DownloadFailure.nodeDisplayName(receipt.nodeId)}",
                     modifier = Modifier.clickable(onClick = onReceipt),
                     color = p.muted,
                     fontSize = 10.sp,
@@ -1055,9 +1287,7 @@ private fun FileRowItem(
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LedgerLink("用其他应用打开 ↗", onClick = { vm.openFile(row.path) })
-                LedgerLink("分享", onClick = { vm.shareFile(row.path) })
-                if (receipt?.sha256 != null) LedgerLink("凭证", onClick = onReceipt)
+                LedgerLink("打开 ↗", onClick = { vm.openFile(row.path) })
                 LedgerLink("更多", color = p.muted, onClick = onMore)
             }
         }
@@ -1237,7 +1467,7 @@ private fun FavoriteRow(index: Int, fav: Favorite, vm: MainViewModel) {
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                if (fav.isAuthor) "作者 · 有新仓库会标出来" else "项目 · 有新 tag 会标出来",
+                if (fav.isAuthor) "作者 · 新仓库另记" else "项目 · 新 tag 与 Release 分开标记",
                 color = p.muted,
                 fontSize = 10.sp,
             )
@@ -1247,8 +1477,7 @@ private fun FavoriteRow(index: Int, fav: Favorite, vm: MainViewModel) {
                     fav.updates.isNotEmpty() ->
                         ("有更新：" + fav.updates.joinToString("、")) to p.blue
                     fav.error != null -> fav.error.orEmpty() to p.red
-                    fav.checkedAt > 0 ->
-                        ("没有新内容 · ${fmtTime(fav.checkedAt)}") to p.muted
+                    fav.checkedAt > 0 -> "暂未发现新 tag 或 Release" to p.muted
                     else -> "还没检查过" to p.muted
                 }
                 Text(
@@ -1260,6 +1489,25 @@ private fun FavoriteRow(index: Int, fav: Favorite, vm: MainViewModel) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (fav.checkedAt > 0) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    "上次检查 ${fmtTime(fav.checkedAt)}" +
+                        (fav.knownTag?.let { " · tag $it" } ?: "") +
+                        (if (!fav.isAuthor) fav.knownReleaseTag?.let { " · Release $it" } ?: "" else ""),
+                    color = p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LedgerLink("打开 ↗", onClick = {
+                    if (fav.isAuthor) vm.openAuthor(fav.name) else vm.openRepo(fav.name)
+                })
                 LedgerLink("取消收藏", color = p.muted, onClick = { vm.removeFavorite(fav.key) })
             }
         }
@@ -1273,16 +1521,25 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val p = LocalLedger.current
     var commandNode by remember { mutableStateOf<NodeRow?>(null) }
     val clipboard = LocalClipboardManager.current
+    val scoreOf: (NodeRow) -> Long = { r -> probeScore(ProbeRank(r.ok == true, r.latencyMs, r.speedBytesPerSec)) }
     val sorted = remember(state.nodes, state.nodeSort) {
-        val by = if (state.nodeSort == "snapshot") {
-            compareBy<NodeRow>(
+        val by = when (state.nodeSort) {
+            "snapshot" -> compareBy<NodeRow>(
                 { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
                 { it.poolLatencyMs ?: Int.MAX_VALUE },
             )
-        } else {
-            compareBy<NodeRow>(
+            "local" -> compareBy<NodeRow>(
                 { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
                 { it.latencyMs ?: Int.MAX_VALUE },
+            )
+            "speed" -> compareBy<NodeRow>(
+                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+                { if ((it.speedBytesPerSec ?: 0L) > 0L) -it.speedBytesPerSec!! else Long.MAX_VALUE },
+                { it.latencyMs ?: Int.MAX_VALUE },
+            )
+            else -> compareBy<NodeRow>(
+                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+                { probeScore(ProbeRank(it.ok == true, it.latencyMs, it.speedBytesPerSec)) },
             )
         }
         state.nodes.sortedWith(by)
@@ -1293,19 +1550,27 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val commandReady: (NodeRow) -> Boolean = { r ->
         r.capabilities.isEmpty() || r.capabilities.any { it == "raw" || it == "release" || it == "clone" }
     }
-    val bestNode = okRows.filter(commandReady).minByOrNull { it.latencyMs ?: Int.MAX_VALUE }
+    val bestNode = okRows.filter(commandReady).minByOrNull { scoreOf(it) }
         ?: untested.filter(commandReady).minByOrNull { it.poolLatencyMs ?: Int.MAX_VALUE }
         ?: sorted.firstOrNull(commandReady)
     val caps = sorted.flatMap { it.capabilities }.distinct().sorted()
     val rankOf = HashMap<String, Int>()
     okRows.forEachIndexed { index, row -> rankOf[row.id] = index + 1 }
-    // 「首选」只认本机实测最快，不跟着快照排序/筛选换人
+    // 「首选」只认本机实测综合分（延迟 + 512KB 传输），不跟着筛选或手动排序换人
     val preferredId = remember(state.nodes) {
         state.nodes
             .filter { it.ok == true && it.latencyMs != null }
-            .minByOrNull { it.latencyMs ?: Int.MAX_VALUE }
+            .minByOrNull { scoreOf(it) }
             ?.id
     }
+    val preferredReason = okRows.firstOrNull { it.id == preferredId }?.let { r ->
+        if ((r.speedBytesPerSec ?: 0L) > 0L) "延迟 ${r.latencyMs}ms + ${fmtSpeed(r.speedBytesPerSec!!)}"
+        else "延迟 ${r.latencyMs}ms 最低（未测到速度）"
+    }
+    val sortedSpeed = remember(state.nodes) {
+        state.nodes.mapNotNull { it.speedBytesPerSec }.filter { it > 0 }
+    }
+    val avgSpeed = if (sortedSpeed.isEmpty()) 0L else sortedSpeed.sum() / sortedSpeed.size
 
     val query = state.nodeQuery.trim()
     val shown = sorted.filter { row ->
@@ -1346,6 +1611,7 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
+                        val rs = state.refreshStatus
                         Text(
                             "快照 ${state.dataUpdatedAt?.let { fmtTime(it) } ?: "未刷新"}",
                             color = p.muted,
@@ -1353,13 +1619,49 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                             fontSize = 10.sp,
                         )
                         Text(
-                            "本机测速 ${state.lastProbeAt?.let { fmtTime(it) } ?: "未测"}",
+                            "本机测速 ${state.lastProbeAt?.let { fmtTime(it) } ?: "未测"}" +
+                                if (avgSpeed > 0) " · 均速 ${fmtSpeed(avgSpeed)}" else "",
                             color = p.muted,
                             fontFamily = LedgerMono,
                             fontSize = 10.sp,
                         )
                         // 与 PoolRefresh.TTL_HOURS / PoolRefreshScheduler.INTERVAL_HOURS 保持一致
-                        Text("后台每 12 小时自动刷新", color = p.muted, fontSize = 10.sp)
+                        val scheduleText = when {
+                            rs.registered == true -> "后台刷新已登记 · 下次 " + (rs.nextAt?.let { fmtTime(it) } ?: "待系统排程")
+                            rs.error != null -> "后台刷新登记失败：${rs.error}"
+                            else -> "后台刷新未登记"
+                        }
+                        Text(
+                            scheduleText,
+                            color = if (rs.registered != true && rs.error != null) p.red else p.muted,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (rs.registered == true && !rs.error.isNullOrBlank()) {
+                            Text(
+                                "提示：${rs.error}",
+                                color = p.blue,
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (rs.registered != true) {
+                            LedgerLink("重试登记后台刷新", onClick = vm::rescheduleRefresh)
+                        }
+                        rs.lastRunAt?.let { at ->
+                            Text(
+                                "上次后台运行 ${fmtTime(at)} · ${rs.lastResult ?: "无结果"}",
+                                color = p.muted,
+                                fontFamily = LedgerMono,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         if (state.dataStale) {
                             Text("数据已过期", color = p.red, fontSize = 10.sp)
                         }
@@ -1377,6 +1679,10 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                         enabled = !state.refreshing,
                         onClick = vm::refreshPool,
                     )
+                    if (state.probing) {
+                        Spacer(Modifier.width(14.dp))
+                        LedgerLink("停止测速", color = p.red, onClick = vm::cancelProbe)
+                    }
                     if (failRows.isNotEmpty() && !state.probing) {
                         Spacer(Modifier.width(14.dp))
                         LedgerLink("重测失败 ${failRows.size}", onClick = { vm.probe(failedOnly = true) })
@@ -1386,14 +1692,28 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                         LedgerLink("加速命令", onClick = { commandNode = node })
                     }
                 }
-                if (state.probing && state.probeTotal > 0) {
-                    LedgerProgress(state.probeDone.toFloat() / state.probeTotal)
+                if (state.probing) {
+                    if (state.probeTotal > 0) LedgerProgress(state.probeDone.toFloat() / state.probeTotal)
                     Spacer(Modifier.height(3.dp))
+                    val remainNodes = (state.probeTotal - state.probeDone).coerceAtLeast(0)
                     Text(
-                        "测速中 ${state.probeDone}/${state.probeTotal}",
+                        "测速中 ${state.probeDone}/${state.probeTotal} · 每节点 64B 校验 + 512KB 吞吐" +
+                            " · 峰值流量约 ${fmtBytes(state.probeTotal * (512L * 1024L + 64L))}" +
+                            if (remainNodes > 0) " · 进度会保留已测结果" else "",
                         color = p.muted,
                         fontFamily = LedgerMono,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+                preferredReason?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "首选 ${preferredId ?: "—"}：$it",
+                        color = p.muted,
                         fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1404,6 +1724,14 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     LegendItem(p.red, "失败 ${failRows.size}")
                     LegendItem(p.line, "未测 ${untested.size}")
                 }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "能力矩阵：" + (if (caps.isEmpty()) "未标注" else caps.joinToString(" · ") { capLabel(it) }) +
+                        "；空白表示节点清单未声明能力，按全能力处理。",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
                 Spacer(Modifier.height(8.dp))
                 LedgerDivider(color = p.line2)
                 Spacer(Modifier.height(4.dp))
@@ -1439,15 +1767,28 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SortCell("本机延迟 ↑", state.nodeSort == "local") { vm.setNodeSort("local") }
-                    SortCell("快照延迟", state.nodeSort == "snapshot") { vm.setNodeSort("snapshot") }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        if (state.nodeSort == "local") "当前按本机实测升序" else "当前按快照延迟升序",
-                        color = p.muted,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                    )
+                    SortCell("综合推荐", state.nodeSort == "score") { vm.setNodeSort("score") }
+                    Spacer(Modifier.width(6.dp))
+                    SortCell("本机延迟", state.nodeSort == "local") { vm.setNodeSort("local") }
+                    Spacer(Modifier.width(6.dp))
+                    SortCell("下载速度", state.nodeSort == "speed") { vm.setNodeSort("speed") }
+                    Spacer(Modifier.width(6.dp))
+                    SortCell("快照", state.nodeSort == "snapshot") { vm.setNodeSort("snapshot") }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    when (state.nodeSort) {
+                        "local" -> "按本机实测延迟升序"
+                        "speed" -> "按 512KB 样本吞吐从高到低"
+                        "snapshot" -> "按节点清单快照延迟升序（非本机实测）"
+                        else -> "综合推荐 = 延迟 + 512KB 传输耗时，越小越优先"
+                    },
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                )
+                if (state.nodeSort == "speed" && sortedSpeed.isEmpty()) {
+                    Text("还没有速度样本，先跑一次本机测速", color = p.muted, fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(
@@ -1455,8 +1796,8 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("号", modifier = Modifier.width(26.dp), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
-                    Text("节点 / 备注", modifier = Modifier.weight(1f), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
-                    Text("本机", modifier = Modifier.width(50.dp), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
+                    Text("节点 / 综合分", modifier = Modifier.weight(1f), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
+                    Text("延迟 / 速度", modifier = Modifier.width(66.dp), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
                     Text("能力", modifier = Modifier.width(84.dp), color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp)
                 }
                 LedgerDivider(color = p.frame)
@@ -1478,6 +1819,8 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     row = row,
                     rank = rankOf[row.id],
                     preferred = row.id == preferredId,
+                    probing = state.probing,
+                    onProbe = { vm.probe(singleId = row.id) },
                     showDivider = index < shown.lastIndex,
                 )
             }
@@ -1485,7 +1828,7 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 
         item {
             Text(
-                "本机测速 = 逐个请求节点池，按本机延迟排序；结果只用于下载时挑节点，和当前链接无关。",
+                "本机测速 = 64 字节延迟校验 + 512KB Range 吞吐样本，用于给下载节点排序（不是带宽测速）；结果只用于本应用下载时挑节点，和当前链接无关。",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 color = p.muted,
                 fontSize = 11.sp,
@@ -1616,9 +1959,17 @@ private fun SortCell(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NodeRow(row: NodeRow, rank: Int?, preferred: Boolean, showDivider: Boolean) {
+private fun NodeRow(
+    row: NodeRow,
+    rank: Int?,
+    preferred: Boolean,
+    probing: Boolean,
+    onProbe: () -> Unit,
+    showDivider: Boolean,
+) {
     val p = LocalLedger.current
     val failed = row.ok == false
+    val score = if (row.ok == true) probeScore(ProbeRank(true, row.latencyMs, row.speedBytesPerSec)) else null
     val bg = when {
         failed -> p.errorBg
         preferred -> p.amberSoft
@@ -1657,7 +2008,7 @@ private fun NodeRow(row: NodeRow, rank: Int?, preferred: Boolean, showDivider: B
                         row.id,
                         modifier = Modifier.weight(1f, fill = false),
                         color = if (failed) p.red else p.text,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1674,51 +2025,81 @@ private fun NodeRow(row: NodeRow, rank: Int?, preferred: Boolean, showDivider: B
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
-                    "快照 ${row.poolLatencyMs?.let { "${it}ms" } ?: "—"} · ${row.capabilities.joinToString("/")}",
+                    buildString {
+                        append("快照 ${row.poolLatencyMs?.let { "${it}ms" } ?: "—"}")
+                        score?.let { append(" · 综合 $it") }
+                        row.measuredAt?.let { append(" · ${fmtTime(it)}") }
+                    },
                     color = if (failed) p.red.copy(alpha = 0.85f) else p.muted,
-                    fontSize = 10.sp,
+                    fontFamily = LedgerMono,
+                    fontSize = 9.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (failed) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        ProbeFailure.label(row.error),
-                        color = p.red,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                when {
+                    failed -> {
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            ProbeFailure.label(row.error),
+                            color = p.red,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    row.speedError != null -> {
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            "吞吐未测到：${ProbeFailure.label(row.speedError)}",
+                            color = p.muted,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                Spacer(Modifier.height(1.dp))
+                LedgerLink(if (probing) "测速中" else "补测此节点", enabled = !probing, onClick = onProbe)
             }
-            Spacer(Modifier.width(6.dp))
-            Column(Modifier.width(50.dp), horizontalAlignment = Alignment.End) {
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.width(66.dp), horizontalAlignment = Alignment.End) {
                 Text(
                     row.latencyMs?.let { "$it ms" } ?: if (failed) "失败" else "—",
                     color = if (failed) p.red else p.text,
                     fontFamily = LedgerMono,
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
                 Text(
-                    when (row.ok) {
-                        true -> "通过"
-                        false -> "失败"
-                        null -> "未测"
+                    row.speedBytesPerSec?.takeIf { it > 0 }?.let { fmtSpeed(it) } ?: "—",
+                    color = if (row.ok == true && (row.speedBytesPerSec ?: 0) > 0) p.text else p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Text(
+                    when {
+                        row.ok == null -> "未测"
+                        row.ok == false -> "失败"
+                        row.speedBytesPerSec != null && row.speedBytesPerSec > 0 -> "512KB 样本"
+                        row.speedError != null -> "无速度"
+                        else -> "延迟"
                     },
                     color = when (row.ok) {
                         true -> p.green
                         false -> p.red
                         null -> p.muted
                     },
-                    fontSize = 9.sp,
+                    fontSize = 8.sp,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             CapabilityMatrix(row.capabilities, Modifier.width(84.dp))
         }
         if (showDivider) LedgerDivider(Modifier.padding(horizontal = 16.dp))
@@ -1885,10 +2266,11 @@ private fun RepoRow(
     state: UiState,
     vm: MainViewModel,
     showDivider: Boolean,
+    showFullName: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalLedger.current
-    val name = repo.fullName.substringAfter('/')
+    val name = if (showFullName) repo.fullName else repo.fullName.substringAfter('/')
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
@@ -2230,11 +2612,35 @@ private fun MetaVLine() {
 
 @Composable
 private fun RepoFilters(repo: RepoView, state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
     val total = repo.versions.size
     val stable = repo.versions.count { it.fromRelease && !it.prerelease }
     val pre = repo.versions.count { it.prerelease }
     val tags = repo.versions.count { !it.fromRelease }
+    val allAssets = repo.versions.flatMap { it.assets }
+    val platforms = AssetGroup.platforms(allAssets)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (platforms.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    LedgerChip("全平台", state.repoAssetPlatform == null) { vm.setRepoAssetPlatform(null) }
+                }
+                items(platforms) { platform ->
+                    val count = allAssets.count { AssetGroup.kindOf(it.name) == platform }
+                    LedgerChip("$platform $count", state.repoAssetPlatform == platform) {
+                        vm.setRepoAssetPlatform(if (state.repoAssetPlatform == platform) null else platform)
+                    }
+                }
+            }
+        }
+        if (state.deviceAbis.isNotEmpty()) {
+            Text(
+                "本机 ABI：${state.deviceAbis.joinToString(" / ")}；文件名带匹配 ABI 的资产会置顶并标「推荐」",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 LedgerChip("全部 $total", state.repoKind == VersionFilter.ALL) { vm.setRepoKind(VersionFilter.ALL) }
@@ -2318,7 +2724,20 @@ private fun VersionCard(
         }
         if (expanded) {
             ReleaseNotes(v, state, vm)
-            val sections = AssetGroup.group(v.assets)
+            val platform = state.repoAssetPlatform
+            val filteredAssets = if (platform == null) v.assets else v.assets.filter { AssetGroup.kindOf(it.name) == platform }
+            val recommended = remember(v.assets, state.deviceAbis) {
+                AssetGroup.recommendedNames(v.assets, state.deviceAbis)
+            }
+            if (v.assets.isNotEmpty() && filteredAssets.isEmpty()) {
+                Text(
+                    "这个版本没有 ${platform ?: ""} 文件，换个平台或切回全平台",
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = p.muted,
+                    fontSize = 11.sp,
+                )
+            }
+            val sections = AssetGroup.group(filteredAssets)
             val showHeaders = sections.size > 1
             sections.forEach { section ->
                 val isFolded = showHeaders && section.label in folded
@@ -2343,10 +2762,15 @@ private fun VersionCard(
                     }
                 }
                 if (!isFolded) {
-                    section.assets.forEach { asset ->
+                    val ordered = section.assets.sortedByDescending { it.name in recommended }
+                    ordered.forEach { asset ->
                         LedgerDivider(color = p.line2)
-                        AssetRow(asset, enabled = !state.downloading) {
-                            vm.downloadAsset(asset.downloadUrl, asset.name, asset.digest)
+                        AssetRow(
+                            asset = asset,
+                            recommended = asset.name in recommended,
+                            enabled = true,
+                        ) {
+                            vm.downloadAsset(asset.downloadUrl, asset.name, asset.digest, asset.size)
                         }
                     }
                 }
@@ -2356,13 +2780,11 @@ private fun VersionCard(
                 Text("源码包", modifier = Modifier.weight(1f), color = p.muted, fontSize = 11.sp)
                 LedgerLink(
                     ".zip",
-                    enabled = !state.downloading,
                     onClick = { vm.downloadAsset(v.sourceZip, "${v.tag}.zip") },
                 )
                 Spacer(Modifier.width(10.dp))
                 LedgerLink(
                     ".tar.gz",
-                    enabled = !state.downloading,
                     onClick = { vm.downloadAsset(v.sourceTar, "${v.tag}.tar.gz") },
                 )
             }
@@ -2373,25 +2795,37 @@ private fun VersionCard(
 }
 
 @Composable
-private fun AssetRow(asset: GitHubApi.ReleaseAsset, enabled: Boolean, onDownload: () -> Unit) {
+private fun AssetRow(
+    asset: GitHubApi.ReleaseAsset,
+    recommended: Boolean,
+    enabled: Boolean,
+    onDownload: () -> Unit,
+) {
     val p = LocalLedger.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                asset.name,
-                color = p.text,
-                fontFamily = LedgerMono,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    asset.name,
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = p.text,
+                    fontFamily = LedgerMono,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (recommended) {
+                    Spacer(Modifier.width(5.dp))
+                    SquareTag("推荐", p.amber, filled = true)
+                }
+            }
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(fmtBytes(asset.size), assetArch(asset.name)).joinToString(" · "),
+                listOfNotNull(fmtBytes(asset.size), AssetGroup.abiOf(asset.name), AssetGroup.kindOf(asset.name)).joinToString(" · "),
                 color = p.muted,
                 fontFamily = LedgerMono,
                 fontSize = 10.sp,
@@ -2399,19 +2833,6 @@ private fun AssetRow(asset: GitHubApi.ReleaseAsset, enabled: Boolean, onDownload
         }
         Spacer(Modifier.width(8.dp))
         LedgerButton("下载", onDownload, enabled = enabled, height = 40.dp)
-    }
-}
-
-/** 从文件名粗分架构，只在标签明确时显示，不猜。 */
-private fun assetArch(name: String): String? {
-    val n = name.lowercase()
-    return when {
-        n.contains("arm64") || n.contains("aarch64") -> "arm64"
-        n.contains("x86_64") || n.contains("amd64") || n.contains("x64") -> "x64"
-        n.contains("armv7") || n.contains("armeabi") -> "armv7"
-        n.contains("i386") || n.contains("i686") || n.contains("x86") || n.contains("win32") -> "x86"
-        n.contains("universal") -> "通用"
-        else -> null
     }
 }
 
@@ -2491,16 +2912,6 @@ private fun languageColor(language: String): Color = when (language.lowercase())
     else -> Color(0xFF8B949E)
 }
 
-private fun fmtSpeed(bytesPerSec: Long): String =
-    if (bytesPerSec > 0) "${fmtBytes(bytesPerSec)}/s" else "—"
-
-private fun fmtDuration(seconds: Long): String {
-    if (seconds < 60) return "${seconds.coerceAtLeast(1)} 秒"
-    val minutes = seconds / 60
-    val secs = seconds % 60
-    return if (minutes < 60) "${minutes} 分 ${secs} 秒" else "${minutes / 60} 时 ${minutes % 60} 分"
-}
-
 private fun fmtCount(n: Int): String = when {
     n >= 1_000_000 -> "%.1fM".format(Locale.US, n / 1_000_000.0)
     n >= 1000 -> "%.1fk".format(Locale.US, n / 1000.0)
@@ -2520,4 +2931,22 @@ private fun fmtTime(at: Long): String {
     val thatYear = SimpleDateFormat("yyyy", Locale.getDefault()).format(then)
     val pattern = if (thisYear == thatYear) "MM-dd HH:mm" else "yyyy-MM-dd"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(then)
+}
+
+private fun fmtSpeed(bytesPerSec: Long): String =
+    if (bytesPerSec > 0) "${fmtBytes(bytesPerSec)}/s" else "—"
+
+private fun fmtDuration(seconds: Long): String {
+    if (seconds < 60) return "${seconds.coerceAtLeast(1)} 秒"
+    val minutes = seconds / 60
+    val secs = seconds % 60
+    return if (minutes < 60) "${minutes} 分 ${secs} 秒" else "${minutes / 60} 时 ${minutes % 60} 分"
+}
+
+private fun capLabel(cap: String): String = when (cap) {
+    "raw" -> "raw 原文件"
+    "release" -> "release 发布资产"
+    "clone" -> "clone git 克隆"
+    "api" -> "api 接口"
+    else -> cap
 }

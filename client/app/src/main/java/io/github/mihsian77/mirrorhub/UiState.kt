@@ -24,6 +24,22 @@ data class NodeRow(
     val error: String? = null,
     /** 快照里的延迟，和本机实测分开存，切换排序时能对上 */
     val poolLatencyMs: Int? = null,
+    /** 512 KB 吞吐测试结果（字节/秒），没测或失败为 null */
+    val speedBytesPerSec: Long? = null,
+    /** 本机最近一次测速时间 */
+    val measuredAt: Long? = null,
+    /** 延迟通过但吞吐测试失败的原因 */
+    val speedError: String? = null,
+)
+
+/** 后台刷新任务在本机的登记与运行状态，用来排查 JobScheduler 是否真的挂上。 */
+data class RefreshStatus(
+    val registered: Boolean? = null,
+    val scheduledAt: Long? = null,
+    val nextAt: Long? = null,
+    val lastRunAt: Long? = null,
+    val lastResult: String? = null,
+    val error: String? = null,
 )
 
 /** 下载队列里的一项：只留排队、进行中、暂停的任务，完成和失败进历史记录。 */
@@ -46,6 +62,11 @@ data class DownloadTask(
     /** 入队时预留的正式文件路径，重启/续传/移出队列都用同一路径找 .part */
     val targetPath: String? = null,
 )
+
+/** 首页/收藏共用的搜索结果状态。 */
+const val SEARCH_SORT_BEST = "best"
+const val SEARCH_SORT_STARS = "stars"
+const val SEARCH_SORT_UPDATED = "updated"
 
 data class HistoryRow(
     val title: String,
@@ -159,8 +180,10 @@ data class UiState(
     val nodeQuery: String = "",
     val probeDone: Int = 0,
     val lastProbeAt: Long? = null,
-    /** 节点排序：local = 本机实测延迟，snapshot = 快照延迟 */
-    val nodeSort: String = "local",
+    /** 节点排序：local = 本机延迟，speed = 下载速度，score = 综合推荐，snapshot = 快照延迟 */
+    val nodeSort: String = "score",
+    /** 后台刷新任务状态（JobScheduler 登记 / 上次 / 下次） */
+    val refreshStatus: RefreshStatus = RefreshStatus(),
     val downloading: Boolean = false,
     val downloadName: String? = null,
     val progressBytes: Long = 0,
@@ -177,6 +200,24 @@ data class UiState(
     val history: List<HistoryRow> = emptyList(),
     val files: List<FileRow> = emptyList(),
     val fileFilter: String? = null,
+    val fileQuery: String = "",
+    /** 文件排序：time / name / size */
+    val fileSort: String = "time",
+    /** 本机 ABI（arm64 / x64 / armv7 / x86），用于给 Release 资产打推荐标记 */
+    val deviceAbis: List<String> = emptyList(),
+    /** 仓库页资产平台筛选：null = 全部 */
+    val repoAssetPlatform: String? = null,
+    /** 首页搜索：输入非完整链接时按作者 / 项目名模糊搜索 */
+    val searchQuery: String = "",
+    val searchTab: String = "repos",
+    val searching: Boolean = false,
+    val searchActive: Boolean = false,
+    val searchRepos: List<GitHubApi.RepoItem> = emptyList(),
+    val searchUsers: List<GitHubApi.UserProfile> = emptyList(),
+    val searchError: String? = null,
+    val searchLanguage: String? = null,
+    val searchSort: String = SEARCH_SORT_BEST,
+    val recentSearches: List<String> = emptyList(),
     /** 自定义导出目录：null 表示没选，只留在应用私有目录 */
     val exportDirName: String? = null,
     val exportAuto: Boolean = true,

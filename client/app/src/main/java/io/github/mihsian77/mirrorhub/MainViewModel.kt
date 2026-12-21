@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.StatFs
 import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -29,7 +31,12 @@ private const val KEY_HISTORY = "history"
 private const val MAX_HISTORY = 50
 private const val KEY_FAVORITES = "favorites"
 private const val KEY_EXPORT_FAILURES = "export_failures"
+private const val KEY_PROBE_CACHE = "probe_cache"
+private const val KEY_TRANSLATIONS = "translation_cache"
+private const val KEY_RECENT_SEARCH = "recent_searches"
 private const val KEY_DOWNLOAD_QUEUE = "download_queue"
+private const val MAX_TRANSLATIONS = 80
+private const val MAX_RECENT_SEARCH = 8
 private const val TAG_DATE_FALLBACK_LIMIT = 40
 
 private data class LoadedRepo(
@@ -47,11 +54,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var endpoints: List<GitHubApi.ApiEndpoint> = emptyList()
     private var mirrorCandidates: List<Candidate> = emptyList()
     @Volatile private var downloadCancelled = false
+    @Volatile private var probeCancelled = false
+    private var probeJob: Job? = null
     private var nextTaskId = 1L
     @Volatile private var activeTaskId: Long? = null
     @Volatile private var pauseRequested = false
     @Volatile private var cancelRequested = false
     private var queueRunning = false
+    private var probeCache: Map<String, ProbeResult> = emptyMap()
+    @Volatile private var searchSeq = 0
 
     private val store by lazy { MirrorStore(getApplication<Application>()) }
     private val tagDateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -72,6 +83,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadToken()
         loadExportDir()
         loadExportFailures()
+        loadProbeCache()
+        loadTranslationCache()
+        loadSearchState()
+        _state.update {
+            it.copy(
+                refreshStatus = PoolRefreshScheduler.status(getApplication()),
+                deviceAbis = deviceAbis(),
+            )
+        }
         refreshFiles()
     }
 
@@ -80,6 +100,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         DownloadControl.onCancel = null
         super.onCleared()
     }
+
+    private fun deviceAbis(): List<String> = Build.SUPPORTED_ABIS.mapNotNull { abi ->
+        when {
+            abi.startsWith("arm64") -> "arm64"
+            abi.startsWith("x86_64") || abi.startsWith("x64") -> "x64"
+            abi.startsWith("armeabi") || abi.startsWith("armv7") -> "armv7"
+            abi.startsWith("x86") -> "x86"
+            else -> null
+        }
+    }.distinct()
 
     private fun loadExportDir() {
         val ctx = getApplication<Application>()
@@ -295,6 +325,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 loadBootstrapRows()
             }
             maybeRefresh(force = false)
+            // 快照读完再启动上次退出时没跑完的排队任务；手动暂停仍等用户点继续，等待 Wi-Fi 的按当前网络决定
             pumpQueue()
         }
     }
@@ -311,15 +342,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .sortedBy { it.latencyMs ?: Int.MAX_VALUE }
             .map { c ->
                 val p = prev[c.id]
+                val cached = probeCache[c.id]
+                val ok = cached?.ok ?: p?.ok
+                val latency = if (ok == true) (cached?.latencyMs?.toInt() ?: p?.latencyMs) else null
                 NodeRow(
                     id = c.id,
                     url = c.url,
                     urlTemplate = c.urlTemplate,
-                    latencyMs = if (p?.ok != null) p.latencyMs else c.latencyMs,
+                    latencyMs = latency,
                     capabilities = c.capabilities,
-                    ok = p?.ok,
-                    error = p?.error,
+                    ok = ok,
+                    error = if (cached != null) cached.error else p?.error,
                     poolLatencyMs = c.latencyMs,
+                    speedBytesPerSec = if (cached != null) cached.speedBytesPerSec else p?.speedBytesPerSec,
+                    measuredAt = if (cached != null) cached.at else p?.measuredAt,
+                    speedError = if (cached != null) cached.speedError else p?.speedError,
                 )
             }
         val at = PoolRefresh.updatedAt(text)
@@ -385,6 +422,98 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(input = value) }
     }
 
+    /** 首页输入不是完整链接时，按作者 / 项目名模糊搜索；仓库和作者两路并发拉。 */
+    fun search(raw: String? = null) {
+        val query = (raw ?: _state.value.input).trim()
+        if (query.isEmpty()) {
+            emit("输入作者名或项目名再搜", true)
+            return
+        }
+        val seq = ++searchSeq
+        val recent = (listOf(query) + _state.value.recentSearches.filterNot { it.equals(query, true) })
+            .take(MAX_RECENT_SEARCH)
+        prefs().edit().putString(KEY_RECENT_SEARCH, JSONArray(recent).toString()).apply()
+        _state.update {
+            it.copy(
+                input = query,
+                searchQuery = query,
+                searching = true,
+                searchActive = true,
+                searchError = null,
+                searchRepos = emptyList(),
+                searchUsers = emptyList(),
+                searchLanguage = null,
+                searchSort = SEARCH_SORT_BEST,
+                recentSearches = recent,
+            )
+        }
+        viewModelScope.launch {
+            val (repos, users) = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val r = async { GitHubApi.searchRepos(query, endpoints, token()) }
+                    val u = async { GitHubApi.searchUsers(query, endpoints, token()) }
+                    r.await() to u.await()
+                }
+            }
+            if (seq != searchSeq) return@launch
+            val repoItems = repos?.items ?: emptyList()
+            val userItems = users?.items ?: emptyList()
+            val err = if (repos == null && users == null) {
+                "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+            } else null
+            _state.update { s ->
+                if (s.searchQuery != query) s else s.copy(
+                    searching = false,
+                    searchRepos = repoItems,
+                    searchUsers = userItems,
+                    searchError = err,
+                )
+            }
+        }
+    }
+
+    fun setSearchTab(tab: String) {
+        _state.update { it.copy(searchTab = tab) }
+    }
+
+    fun setSearchLanguage(language: String?) {
+        _state.update { it.copy(searchLanguage = language) }
+    }
+
+    fun setSearchSort(sort: String) {
+        _state.update { it.copy(searchSort = sort) }
+    }
+
+    fun clearSearch() {
+        searchSeq++
+        _state.update {
+            it.copy(
+                searchActive = false,
+                searching = false,
+                searchQuery = "",
+                searchRepos = emptyList(),
+                searchUsers = emptyList(),
+                searchError = null,
+                searchLanguage = null,
+                searchSort = SEARCH_SORT_BEST,
+            )
+        }
+    }
+
+    private fun loadSearchState() {
+        val raw = prefs().getString(KEY_RECENT_SEARCH, null) ?: return
+        val recent = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i).trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }.getOrDefault(emptyList())
+        if (recent.isNotEmpty()) _state.update { it.copy(recentSearches = recent) }
+    }
+
     /** 快照一份都读不出来时，至少把 bootstrap 的 8 个节点列出来 */
     private fun loadBootstrapRows() {
         viewModelScope.launch {
@@ -413,14 +542,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val matched = base.filter { it.capabilities.isEmpty() || it.capabilities.contains(cap) }
         val use = if (matched.isNotEmpty()) matched else base
-        val local = _state.value.nodes.associate { it.id to ProbeRank(it.ok, it.latencyMs) }
+        val local = _state.value.nodes.associate {
+            it.id to ProbeRank(it.ok, it.latencyMs, it.speedBytesPerSec)
+        }
         return rankCandidatesForDownload(use, local)
     }
 
-    /** 节点测速：在本机挨个请求同一个 raw 小文件，测的是节点本身通不通、快不快，跟粘贴的链接无关 */
-    /** 可用的按延迟排前面，没测的居中，失败的沉底 */
     private fun sortNodes(rows: List<NodeRow>): List<NodeRow> = rows.sortedWith(
-        compareBy({ when (it.ok) { true -> 0; null -> 1; else -> 2 } }, { it.latencyMs ?: Int.MAX_VALUE })
+        compareBy(
+            { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+            {
+                when (_state.value.nodeSort) {
+                    "snapshot" -> it.poolLatencyMs ?: Int.MAX_VALUE
+                    "speed" -> if (it.speedBytesPerSec != null && it.speedBytesPerSec > 0) -(it.speedBytesPerSec / 1024).toInt() else Int.MAX_VALUE
+                    "local" -> it.latencyMs ?: Int.MAX_VALUE
+                    else -> probeScore(ProbeRank(it.ok, it.latencyMs, it.speedBytesPerSec)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                }
+            },
+            { it.latencyMs ?: Int.MAX_VALUE },
+        )
     )
 
     fun setNodeFilter(filter: String) {
@@ -439,59 +579,176 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(nodeSort = sort) }
     }
 
-    /** failedOnly=true 只重测上次失败的，换个网络环境后不用全量再跑一遍 */
-    fun probe(failedOnly: Boolean = false) {
+    fun refreshScheduleStatus() {
+        _state.update { it.copy(refreshStatus = PoolRefreshScheduler.status(getApplication())) }
+    }
+
+    /** 重新向系统登记周期任务，登记结果直接显示在节点页 */
+    fun rescheduleRefresh() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { PoolRefreshScheduler.schedule(getApplication()) }
+            refreshScheduleStatus()
+            emit(if (ok) "后台刷新已登记" else "后台刷新登记失败，节点页会显示原因", !ok)
+        }
+    }
+
+    /**
+     * 两段本机测速：延迟 + 512 KB Range 吞吐。
+     * failedOnly=true 只重测上次失败的；singleId 给某个节点单点补测。
+     */
+    fun probe(failedOnly: Boolean = false, singleId: String? = null) {
         if (_state.value.probing) return
+        if (probeJob?.isActive == true) {
+            emit("上一次测速还在停止，稍等", true)
+            return
+        }
         if (_state.value.refreshing) {
             emit("正在刷新节点，稍等一下再测", true)
             return
         }
-        viewModelScope.launch {
-            val all = mirrorCandidates.ifEmpty {
-                _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs) }
-            }
-            val picked = if (failedOnly) {
+        val all = mirrorCandidates.ifEmpty {
+            _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+        }
+        val picked = when {
+            singleId != null -> all.filter { it.id == singleId }
+            failedOnly -> {
                 val failed = _state.value.nodes.filter { it.ok == false }.map { it.id }.toSet()
                 all.filter { it.id in failed }
-            } else {
-                all
             }
-            if (picked.isEmpty()) {
-                emit(if (failedOnly) "没有失败的节点要重测" else "没有节点可测", true)
-                return@launch
-            }
-            val candidates = picked.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
-            _state.update { it.copy(probing = true, probeTotal = candidates.size, probeDone = 0) }
+            else -> all
+        }
+        if (picked.isEmpty()) {
+            emit(if (failedOnly) "没有失败的节点要重测" else "没有节点可测", true)
+            return
+        }
+        val candidates = picked.sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+        probeCancelled = false
+        _state.update { it.copy(probing = true, probeTotal = candidates.size, probeDone = 0) }
+        probeJob = viewModelScope.launch {
             try {
-                val done = java.util.concurrent.atomic.AtomicInteger()
-                Prober.probeAll(candidates) { r ->
-                    val n = done.incrementAndGet()
+                Prober.probeAll(
+                    candidates = candidates,
+                    concurrency = 6,
+                    shouldCancel = { probeCancelled },
+                    onProgress = { done, _ ->
+                        _state.update { it.copy(probeDone = done) }
+                    },
+                    onResult = { r ->
+                        if (!probeCancelled) {
+                            probeCache = probeCache + (r.id to r)
+                            _state.update { s ->
+                                s.copy(
+                                    nodes = s.nodes.map { row ->
+                                        if (row.id != r.id) row else row.copy(
+                                            // 失败别留着旧延迟，否则排在前面看着像好节点
+                                            latencyMs = if (r.ok) r.latencyMs?.toInt() else null,
+                                            ok = r.ok,
+                                            error = r.error,
+                                            speedBytesPerSec = r.speedBytesPerSec,
+                                            measuredAt = r.at,
+                                            speedError = r.speedError,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+                if (!probeCancelled) {
+                    persistProbeCache()
                     _state.update { s ->
                         s.copy(
-                            probeDone = n,
-                            nodes = s.nodes.map { row ->
-                                if (row.id != r.id) row else row.copy(
-                                    // 失败就别留着上一次的延迟，否则排在前面看着像好节点
-                                    latencyMs = if (r.ok) r.latencyMs?.toInt() else null,
-                                    ok = r.ok,
-                                    error = r.error,
-                                )
-                            },
+                            probing = false,
+                            lastProbeAt = System.currentTimeMillis(),
+                            nodes = sortNodes(s.nodes),
                         )
                     }
                 }
-                _state.update { s ->
-                    s.copy(
-                        probing = false,
-                        lastProbeAt = System.currentTimeMillis(),
-                        nodes = sortNodes(s.nodes),
-                    )
-                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
             } catch (e: Exception) {
                 _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
-                emit("测速失败: ${e.message}", true)
+                emit("测速失败：${ProbeFailure.label(e.message)}", true)
+            } finally {
+                probeJob = null
+                if (probeCancelled) {
+                    // 停止测速也把已经拿到的结果落盘，下次启动不用重测
+                    persistProbeCache()
+                    _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
+                }
             }
         }
+    }
+
+    fun cancelProbe() {
+        if (!_state.value.probing) return
+        probeCancelled = true
+        probeJob?.cancel()
+        _state.update { it.copy(probing = false, probeTotal = 0, probeDone = 0) }
+        emit("已停止测速，已测完的结果保留")
+    }
+
+    private fun loadProbeCache() {
+        val raw = prefs().getString(KEY_PROBE_CACHE, null) ?: return
+        val items = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id")
+                    if (id.isBlank()) continue
+                    add(
+                        ProbeResult(
+                            id = id,
+                            link = "",
+                            ok = o.optBoolean("ok", false),
+                            latencyMs = o.optLong("latency", -1L).takeIf { it >= 0 },
+                            status = null,
+                            error = o.optString("error").ifBlank { null },
+                            speedBytesPerSec = o.optLong("speed", -1L).takeIf { it > 0 },
+                            speedSampleBytes = o.optLong("sample", 0L),
+                            speedError = o.optString("speedError").ifBlank { null },
+                            at = o.optLong("at", 0L),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+        if (items.isEmpty()) return
+        probeCache = items.associateBy { it.id }
+        _state.update { s ->
+            s.copy(
+                nodes = s.nodes.map { row ->
+                    val c = probeCache[row.id] ?: return@map row
+                    row.copy(
+                        latencyMs = if (c.ok) c.latencyMs?.toInt() else null,
+                        ok = c.ok,
+                        error = c.error,
+                        speedBytesPerSec = c.speedBytesPerSec,
+                        measuredAt = c.at,
+                        speedError = c.speedError,
+                    )
+                },
+                lastProbeAt = items.maxOfOrNull { it.at }?.takeIf { it > 0 },
+            )
+        }
+    }
+
+    private fun persistProbeCache() {
+        val arr = JSONArray()
+        probeCache.values.sortedBy { it.id }.forEach { r ->
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("ok", r.ok)
+                put("latency", r.latencyMs ?: -1L)
+                put("error", r.error ?: "")
+                put("speed", r.speedBytesPerSec ?: -1L)
+                put("sample", r.speedSampleBytes)
+                put("speedError", r.speedError ?: "")
+                put("at", r.at)
+            })
+        }
+        prefs().edit().putString(KEY_PROBE_CACHE, arr.toString()).apply()
     }
 
     fun download() {
@@ -506,8 +763,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             emit("链接解析失败: ${e.message}", true)
             return
         }
+        if (target.kind == GitHubUrl.Kind.UNKNOWN) {
+            // 不是完整链接就按作者 / 项目名搜，用户不必记 URL 格式
+            search(s.input)
+            return
+        }
         when (target.kind) {
-            GitHubUrl.Kind.UNKNOWN -> emit("认不出这个地址，支持 Release、raw、blob、仓库和作者主页地址", true)
             GitHubUrl.Kind.REPO -> {
                 emit("仓库地址没有单个文件，已打开它的文件列表")
                 openRepo("${target.owner}/${target.repo}")
@@ -545,6 +806,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 authorView = null,
                 repoView = null,
                 authorOnTop = false,
+                searchActive = false,
+                searchError = null,
             )
         }
         val target = runCatching { GitHubUrl.parse(candidate) }.getOrNull()
@@ -1047,6 +1310,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(fileFilter = category) }
     }
 
+    fun setFileQuery(value: String) {
+        _state.update { it.copy(fileQuery = value) }
+    }
+
+    fun setFileSort(sort: String) {
+        _state.update { it.copy(fileSort = sort) }
+    }
+
+    /** 文件对应的来源链接（从下载记录里找），外部工具衔接用。 */
+    fun sourceUrlOf(path: String): String? =
+        _state.value.history.firstOrNull { it.ok && it.file == path }?.url
+
+    fun canOpenInObtainium(path: String): Boolean {
+        val url = sourceUrlOf(path) ?: return false
+        return FileOpener.obtainiumIntent(getApplication(), url) != null
+    }
+
+    fun canOpenInAppManager(path: String): Boolean {
+        val file = File(path)
+        return FileOpener.appManagerIntent(getApplication(), file) != null
+    }
+
+    fun openInObtainium(path: String) {
+        val url = sourceUrlOf(path)
+        if (url.isNullOrBlank()) {
+            emit("没有找到这个文件的 GitHub 来源，无法交给 Obtainium", true)
+            return
+        }
+        if (!FileOpener.openObtainium(getApplication(), url)) {
+            emit("没有检测到可接收链接的 Obtainium", true)
+        }
+    }
+
+    fun openInAppManager(path: String) {
+        val file = File(path)
+        if (!FileOpener.openAppManager(getApplication(), file)) {
+            emit("没有检测到可检查 APK 的 AppManager，或系统不允许外部应用打开", true)
+        }
+    }
+
+    fun installWithSystem(path: String) {
+        val file = File(path)
+        if (!FileOpener.installApk(getApplication(), file)) {
+            emit("没有可用的系统安装器，或文件不是 APK", true)
+        }
+    }
+
     /** 扫下载目录出真实文件列表，下载管理页的数据来源。 */
     fun refreshFiles() {
         viewModelScope.launch {
@@ -1123,6 +1433,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 authorOnTop = false,
                 repoQuery = "",
                 repoKind = VersionFilter.ALL,
+                repoAssetPlatform = null,
             )
         }
         viewModelScope.launch {
@@ -1233,6 +1544,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(repoKind = kind) }
     }
 
+    fun setRepoAssetPlatform(platform: String?) {
+        _state.update { it.copy(repoAssetPlatform = platform) }
+    }
+
     fun retryRepo() {
         _state.value.repoView?.fullName?.let { openRepo(it) }
     }
@@ -1241,7 +1556,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(repoView = null, authorOnTop = false) }
     }
 
-    /** 翻译用户点开的公开英文文本；结果按原文缓存在本次会话里 */
+    /** 翻译用户点开的公开英文文本；结果落盘缓存，下次打开不重复发请求 */
     fun translate(text: String) {
         val key = text.trim()
         if (key.isEmpty()) return
@@ -1257,21 +1572,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 runCatching { Translator.translateToZh(key) }.getOrNull()
             }
-            _state.update { state ->
-                if (result.isNullOrBlank()) {
+            if (result.isNullOrBlank()) {
+                _state.update { state ->
                     state.copy(
                         translating = state.translating - key,
-                        translateErrors = state.translateErrors + (key to "翻译服务暂时不可用，可复制原文到翻译应用"),
+                        translateErrors = state.translateErrors + (key to "在线翻译没返回结果（服务限流或网络不通），可重试、复制原文或用其他应用翻译"),
                     )
-                } else {
+                }
+            } else {
+                var saved: Map<String, String> = emptyMap()
+                _state.update { state ->
+                    saved = (state.translations + (key to result)).entries
+                        .toList()
+                        .takeLast(MAX_TRANSLATIONS)
+                        .associate { it.key to it.value }
                     state.copy(
                         translating = state.translating - key,
-                        translations = state.translations + (key to result),
+                        translations = saved,
                         translateErrors = state.translateErrors - key,
                     )
                 }
+                persistTranslationCache(saved)
             }
         }
+    }
+
+    private fun loadTranslationCache() {
+        val raw = prefs().getString(KEY_TRANSLATIONS, null) ?: return
+        val map = runCatching {
+            val o = JSONObject(raw)
+            buildMap {
+                o.keys().forEach { k ->
+                    val v = o.optString(k)
+                    if (v.isNotBlank()) put(k, v)
+                }
+            }
+        }.getOrNull() ?: return
+        if (map.isNotEmpty()) _state.update { it.copy(translations = map) }
+    }
+
+    private fun persistTranslationCache(map: Map<String, String>) {
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k, v) }
+        prefs().edit().putString(KEY_TRANSLATIONS, o.toString()).apply()
     }
 
     fun isFavorited(key: String): Boolean = _state.value.favorites.any { it.key == key }
@@ -1286,8 +1629,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val parts = fullName.split('/', limit = 2)
         if (parts.size < 2) return
         viewModelScope.launch {
-            val tag = withContext(Dispatchers.IO) {
-                GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
+            val (tag, rel) = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val t = async { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
+                    val r = async { GitHubApi.latestReleaseTag(parts[0], parts[1], endpoints, token()) }
+                    t.await() to r.await()
+                }
             }
             val list = _state.value.favorites + Favorite(
                 key = key,
@@ -1298,12 +1645,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 updates = emptyList(),
                 checkedAt = 0,
                 error = null,
+                knownReleaseTag = rel,
             )
             saveFavorites(list)
             _state.update {
                 it.copy(
                     favorites = list,
-                    favMessage = if (tag == null) "已收藏，没拿到当前 tag，下次刷新先记基线" else "已收藏",
+                    favMessage = if (tag == null && rel == null) "已收藏，没拿到当前 tag，下次刷新先记基线" else "已收藏",
                 )
             }
             emit(if (tag == null) "已收藏，没拿到当前 tag" else "已收藏 $fullName")
@@ -1523,10 +1871,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            val knownTag = if (type == "repo") {
+            val (knownTag, knownRelease) = if (type == "repo") {
                 val parts = name.split('/', limit = 2)
-                withContext(Dispatchers.IO) { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
-            } else null
+                withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        val t = async { GitHubApi.latestTag(parts[0], parts[1], endpoints, token()) }
+                        val r = async { GitHubApi.latestReleaseTag(parts[0], parts[1], endpoints, token()) }
+                        t.await() to r.await()
+                    }
+                }
+            } else null to null
             val list = s.favorites + Favorite(
                 key = key,
                 type = type,
@@ -1536,9 +1890,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 updates = emptyList(),
                 checkedAt = 0,
                 error = null,
+                knownReleaseTag = knownRelease,
             )
             saveFavorites(list)
-            val msg = if (type == "repo" && knownTag == null) {
+            val msg = if (type == "repo" && knownTag == null && knownRelease == null) {
                 "已收藏，但没拿到当前 tag，下次刷新先记基线"
             } else {
                 "已收藏"
@@ -1599,14 +1954,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val parts = fav.name.split('/', limit = 2)
         if (parts.size < 2) return fav.copy(error = "项目名要写成 owner/repo", checkedAt = now)
         val tag = GitHubApi.latestTag(parts[0], parts[1], endpoints, token())
-        if (tag == null) {
-            return fav.copy(error = "没拿到 tag，可能项目没打过 tag，或者接口请求失败", checkedAt = now)
+        val release = GitHubApi.latestReleaseTag(parts[0], parts[1], endpoints, token())
+        if (tag == null && release == null) {
+            return fav.copy(error = "没拉到 tag 和 Release，可能项目没发布过，或者接口请求失败", checkedAt = now)
         }
-        return when {
-            fav.knownTag == null -> fav.copy(knownTag = tag, updates = emptyList(), error = null, checkedAt = now)
-            fav.knownTag != tag -> fav.copy(knownTag = tag, updates = listOf(tag), error = null, checkedAt = now)
-            else -> fav.copy(error = null, checkedAt = now)
-        }
+        val result = FavoriteCheck.repo(fav.knownTag, fav.knownReleaseTag, tag, release)
+        return fav.copy(
+            knownTag = result.knownTag,
+            knownReleaseTag = result.knownReleaseTag,
+            updates = result.updates,
+            error = null,
+            checkedAt = now,
+        )
     }
 
     private fun loadFavorites() {
@@ -1630,6 +1989,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             updates = updates,
                             checkedAt = o.optLong("checkedAt"),
                             error = o.optString("error").ifBlank { null },
+                            knownReleaseTag = o.optString("knownReleaseTag").ifBlank { null },
                         )
                     )
                 }
@@ -1649,6 +2009,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 put("name", f.name)
                 put("baselineAt", f.baselineAt)
                 put("knownTag", f.knownTag ?: "")
+                put("knownReleaseTag", f.knownReleaseTag ?: "")
                 put("checkedAt", f.checkedAt)
                 put("updates", JSONArray(f.updates))
                 put("error", f.error ?: "")
