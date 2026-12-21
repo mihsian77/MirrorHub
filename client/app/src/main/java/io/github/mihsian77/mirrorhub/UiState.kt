@@ -65,6 +65,22 @@ data class DownloadTask(
     val pausedByWifi: Boolean = false,
 )
 
+/** 设置页「本机数据」的统计快照；字节数按占用估算，清理后重算。 */
+data class DataStats(
+    val downloadFiles: Int = 0,
+    val downloadBytes: Long = 0,
+    val orphanParts: Int = 0,
+    val orphanBytes: Long = 0,
+    val translationCount: Int = 0,
+    val translationBytes: Long = 0,
+    val probeCount: Int = 0,
+    val probeBytes: Long = 0,
+    val searchCount: Int = 0,
+    val searchBytes: Long = 0,
+    val failedCount: Int = 0,
+    val failedBytes: Long = 0,
+)
+
 /** 首页/收藏共用的搜索结果状态。 */
 const val SEARCH_SORT_BEST = "best"
 const val SEARCH_SORT_STARS = "stars"
@@ -253,6 +269,15 @@ data class UiState(
     val translations: Map<String, String> = emptyMap(),
     val translating: Set<String> = emptySet(),
     val translateErrors: Map<String, String> = emptyMap(),
+    /** 设置 / 关于页叠加在首页之上，不新增底栏 */
+    val settingsOpen: Boolean = false,
+    /** 设置页内部页签：about / data */
+    val settingsTab: String = "about",
+    val dataStats: DataStats = DataStats(),
+    val diagnosticsText: String = "",
+    val appVersion: String = "",
+    val appVersionCode: Long = 0,
+    val androidApi: Int = 0,
 )
 
 /** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */

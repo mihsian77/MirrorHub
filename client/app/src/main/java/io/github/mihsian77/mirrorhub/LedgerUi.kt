@@ -98,6 +98,7 @@ fun LedgerScreenHeading(
     number: Int,
     subtitle: String,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    numberLabel: String? = null,
 ) {
     val p = LocalLedger.current
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -109,7 +110,7 @@ fun LedgerScreenHeading(
                 color = p.text,
             )
             Text(
-                "№ %02d / 04".format(number),
+                numberLabel ?: "№ %02d / 04".format(number),
                 modifier = Modifier.padding(bottom = 5.dp),
                 color = p.muted,
                 fontFamily = LedgerMono,

@@ -111,10 +111,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadProbeCache()
         loadTranslationCache()
         loadSearchState()
+        val app = getApplication<Application>()
+        val packageInfo = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo?.longVersionCode ?: 0L
+        } else {
+            @Suppress("DEPRECATION")
+            (packageInfo?.versionCode ?: 0).toLong()
+        }
         _state.update {
             it.copy(
                 refreshStatus = PoolRefreshScheduler.status(getApplication()),
                 deviceAbis = deviceAbis(),
+                appVersion = packageInfo?.versionName.orEmpty(),
+                appVersionCode = versionCode,
+                androidApi = Build.VERSION.SDK_INT,
             )
         }
         runCatching {
@@ -839,6 +850,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 authorView = null,
                 repoView = null,
                 authorOnTop = false,
+                settingsOpen = false,
                 searchActive = false,
                 searchError = null,
             )
@@ -1406,6 +1418,180 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         persistHistory(rows)
         _state.update { it.copy(history = rows) }
         emit("已清空失败记录")
+        if (_state.value.settingsOpen) refreshDataStats()
+    }
+
+    fun openSettings() {
+        _state.update { it.copy(settingsOpen = true, settingsTab = "about") }
+        refreshDataStats()
+    }
+
+    fun closeSettings() {
+        _state.update { it.copy(settingsOpen = false) }
+    }
+
+    fun setSettingsTab(tab: String) {
+        _state.update { it.copy(settingsTab = if (tab == "data") "data" else "about") }
+    }
+
+    /** 重算本机占用并刷新诊断摘要；内容都在本机拼，不写日志也不上传。 */
+    fun refreshDataStats() {
+        val onWifi = runCatching { isOnWifi() }.getOrNull()
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) { computeDataStats() }
+            val latest = _state.value
+            val queue = latest.downloadQueue
+            val totalBytes = queue.mapNotNull { it.totalBytes }.takeIf { it.isNotEmpty() }?.let { list -> list.sumOf { it } }
+            val rs = latest.refreshStatus
+            val summary = Diagnostics.build(
+                Diagnostics.Input(
+                    appVersion = latest.appVersion,
+                    versionCode = latest.appVersionCode,
+                    androidApi = latest.androidApi,
+                    abis = latest.deviceAbis,
+                    nodesTotal = latest.nodes.size.takeIf { it > 0 } ?: latest.poolTotal,
+                    nodesOnline = latest.nodes.count { it.ok == true },
+                    nodesFailed = latest.nodes.count { it.ok == false },
+                    nodesMeasured = latest.nodes.count { it.measuredAt != null },
+                    snapshotUpdatedAt = latest.dataUpdatedAt,
+                    refreshRegistered = rs.registered,
+                    refreshError = rs.error,
+                    refreshLastResult = rs.lastResult,
+                    refreshNextAt = rs.nextAt,
+                    wifiOnly = latest.wifiOnly,
+                    wifiWaiting = latest.wifiWaiting,
+                    onWifi = onWifi,
+                    queueRunning = queue.count { it.status == "running" },
+                    queueQueued = queue.count { it.status == "queued" },
+                    queuePaused = queue.count { it.status == "paused" },
+                    queueWifiPaused = queue.count { it.status == "paused" && it.pausedByWifi },
+                    queueDownloadedBytes = queue.sumOf { it.progressBytes },
+                    queueTotalBytes = totalBytes,
+                    completedCount = latest.history.count { it.ok },
+                    failedCount = latest.history.count { !it.ok },
+                    recentFailures = latest.history.filter { !it.ok }.take(3)
+                        .map { "${it.title}：${it.error ?: "未知原因"}" },
+                    translationCount = stats.translationCount,
+                    translationBytes = stats.translationBytes,
+                    probeCount = stats.probeCount,
+                    probeBytes = stats.probeBytes,
+                    recentSearchCount = stats.searchCount,
+                    recentSearchBytes = stats.searchBytes,
+                    downloadFileCount = stats.downloadFiles,
+                    downloadBytes = stats.downloadBytes,
+                    orphanPartCount = stats.orphanParts,
+                    orphanPartBytes = stats.orphanBytes,
+                    tokenSaved = latest.tokenSaved,
+                    exportDirSet = !latest.exportDirName.isNullOrBlank(),
+                )
+            )
+            _state.update { it.copy(dataStats = stats, diagnosticsText = summary) }
+        }
+    }
+
+    private fun computeDataStats(): DataStats {
+        val state = _state.value
+        val dir = downloadDir()
+        val targets = state.downloadQueue.mapNotNull { t ->
+            t.targetPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+        }
+        val orphans = DownloadFiles.orphanSidecars(dir, targets)
+        val doneFiles = dir.listFiles()?.filter { it.isFile && !DownloadFiles.isSidecarName(it.name) }.orEmpty()
+        val failed = state.history.filter { !it.ok }
+        val p = prefs()
+        fun storedBytes(key: String): Long = p.getString(key, null)?.toByteArray()?.size?.toLong() ?: 0L
+        return DataStats(
+            downloadFiles = doneFiles.size,
+            downloadBytes = doneFiles.sumOf { it.length() },
+            orphanParts = orphans.size,
+            orphanBytes = orphans.sumOf { it.length() },
+            translationCount = state.translations.size,
+            translationBytes = storedBytes(KEY_TRANSLATIONS),
+            probeCount = probeCache.size,
+            probeBytes = storedBytes(KEY_PROBE_CACHE),
+            searchCount = state.recentSearches.size,
+            searchBytes = storedBytes(KEY_RECENT_SEARCH),
+            failedCount = failed.size,
+            failedBytes = historyJson(failed).toByteArray().size.toLong(),
+        )
+    }
+
+    fun clearTranslationCache() {
+        if (_state.value.translating.isNotEmpty()) {
+            emit("有翻译请求进行中，稍后再清理", true)
+            return
+        }
+        prefs().edit().remove(KEY_TRANSLATIONS).apply()
+        _state.update { it.copy(translations = emptyMap(), translateErrors = emptyMap()) }
+        emit("翻译缓存已清理")
+        if (_state.value.settingsOpen) refreshDataStats()
+    }
+
+    fun clearProbeCache() {
+        if (_state.value.probing) {
+            emit("正在测速，完成后再清理", true)
+            return
+        }
+        probeCache = emptyMap()
+        prefs().edit().remove(KEY_PROBE_CACHE).apply()
+        _state.update { st ->
+            st.copy(
+                nodes = st.nodes.map {
+                    it.copy(
+                        latencyMs = null,
+                        ok = null,
+                        error = null,
+                        speedBytesPerSec = null,
+                        measuredAt = null,
+                        speedError = null,
+                    )
+                },
+                lastProbeAt = null,
+            )
+        }
+        emit("测速缓存已清理")
+        if (_state.value.settingsOpen) refreshDataStats()
+    }
+
+    fun clearRecentSearches() {
+        prefs().edit().remove(KEY_RECENT_SEARCH).apply()
+        _state.update { it.copy(recentSearches = emptyList()) }
+        emit("最近搜索已清理")
+        if (_state.value.settingsOpen) refreshDataStats()
+    }
+
+    /** 只删下载目录里没被当前队列引用的 .part/.meta/.meta.tmp，已完成文件与队列片段不动。 */
+    fun cleanOrphanParts() {
+        viewModelScope.launch {
+            val dir = downloadDir()
+            val targets = _state.value.downloadQueue.mapNotNull { t ->
+                t.targetPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+            }
+            val candidates = withContext(Dispatchers.IO) {
+                DownloadFiles.orphanSidecars(dir, targets).map { it.name }
+            }
+            // 回到主线程后按当前队列再核一遍引用并同步删除，避免与刚入队的同目标任务抢 .part
+            val protectedNames = _state.value.downloadQueue.mapNotNull { t ->
+                t.targetPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+            }.flatMap { DownloadFiles.sidecarNames(it) }.toSet()
+            var count = 0
+            var bytes = 0L
+            candidates.filterNot { it in protectedNames }.forEach { name ->
+                val f = File(dir, name)
+                if (f.isFile) {
+                    val len = f.length()
+                    if (f.delete()) {
+                        count++
+                        bytes += len
+                    }
+                }
+            }
+            emit(
+                if (count > 0) "已清理 $count 个孤立片段，释放 ${Diagnostics.formatBytes(bytes)}"
+                else "没有需要清理的孤立片段"
+            )
+            if (_state.value.settingsOpen) refreshDataStats()
+        }
     }
 
     fun openFile(path: String) {
@@ -2199,7 +2385,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(history = rows) }
     }
 
-    private fun persistHistory(rows: List<HistoryRow>) {
+    private fun historyJson(rows: List<HistoryRow>): String {
         val arr = JSONArray()
         rows.forEach { r ->
             arr.put(
@@ -2218,6 +2404,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         }
-        prefs().edit().putString(KEY_HISTORY, arr.toString()).apply()
+        return arr.toString()
+    }
+
+    private fun persistHistory(rows: List<HistoryRow>) {
+        prefs().edit().putString(KEY_HISTORY, historyJson(rows)).apply()
     }
 }

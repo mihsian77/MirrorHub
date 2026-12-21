@@ -1044,6 +1044,68 @@ fun main() {
     eq("filter.asset", listOf("v1"), VersionFilter.apply(searchable, "ANDROID.APK", VersionFilter.ALL).map { it.tag })
     eq("filter.search.miss", 0, VersionFilter.apply(searchable, "nothing", VersionFilter.ALL).size)
 
+    // 下载目录临时片段：队列引用的不动，只挑孤儿；正式文件不算片段
+    run {
+        val d = File(System.getProperty("java.io.tmpdir"), "mirrorhub-sidecar-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val keepTarget = File(d, "keep.apk")
+            val keepPart = DownloadFiles.partFile(keepTarget).apply { writeText("p") }
+            val keepMeta = DownloadFiles.metaFile(keepPart).apply { writeText("m") }
+            val keepTmp = File(d, "${keepMeta.name}.tmp").apply { writeText("t") }
+            val orphanPart = DownloadFiles.partFile(File(d, "old.apk")).apply { writeText("old") }
+            val orphanMeta = DownloadFiles.metaFile(orphanPart).apply { writeText("oldmeta") }
+            val orphanTmp = File(d, "${orphanMeta.name}.tmp").apply { writeText("oldtmp") }
+            val finished = File(d, "done.apk").apply { writeText("done") }
+            val orphans = DownloadFiles.orphanSidecars(d, listOf(keepTarget))
+            eq("sidecar.orphans", listOf(orphanPart.name, orphanMeta.name, orphanTmp.name).sorted(), orphans.map { it.name })
+            check("sidecar.keep.unreferenced",
+                keepPart !in orphans && keepMeta !in orphans && keepTmp !in orphans && finished !in orphans)
+        } finally {
+            d.deleteRecursively()
+        }
+    }
+
+    // 诊断摘要：外部错误里的链接、凭据和绝对路径必须脱敏
+    run {
+        val rawDiag = "失败 https://github.com/a/b?token=abc /storage/emulated/0/Download/x.apk C:\\Users\\me\\x.apk ghp_secret123456 token=xyz"
+        val red = Diagnostics.redact(rawDiag)
+        check("diag.redact.url", !red.contains("http") && !red.contains("token=abc"), red)
+        check("diag.redact.path", !red.contains("emulated") && !red.contains("Users"), red)
+        check("diag.redact.token", !red.contains("ghp_") && !red.contains("token=xyz"), red)
+        val summary = Diagnostics.build(
+            Diagnostics.Input(
+                appVersion = "0.2.0",
+                versionCode = 2,
+                androidApi = 34,
+                abis = listOf("arm64-v8a"),
+                nodesTotal = 5,
+                nodesOnline = 4,
+                nodesFailed = 1,
+                nodesMeasured = 4,
+                refreshRegistered = false,
+                refreshError = "登记失败 /data/user/0/io.github.mihsian77.mirrorhub/x https://example.com/a?access_token=secret",
+                wifiOnly = true,
+                wifiWaiting = true,
+                onWifi = false,
+                queueRunning = 0,
+                queueQueued = 1,
+                queuePaused = 2,
+                queueWifiPaused = 2,
+                recentFailures = listOf("cli.apk：镜像失败 https://x.test/a?token=q ghp_abcdef123456"),
+                translationCount = 3,
+                tokenSaved = true,
+            )
+        )
+        check("diag.has.version", summary.contains("应用：0.2.0（2）") && summary.contains("Android API 34") && summary.contains("arm64-v8a"))
+        check("diag.has.network", summary.contains("仅 Wi-Fi 开") && summary.contains("等待 Wi-Fi 是") && summary.contains("等待 Wi-Fi 2"))
+        check(
+            "diag.no.secret",
+            !summary.contains("secret") && !summary.contains("ghp_") && !summary.contains("/data/user"),
+        )
+        check("diag.has.failure", summary.contains("最近失败：") && summary.contains("cli.apk"))
+        eq("diag.bytes", "1.0 KB", Diagnostics.formatBytes(1024))
+    }
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

@@ -74,6 +74,7 @@ fun MirrorHubApp(vm: MainViewModel) {
         val repo = state.repoView
         val author = state.authorView
         when {
+            state.settingsOpen -> SettingsScreen(state, vm, snackbar)
             state.authorOnTop && author != null -> AuthorScreen(author, state, vm, snackbar)
             repo != null -> RepoScreen(repo, state, vm, snackbar)
             author != null -> AuthorScreen(author, state, vm, snackbar)
@@ -117,11 +118,15 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     ) {
         item {
             LedgerScreenHeading("加速链路", 1, "GITHUB → 镜像节点 → 本地文件", footer = {
-                Text(
-                    "本机可验证传输层 · 无账号 · 不收集",
-                    color = p.muted,
-                    fontSize = 10.sp,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "本机可验证传输层 · 无账号 · 不收集",
+                        modifier = Modifier.weight(1f),
+                        color = p.muted,
+                        fontSize = 10.sp,
+                    )
+                    LedgerLink("设置 / 关于", onClick = vm::openSettings)
+                }
             })
         }
         item { HomeHealthBar(state, vm) }
@@ -1235,6 +1240,270 @@ private fun WifiOnlySection(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(8.dp))
         LedgerDivider()
+    }
+}
+
+@Composable
+private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
+    val p = LocalLedger.current
+    val clipboard = LocalClipboardManager.current
+    var confirmCleanParts by remember { mutableStateOf(false) }
+    val stats = state.dataStats
+
+    Scaffold(
+        topBar = {
+            LedgerSubTopBar(
+                backLabel = "首页",
+                onBack = vm::closeSettings,
+                actionLabel = "刷新",
+                onAction = {
+                    vm.refreshDataStats()
+                    vm.message("本机数据与诊断摘要已刷新")
+                },
+            )
+        },
+        snackbarHost = { LedgerSnackbarHost(snackbar) },
+        containerColor = p.bg,
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            item {
+                LedgerScreenHeading(
+                    title = "设置 / 关于",
+                    number = 0,
+                    subtitle = "APPENDIX / 本机数据与诊断",
+                    numberLabel = "附页",
+                )
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LedgerChip(
+                        label = "关于与隐私",
+                        selected = state.settingsTab == "about",
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setSettingsTab("about") },
+                    )
+                    LedgerChip(
+                        label = "数据与诊断",
+                        selected = state.settingsTab == "data",
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setSettingsTab("data") },
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(10.dp)) }
+
+            if (state.settingsTab == "about") {
+                item { LedgerSectionLabel("01", "关于 MirrorHub") }
+                item {
+                    LedgerCard {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                "MirrorHub",
+                                modifier = Modifier.weight(1f),
+                                color = p.text,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                            Text(
+                                "v${state.appVersion.ifBlank { "未知" }} · build ${state.appVersionCode}",
+                                color = p.muted,
+                                fontFamily = LedgerMono,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            "GitHub 工件的可验证传输层：节点体检与测速、下载选路、SHA-256 校验和下载凭证。",
+                            color = p.text,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                        )
+                        Text(
+                            "Android API ${state.androidApi} · ABI ${state.deviceAbis.joinToString("/").ifBlank { "未读取" }} · 应用 MIT License",
+                            color = p.muted,
+                            fontFamily = LedgerMono,
+                            fontSize = 9.sp,
+                            lineHeight = 14.sp,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LedgerLink(
+                                "项目主页 ↗",
+                                onClick = { vm.openInBrowser("https://github.com/mihsian77/MirrorHub") },
+                            )
+                            Text("许可与第三方声明见下方", color = p.muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+                item { LedgerSectionLabel("02", "隐私口径") }
+                item {
+                    LedgerCard {
+                        SettingsNote("不建账号、不做统计、不上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。")
+                        SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
+                        SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
+                        SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
+                        SettingsNote("私有仓库当前不展示、不收藏、不下载；仅 Wi-Fi 模式切到移动网络会暂停当前任务，连回 Wi-Fi 自动继续。")
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+                item { LedgerSectionLabel("03", "第三方组件与许可") }
+                item {
+                    LedgerCard {
+                        SettingsNote("Kotlin、kotlinx.coroutines、kotlinx.serialization — Apache-2.0")
+                        SettingsNote("AndroidX Core、Activity Compose、Lifecycle、Compose UI / Material3 — Apache-2.0")
+                        SettingsNote("MirrorHub 自身代码与内置节点数据 — MIT License。各组件的版权与许可见其发布仓库。")
+                    }
+                }
+            } else {
+                item { LedgerSectionLabel("01", "本机数据与缓存") }
+                item {
+                    LedgerCard {
+                        DataStatRow(
+                            title = "下载目录",
+                            detail = "完成文件 ${stats.downloadFiles} 个 · ${Diagnostics.formatBytes(stats.downloadBytes)}\n" +
+                                "孤立片段 ${stats.orphanParts} 个 · ${Diagnostics.formatBytes(stats.orphanBytes)}",
+                            actionLabel = if (stats.orphanParts > 0) "清理孤立片段" else null,
+                            actionColor = p.red,
+                            onAction = { confirmCleanParts = true },
+                        )
+                        LedgerDivider()
+                        DataStatRow(
+                            title = "翻译缓存",
+                            detail = "${stats.translationCount} 条 · ${Diagnostics.formatBytes(stats.translationBytes)}",
+                            actionLabel = if (stats.translationCount > 0) "清理" else null,
+                            onAction = vm::clearTranslationCache,
+                        )
+                        LedgerDivider()
+                        DataStatRow(
+                            title = "测速缓存",
+                            detail = "${stats.probeCount} 条 · ${Diagnostics.formatBytes(stats.probeBytes)}",
+                            actionLabel = if (stats.probeCount > 0 && !state.probing) "清理" else null,
+                            onAction = vm::clearProbeCache,
+                        )
+                        LedgerDivider()
+                        DataStatRow(
+                            title = "最近搜索",
+                            detail = "${stats.searchCount} 条 · ${Diagnostics.formatBytes(stats.searchBytes)}",
+                            actionLabel = if (stats.searchCount > 0) "清理" else null,
+                            onAction = vm::clearRecentSearches,
+                        )
+                        LedgerDivider()
+                        DataStatRow(
+                            title = "失败记录",
+                            detail = "${stats.failedCount} 条 · ${Diagnostics.formatBytes(stats.failedBytes)}",
+                            actionLabel = if (stats.failedCount > 0) "清理" else null,
+                            actionColor = p.red,
+                            onAction = vm::clearFailedHistory,
+                        )
+                    }
+                }
+                item { Spacer(Modifier.height(6.dp)) }
+                item {
+                    Text(
+                        "缓存只存在应用私有目录，清理后不影响已下载文件。孤立片段只包括队列未引用的 .part / .meta / .meta.tmp；队列中的进度和已完成文件不动。",
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+                item {
+                    LedgerSectionLabel(
+                        index = "02",
+                        title = "脱敏诊断摘要",
+                        action = if (state.diagnosticsText.isNotBlank()) "复制" else null,
+                        onAction = if (state.diagnosticsText.isNotBlank()) ({
+                            clipboard.setText(AnnotatedString(state.diagnosticsText))
+                            vm.message("诊断摘要已复制")
+                        }) else null,
+                    )
+                }
+                item {
+                    LedgerCard {
+                        Text(
+                            state.diagnosticsText.ifBlank { "点右上角「刷新」生成诊断摘要。" },
+                            color = if (state.diagnosticsText.isBlank()) p.muted else p.text,
+                            fontFamily = LedgerMono,
+                            fontSize = 9.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 14,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        LedgerDivider()
+                        Text(
+                            "只在本机生成，不写日志、不上传；链接、token、授权头和本地绝对路径已去掉，队列与失败记录只留状态和中文原因。",
+                            color = p.muted,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+
+    if (confirmCleanParts) {
+        AlertDialog(
+            onDismissRequest = { confirmCleanParts = false },
+            shape = RectangleShape,
+            containerColor = p.panel,
+            title = {
+                Text("清理孤立片段？", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "将删除 ${stats.orphanParts} 个未被下载队列引用的 .part / .meta 临时片段，释放约 ${Diagnostics.formatBytes(stats.orphanBytes)}。\n已完成文件和队列中任务的进度不受影响。",
+                    color = p.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            },
+            confirmButton = {
+                LedgerLink("清理", color = p.red, onClick = {
+                    confirmCleanParts = false
+                    vm.cleanOrphanParts()
+                })
+            },
+            dismissButton = {
+                LedgerLink("取消", color = p.muted, onClick = { confirmCleanParts = false })
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsNote(text: String) {
+    val p = LocalLedger.current
+    Text("· $text", color = p.text, fontSize = 11.sp, lineHeight = 17.sp)
+}
+
+@Composable
+private fun DataStatRow(
+    title: String,
+    detail: String,
+    actionLabel: String?,
+    actionColor: Color? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val p = LocalLedger.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(detail, color = p.muted, fontFamily = LedgerMono, fontSize = 9.sp, lineHeight = 14.sp)
+        }
+        if (actionLabel != null && onAction != null) {
+            LedgerLink(actionLabel, color = actionColor ?: p.blue, onClick = onAction)
+        }
     }
 }
 
