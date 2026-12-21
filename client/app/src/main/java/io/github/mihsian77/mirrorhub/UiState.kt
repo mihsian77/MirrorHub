@@ -26,6 +26,27 @@ data class NodeRow(
     val poolLatencyMs: Int? = null,
 )
 
+/** 下载队列里的一项：只留排队、进行中、暂停的任务，完成和失败进历史记录。 */
+data class DownloadTask(
+    val id: Long,
+    val url: String,
+    val title: String,
+    /** Release 资产的发布摘要；普通链接为 null */
+    val expectedSha256: String? = null,
+    /** queued / running / paused */
+    val status: String = "queued",
+    val progressBytes: Long = 0,
+    val totalBytes: Long? = null,
+    val speedBytes: Long = 0,
+    val nodeId: String? = null,
+    val error: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Release 资产列表给出的文件大小，用来下载前做空间预检；未知为 null */
+    val expectedBytes: Long? = null,
+    /** 入队时预留的正式文件路径，重启/续传/移出队列都用同一路径找 .part */
+    val targetPath: String? = null,
+)
+
 data class HistoryRow(
     val title: String,
     val url: String,
@@ -62,17 +83,18 @@ fun HistoryRow.receiptText(): String {
         appendLine("MirrorHub 下载凭证")
         appendLine("文件：$title")
         appendLine("大小：$bytes 字节")
+        val shownNode = DownloadFailure.nodeDisplayName(nodeId)
         appendLine("来源：$url")
         if (route.isEmpty()) {
-            appendLine("节点：${nodeId ?: "直连"}")
-            appendLine("下载路线：${nodeId ?: "直连"}（首次命中）")
+            appendLine("节点：$shownNode")
+            appendLine("下载路线：$shownNode（首次命中）")
         } else {
-            appendLine("节点：${nodeId ?: "直连"}")
+            appendLine("节点：$shownNode")
             appendLine("下载路线：")
             route.forEachIndexed { index, err ->
                 appendLine("  ${index + 1}. ${DownloadFailure.routeLabel(err)}")
             }
-            appendLine("  ${route.size + 1}. ${nodeId ?: "直连"}（成功）")
+            appendLine("  ${route.size + 1}. $shownNode（成功）")
         }
         appendLine("完成时间：$time")
         appendLine("SHA-256：${sha256 ?: "未计算"}")
@@ -144,6 +166,11 @@ data class UiState(
     val progressBytes: Long = 0,
     val totalBytes: Long? = null,
     val speedBytes: Long = 0,
+    /** 当前下载正在尝试的节点 id；还没连上为 null */
+    val activeNodeId: String? = null,
+    /** 当前运行中的队列任务 id */
+    val activeTaskId: Long? = null,
+    val downloadQueue: List<DownloadTask> = emptyList(),
     val lastMessage: String? = null,
     val error: String? = null,
     val msgSeq: Long = 0,

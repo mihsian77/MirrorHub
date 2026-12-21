@@ -285,6 +285,13 @@ private fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename: 
     } else null
     val parsed = remember(state.input) { runCatching { GitHubUrl.parse(state.input) }.getOrNull() }
         ?.takeIf { it.kind != GitHubUrl.Kind.UNKNOWN }
+    val eta = total?.let { t ->
+        val remain = (t - state.progressBytes).coerceAtLeast(0L)
+        if (state.speedBytes > 0 && remain > 0) fmtDuration(remain / state.speedBytes) else null
+    }
+    val nodeLabel = state.activeNodeId?.let {
+        if (DownloadFailure.isDirectNode(it)) "直连 GitHub" else "节点 $it"
+    } ?: "自动择优"
 
     LedgerCard {
         if (showFilename) {
@@ -309,7 +316,7 @@ private fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename: 
             }
         } else {
             PathStep("01", false, "源", repoOfUrl(parsed).ifBlank { "GitHub 链接" }, parsed?.let { kindLabel(it.kind) } ?: "直链")
-            PathStep("02", true, "镜像", "自动择优", if (state.speedBytes > 0) "${fmtBytes(state.speedBytes)}/s" else "连接中…")
+            PathStep("02", true, if (DownloadFailure.isDirectNode(state.activeNodeId)) "直连" else "镜像", nodeLabel, if (state.speedBytes > 0) fmtSpeed(state.speedBytes) else "连接中…")
             PathStep("03", false, "落地", state.downloadName ?: "文件", total?.let { fmtBytes(it) } ?: "")
         }
         LedgerProgress(fraction)
@@ -320,28 +327,48 @@ private fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename: 
                 color = p.muted,
                 fontFamily = LedgerMono,
                 fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.width(8.dp))
             Text(
-                if (state.speedBytes > 0) "${fmtBytes(state.speedBytes)}/s" else "连接中…",
+                if (state.speedBytes > 0) fmtSpeed(state.speedBytes) else "连接中…",
                 color = p.text,
                 fontFamily = LedgerMono,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
+        Text(
+            buildString {
+                append(nodeLabel)
+                if (eta != null) append(" · 剩余 $eta")
+                if (fraction != null && !showFilename) append(" · ${(fraction * 100).toInt()}%")
+            },
+            color = p.muted,
+            fontFamily = LedgerMono,
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (showFilename) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("源 →", color = p.muted, fontSize = 10.sp)
                 Spacer(Modifier.width(6.dp))
                 MirrorMark(size = 8.dp)
                 Spacer(Modifier.width(4.dp))
-                Text("自动择优", color = p.green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(nodeLabel, color = p.green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
+                LedgerLink("暂停", onClick = vm::pauseDownload)
+                Spacer(Modifier.width(8.dp))
                 LedgerLink("取消", color = p.red, onClick = vm::cancelDownload)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
+                LedgerLink("暂停", onClick = vm::pauseDownload)
+                Spacer(Modifier.width(10.dp))
                 LedgerLink("取消下载", color = p.red, onClick = vm::cancelDownload)
             }
         }
@@ -418,7 +445,7 @@ private fun RecentRow(index: Int, row: HistoryRow, vm: MainViewModel) {
             Spacer(Modifier.height(2.dp))
             Text(
                 if (failed) (row.error ?: "下载失败")
-                else listOfNotNull(kind, repo, row.nodeId ?: "直连").joinToString(" · "),
+                else listOfNotNull(kind, repo, DownloadFailure.nodeDisplayName(row.nodeId)).joinToString(" · "),
                 color = if (failed) p.red else p.muted,
                 fontSize = 10.sp,
                 maxLines = 2,
@@ -536,6 +563,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
     val files = state.files
     val failed = state.history.filter { !it.ok }
     val grouped = files.groupBy { it.category }
+    val waiting = state.downloadQueue.filter { it.status != "running" }
     val filtered = state.fileFilter?.let { f -> grouped[f] ?: emptyList() } ?: files
     var pendingDelete by remember { mutableStateOf<FileRow?>(null) }
     var exportRow by remember { mutableStateOf<FileRow?>(null) }
@@ -568,8 +596,22 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         }
 
         if (state.downloading) {
-            item { LedgerSectionLabel(title = "进行中 · 1", caption = "完成后落到下方") }
+            item { LedgerSectionLabel(title = "进行中 · 1", caption = "任务条显示当前节点、速度与剩余时间") }
             item { ProgressLedgerCard(state, vm, showFilename = true) }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+
+        if (waiting.isNotEmpty()) {
+            item {
+                LedgerSectionLabel(
+                    title = "等待 / 暂停 · ${waiting.size}",
+                    action = "清空等待",
+                    onAction = vm::clearIdleQueue,
+                )
+            }
+            itemsIndexed(waiting) { index, task ->
+                QueueRow(task, vm, showDivider = index < waiting.lastIndex)
+            }
             item { Spacer(Modifier.height(8.dp)) }
         }
 
@@ -577,10 +619,12 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
             item {
                 LedgerSectionLabel(
                     title = "失败 · ${failed.size}",
-                    action = "清空",
-                    actionColor = p.red,
-                    onAction = vm::clearFailedHistory,
+                    caption = "任务失败会保留已下片段，重试可续传",
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LedgerLink("全部重试", onClick = vm::retryAllFailed)
+                    LedgerLink("清空失败记录", color = p.red, onClick = vm::clearFailedHistory)
+                }
             }
             itemsIndexed(failed) { index, row ->
                 FailedRow(row, vm, showDivider = index < failed.lastIndex)
@@ -615,7 +659,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         }
 
         when {
-            files.isEmpty() && !state.downloading -> item {
+            files.isEmpty() && !state.downloading && waiting.isEmpty() -> item {
                 LedgerEmpty(
                     "还没有下载文件",
                     "下载完的文件会出现在这里，按类型分组，点一下用别的应用打开",
@@ -761,6 +805,57 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 LedgerLink("取消", color = p.muted, onClick = { pendingDelete = null })
             },
         )
+    }
+}
+
+@Composable
+private fun QueueRow(task: DownloadTask, vm: MainViewModel, showDivider: Boolean) {
+    val p = LocalLedger.current
+    val total = task.totalBytes
+    val fraction = if (total != null && total > 0) (task.progressBytes.toFloat() / total).coerceIn(0f, 1f) else null
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    task.title.ifBlank { task.url },
+                    modifier = Modifier.weight(1f),
+                    color = p.text,
+                    fontFamily = LedgerMono,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (task.status == "paused") "已暂停" else "等待中",
+                    color = if (task.status == "paused") p.blue else p.muted,
+                    fontSize = 10.sp,
+                )
+            }
+            if (total != null || task.progressBytes > 0) {
+                Spacer(Modifier.height(3.dp))
+                LedgerProgress(fraction)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (total != null) "${fmtBytes(task.progressBytes)} / ${fmtBytes(total)}" else fmtBytes(task.progressBytes),
+                    color = p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 9.sp,
+                )
+            }
+            task.error?.let {
+                Spacer(Modifier.height(2.dp))
+                Text(it, color = p.muted, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (task.status == "paused") {
+                    LedgerLink("继续", onClick = { vm.resumeTask(task.id) })
+                }
+                LedgerLink("移出队列", color = p.red, onClick = { vm.cancelTask(task.id) })
+            }
+        }
+        if (showDivider) LedgerDivider()
     }
 }
 
@@ -2360,6 +2455,8 @@ private fun VersionBadge(v: GitHubApi.VersionEntry) {
 
 private fun kindLabel(kind: GitHubUrl.Kind): String = when (kind) {
     GitHubUrl.Kind.RELEASE -> "Release 产物"
+    GitHubUrl.Kind.RELEASE_PAGE -> "Release 页面"
+    GitHubUrl.Kind.ARCHIVE -> "源码包"
     GitHubUrl.Kind.RAW -> "raw 文件"
     GitHubUrl.Kind.BLOB -> "blob 文件"
     GitHubUrl.Kind.REPO -> "仓库地址"
@@ -2392,6 +2489,16 @@ private fun languageColor(language: String): Color = when (language.lowercase())
     "php" -> Color(0xFF4F5D95)
     "ruby" -> Color(0xFF701516)
     else -> Color(0xFF8B949E)
+}
+
+private fun fmtSpeed(bytesPerSec: Long): String =
+    if (bytesPerSec > 0) "${fmtBytes(bytesPerSec)}/s" else "—"
+
+private fun fmtDuration(seconds: Long): String {
+    if (seconds < 60) return "${seconds.coerceAtLeast(1)} 秒"
+    val minutes = seconds / 60
+    val secs = seconds % 60
+    return if (minutes < 60) "${minutes} 分 ${secs} 秒" else "${minutes / 60} 时 ${minutes % 60} 分"
 }
 
 private fun fmtCount(n: Int): String = when {

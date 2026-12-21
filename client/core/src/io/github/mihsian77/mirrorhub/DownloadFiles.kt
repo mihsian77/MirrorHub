@@ -1,6 +1,18 @@
 package io.github.mihsian77.mirrorhub
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
+
+/** .part 旁路元数据：续传前核对来源、发布摘要、总大小与 ETag，避免同名文件跨版本混拼。 */
+@Serializable
+data class PartMeta(
+    val url: String = "",
+    @SerialName("expected_sha256") val expectedSha256: String? = null,
+    @SerialName("total_bytes") val totalBytes: Long? = null,
+    val etag: String? = null,
+)
 
 /**
  * 下载落盘的文件名规则。
@@ -11,6 +23,10 @@ import java.io.File
 object DownloadFiles {
 
     private const val MAX_NAME = 120
+    private val metaJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     /** 拿掉路径分隔符和控制字符，防止资产名把文件写出下载目录 */
     fun sanitize(raw: String): String {
@@ -23,17 +39,18 @@ object DownloadFiles {
         return if (name.length <= MAX_NAME) name else name.take(MAX_NAME)
     }
 
-    /** 正式文件名：目录里已经有同名文件就加 (1)、(2)，不覆盖旧下载 */
-    fun targetFile(dir: File, name: String): File {
+    /** 正式文件名：目录里已经有同名文件就加 (1)、(2)，不覆盖旧下载；reserved 是队列里预留的名字 */
+    fun targetFile(dir: File, name: String, reserved: Set<String> = emptySet()): File {
+        fun free(candidate: File) = !candidate.exists() && candidate.name !in reserved
         val first = File(dir, name)
-        if (!first.exists()) return first
+        if (free(first)) return first
         val dot = name.lastIndexOf('.')
         val stem = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
         var i = 1
         while (true) {
             val candidate = File(dir, "$stem ($i)$ext")
-            if (!candidate.exists()) return candidate
+            if (free(candidate)) return candidate
             i++
         }
     }
@@ -41,14 +58,113 @@ object DownloadFiles {
     /** 半成品文件跟目标名绑定，取消后重下同一目标还能续传 */
     fun partFile(target: File): File = File(target.parentFile, "${target.name}.part")
 
-    /** 下完改名；renameTo 在同目录下是原子的，失败才退回复制 */
+    /** .part 旁边的元数据文件，跟 .part 同名加 .meta 后缀 */
+    fun metaFile(part: File): File = File(part.parentFile, "${part.name}.meta")
+
+    /** 队列落盘时可能出现的全部临时文件后缀，正式文件列表与清理都靠它区分 */
+    fun isSidecarName(name: String): Boolean =
+        name.endsWith(".part") || name.endsWith(".part.meta") || name.endsWith(".part.meta.tmp")
+
+    /** 某个目标会占用的临时文件名集合，清理孤儿片段时用来判断是否仍被队列引用 */
+    fun sidecarNames(target: File): Set<String> {
+        val part = partFile(target)
+        val meta = metaFile(part)
+        return setOf(part.name, meta.name, "${meta.name}.tmp")
+    }
+
+    /**
+     * 找下载目录里没被当前队列引用的临时片段。队列里任一任务（含暂停、等待 Wi-Fi、排队）
+     * 的 targetPath 都会保护它的 .part/.meta/.meta.tmp；已完成文件不在清理范围内。
+     */
+    fun orphanSidecars(dir: File, queueTargets: Collection<File>): List<File> {
+        val referenced = queueTargets.flatMap { sidecarNames(it) }.toSet()
+        return dir.listFiles()
+            ?.filter { it.isFile && isSidecarName(it.name) && it.name !in referenced }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    }
+
+    fun readMeta(part: File): PartMeta? = runCatching {
+        val f = metaFile(part)
+        if (!f.isFile) return@runCatching null
+        metaJson.decodeFromString(PartMeta.serializer(), f.readText())
+    }.getOrNull()
+
+    fun writeMeta(part: File, meta: PartMeta) {
+        runCatching {
+            val f = metaFile(part)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, "${f.name}.tmp")
+            tmp.writeText(metaJson.encodeToString(PartMeta.serializer(), meta))
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                tmp.renameTo(f)
+            }
+        }
+    }
+
+    /** 删掉半成品和它的元数据，校验不过、分块失败或用户移出暂停队列时用 */
+    fun discardPart(part: File) {
+        part.delete()
+        metaFile(part).delete()
+    }
+
+    fun isCompatible(part: File, url: String, expectedSha256: String?): Boolean {
+        if (!part.isFile) return false
+        val meta = readMeta(part) ?: return false
+        if (meta.url != url) return false
+        val metaSha = FileHash.normalizeSha256(meta.expectedSha256)
+        val wantSha = FileHash.normalizeSha256(expectedSha256)
+        if (metaSha != wantSha) return false
+        val total = meta.totalBytes
+        if (total != null && total > 0 && part.length() > total) return false
+        return true
+    }
+
+    /**
+     * 准备续传：已有 .part 必须来源、摘要一致且没超过总大小，否则删掉重下；
+     * 无论能否续传都先写一份基础元数据，后续响应会补全 total/etag。
+     */
+    fun preparePart(part: File, url: String, expectedSha256: String?): Boolean {
+        val digest = FileHash.normalizeSha256(expectedSha256)
+        val resume = isCompatible(part, url, digest)
+        if (!resume) discardPart(part)
+        val old = if (resume) readMeta(part) else null
+        writeMeta(part, (old ?: PartMeta()).copy(url = url, expectedSha256 = digest))
+        return resume
+    }
+
+    /** 响应头回来之后补全总大小和 ETag；元数据不存在时不做猜测 */
+    fun recordResponse(part: File, totalBytes: Long?, etag: String?) {
+        val meta = readMeta(part) ?: return
+        val nextTotal = totalBytes?.takeIf { it > 0 } ?: meta.totalBytes
+        val nextEtag = etag?.takeIf { it.isNotBlank() } ?: meta.etag
+        if (nextTotal == meta.totalBytes && nextEtag == meta.etag) return
+        writeMeta(part, meta.copy(totalBytes = nextTotal, etag = nextEtag))
+    }
+
+    /** 追加续传前核对响应：总大小或 ETag 与 .part 记录不一致就不能拼 */
+    fun canAppend(part: File, totalBytes: Long?, etag: String?): Boolean {
+        if (!part.isFile) return false
+        val meta = readMeta(part) ?: return false
+        val oldTotal = meta.totalBytes
+        if (oldTotal != null && oldTotal > 0 && totalBytes != null && totalBytes > 0 && oldTotal != totalBytes) return false
+        val oldEtag = meta.etag?.takeIf { it.isNotBlank() }
+        val newEtag = etag?.takeIf { it.isNotBlank() }
+        if (oldEtag != null && newEtag != null && oldEtag != newEtag) return false
+        recordResponse(part, totalBytes, newEtag)
+        return true
+    }
+
+    /** 下完改名；renameTo 在同目录下是原子的，失败才退回复制；成功或收尾后删掉元数据 */
     fun finish(part: File, target: File): Boolean {
         if (!part.exists()) return false
-        if (part.renameTo(target)) return true
-        return runCatching {
+        val ok = if (part.renameTo(target)) true else runCatching {
             part.copyTo(target, overwrite = true)
             part.delete()
             target.exists()
         }.getOrDefault(false)
+        if (ok) metaFile(part).delete()
+        return ok
     }
 }

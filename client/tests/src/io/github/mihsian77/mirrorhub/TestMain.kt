@@ -32,8 +32,33 @@ fun main() {
     eq("release.path", "gh_2.0.0_checksums.txt", release.path)
 
     val blob = GitHubUrl.parse("https://github.com/torvalds/linux/blob/master/README?plain=1")
-    eq("blob.kind", GitHubUrl.Kind.BLOB, blob.kind)
+    eq("blob.kind", GitHubUrl.Kind.RAW, blob.kind)
     eq("blob.path", "README", blob.path)
+    eq("blob.original.raw", "https://raw.githubusercontent.com/torvalds/linux/master/README", blob.original)
+
+    val releasePage = GitHubUrl.parse("https://github.com/cli/cli/releases/latest?foo=1#top")
+    eq("relpage.latest.kind", GitHubUrl.Kind.RELEASE_PAGE, releasePage.kind)
+    eq("relpage.latest.ref", null, releasePage.ref)
+    val releaseTag = GitHubUrl.parse("https://github.com/cli/cli/releases/tag/v2.50.0/")
+    eq("relpage.tag.kind", GitHubUrl.Kind.RELEASE_PAGE, releaseTag.kind)
+    eq("relpage.tag.ref", "v2.50.0", releaseTag.ref)
+    eq("relpage.root.kind", GitHubUrl.Kind.RELEASE_PAGE, GitHubUrl.parse("https://github.com/cli/cli/releases").kind)
+
+    val archive = GitHubUrl.parse("https://github.com/torvalds/linux/archive/refs/tags/v6.0.zip")
+    eq("archive.kind", GitHubUrl.Kind.ARCHIVE, archive.kind)
+    eq("archive.path", "linux-v6.0.zip", archive.path)
+    eq("archive.ref", "refs/tags/v6.0.zip", archive.ref)
+    eq("archive.cap", "release", LinkBuilder.capabilityFor(archive))
+
+    val codeload = GitHubUrl.parse("https://codeload.github.com/owner/repo/tar.gz/refs/tags/v1.0?token=secret")
+    eq("codeload.kind", GitHubUrl.Kind.ARCHIVE, codeload.kind)
+    eq("codeload.path", "repo-v1.0.tar.gz", codeload.path)
+    eq("codeload.ref", "refs/tags/v1.0", codeload.ref)
+    check("codeload.no.query", !codeload.original.contains("token"), codeload.original)
+
+    val rawWithQuery = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/README?token=abc#x")
+    check("raw.no.query", !rawWithQuery.original.contains("token") && !rawWithQuery.original.contains("#"), rawWithQuery.original)
+    eq("raw.withquery.path", "README", rawWithQuery.path)
 
     val repo = GitHubUrl.parse("https://github.com/octocat/Hello-World.git")
     eq("repo.kind", GitHubUrl.Kind.REPO, repo.kind)
@@ -134,7 +159,6 @@ fun main() {
     eq("fav.empty", null, FavoriteTarget.parse("   "))
     eq("fav.foreign.host", null, FavoriteTarget.parse("https://example.com/foo"))
     eq("fav.bare.host", null, FavoriteTarget.parse("https://example.com"))
-
     // Release 与 tag 解析
     val relJson = json.parseToJsonElement(
         """
@@ -223,7 +247,6 @@ fun main() {
     eq("info.updated", "2026-12-02T00:00:00Z", fullInfo?.updatedAt)
     eq("info.issues", 4, fullInfo?.openIssues)
     eq("info.parent", "up/stream", fullInfo?.parentFullName)
-
     val profile = GitHubApi.parseUserProfile(
         json.parseToJsonElement(
             """{"login":"octocat","name":"The Octocat","avatar_url":"https://avatars.githubusercontent.com/u/1","bio":"Cat","html_url":"https://github.com/octocat","email":"private@example.com"}"""
@@ -363,7 +386,6 @@ fun main() {
     )
     eq("asset.sections", listOf("Android", "Linux", "其他"), grouped.map { it.label })
     eq("asset.keep", 3, grouped.sumOf { it.assets.size })
-
     // tag 日期：提交时间解析，只补 tag-only 且没日期的行
     val commitJson = json.parseToJsonElement("""{"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}""")
     eq("tagDate.parse", "2026-11-20T09:00:00Z", GitHubApi.parseCommitDate(commitJson))
@@ -440,6 +462,11 @@ fun main() {
     eq("dl.sha.label", "文件校验没过（SHA-256 与发布摘要不一致）", DownloadFailure.label("node-x: sha256_mismatch"))
     eq("dl.route.label", "node-x：文件校验没过（SHA-256 与发布摘要不一致）", DownloadFailure.routeLabel("node-x: sha256_mismatch"))
     eq("dl.route.http", "node-a：镜像上没有这个文件（404）", DownloadFailure.routeLabel("node-a: IOException HTTP 404"))
+    eq("dl.node.direct", "直连 GitHub", DownloadFailure.nodeDisplayName(Downloader.DIRECT_ID))
+    eq("dl.node.blank", "直连", DownloadFailure.nodeDisplayName(null))
+    eq("dl.node.named", "node-a", DownloadFailure.nodeDisplayName("node-a"))
+    eq("dl.route.direct", "直连 GitHub：镜像上没有这个文件（404）", DownloadFailure.routeLabel("direct: IOException HTTP 404"))
+    eq("dl.size.label", "传输长度不完整，重试可续传", DownloadFailure.label("node-a: size_mismatch"))
     val abcDigest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     eq("hash.abc", abcDigest, FileHash.sha256("abc".toByteArray()))
     eq("hash.norm", abcDigest, FileHash.normalizeSha256("sha256:${abcDigest.uppercase()}"))
@@ -553,6 +580,26 @@ fun main() {
                             ex.responseBody.use { it.write(big, 0, 1) }
                         } else {
                             ex.sendResponseHeaders(500, -1)
+                        }
+                    }
+                    path.contains("/etagchange/") -> {
+                        val b = "hello".toByteArray()
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-").find(range.orEmpty())
+                        if (range != null && m != null) {
+                            val s = m.groupValues[1].toInt()
+                            if (s < b.size) {
+                                ex.responseHeaders.add("Content-Range", "bytes $s-${b.size - 1}/${b.size}")
+                                ex.responseHeaders.add("ETag", "\"v2\"")
+                                ex.sendResponseHeaders(206, (b.size - s).toLong())
+                                ex.responseBody.use { it.write(b, s, b.size - s) }
+                            } else {
+                                ex.sendResponseHeaders(416, -1)
+                            }
+                        } else {
+                            ex.responseHeaders.add("ETag", "\"v2\"")
+                            ex.sendResponseHeaders(200, b.size.toLong())
+                            ex.responseBody.use { it.write(b) }
                         }
                     }
                     path.contains("/ranged/") || path.contains("/norange/") -> {
@@ -701,6 +748,107 @@ fun main() {
                 failMulti.errors.toString(),
             )
             check("dl.multi.fallback.content", File(dir, "failmulti.bin").readBytes().contentEquals(big))
+
+            // 直连兜底：镜像失败后从源站直连成功
+            val directUrl = "http://127.0.0.1:$port/direct/ok.txt"
+            val directFile = File(dir, "direct.part")
+            val direct = Downloader.download(
+                rawMissing, listOf(cand("m1")), directFile, timeoutMs = 2000, directUrl = directUrl,
+            )
+            eq("dl.direct.ok", true, direct.ok)
+            eq("dl.direct.node", Downloader.DIRECT_ID, direct.nodeId)
+            eq("dl.direct.tried", 2, direct.nodesTried)
+            eq("dl.direct.content", "ok", directFile.readText())
+            check("dl.direct.route", direct.errors.singleOrNull()?.contains("m1:") == true, direct.errors.toString())
+            check("dl.direct.finish", DownloadFiles.finish(directFile, File(dir, "direct-final.bin")))
+            eq("dl.direct.meta.clean", null, DownloadFiles.readMeta(directFile))
+            // 连续 5 个镜像 404 后不浪费剩余镜像，直接跳到直连兜底
+            val skipDirectFile = File(dir, "skip-direct.part")
+            val skipDirect = Downloader.download(
+                rawMissing, (1..8).map { cand("s$it") }, skipDirectFile,
+                timeoutMs = 2000, directUrl = directUrl,
+            )
+            eq("dl.direct.skip.ok", true, skipDirect.ok)
+            eq("dl.direct.skip.node", Downloader.DIRECT_ID, skipDirect.nodeId)
+            eq("dl.direct.skip.tried", 6, skipDirect.nodesTried)
+            eq("dl.direct.skip.hits5", 5, (1..5).sumOf { hits["/s$it/missing.txt"]?.get() ?: 0 })
+            eq("dl.direct.skip.hits678", 0, (6..8).sumOf { hits["/s$it/missing.txt"]?.get() ?: 0 })
+            val directOnlyFile = File(dir, "direct-only.part")
+            val directOnly = Downloader.download(
+                rawOk, emptyList(), directOnlyFile, timeoutMs = 2000, directUrl = directUrl,
+            )
+            eq("dl.direct.only.ok", true, directOnly.ok)
+            eq("dl.direct.only.node", Downloader.DIRECT_ID, directOnly.nodeId)
+            eq("dl.direct.only.tried", 1, directOnly.nodesTried)
+            eq("dl.direct.only.content", "ok", directOnlyFile.readText())
+            val none = Downloader.download(rawOk, emptyList(), File(dir, "none.part"), timeoutMs = 2000)
+            eq("dl.none.ok", false, none.ok)
+            eq("dl.none.error", "没有可用节点", none.error)
+
+            // .part 绑定：来源不同的旧片段和元数据被丢弃后重下
+            val stale = File(dir, "stale.part").apply { writeText("OLD") }
+            DownloadFiles.writeMeta(
+                stale,
+                PartMeta(
+                    url = "https://github.com/old/old/releases/download/v1/app.apk",
+                    expectedSha256 = "0".repeat(64),
+                    totalBytes = 3L,
+                    etag = "\"v1\"",
+                ),
+            )
+            val staleDl = Downloader.download(
+                rawOk, listOf(cand("good")), stale, timeoutMs = 2000, expectedSha256 = digestOk,
+            )
+            eq("dl.meta.stale.ok", true, staleDl.ok)
+            eq("dl.meta.stale.content", "ok", stale.readText())
+            check("dl.meta.stale.finish", DownloadFiles.finish(stale, File(dir, "stale-final.bin")))
+            eq("dl.meta.stale.clean", null, DownloadFiles.readMeta(stale))
+
+            // 续传时 ETag 变了：不能把两个版本拼起来，丢弃旧片段后重下一次成功
+            val helloDigest = FileHash.sha256("hello".toByteArray())
+            val etagFile = File(dir, "etag.part")
+            etagFile.writeText("he")
+            DownloadFiles.writeMeta(
+                etagFile,
+                PartMeta(url = rawOk.original, expectedSha256 = helloDigest, totalBytes = 5L, etag = "\"v1\""),
+            )
+            val etagDl = Downloader.download(
+                rawOk, listOf(cand("etagchange")), etagFile, timeoutMs = 2000, expectedSha256 = helloDigest,
+            )
+            eq("dl.etag.ok", true, etagDl.ok)
+            eq("dl.etag.content", "hello", etagFile.readText())
+            check("dl.etag.rerequest", (hits["/etagchange/ok.txt"]?.get() ?: 0) >= 2, "hits=${hits["/etagchange/ok.txt"]?.get()}")
+
+            // DownloadFiles 元数据：来源/摘要/大小/ETag 核对与队列预留文件名
+            val metaDir = File(dir, "meta").apply { mkdirs() }
+            val metaTarget = File(metaDir, "app.apk").apply { writeText("old") }
+            eq(
+                "files.target.reserved",
+                "app (2).apk",
+                DownloadFiles.targetFile(metaDir, "app.apk", setOf("app.apk", "app (1).apk")).name,
+            )
+            val part = DownloadFiles.partFile(metaTarget)
+            val metaSha = FileHash.sha256("hello".toByteArray())
+            part.writeBytes(ByteArray(5))
+            check("files.prepare.untracked", !DownloadFiles.preparePart(part, rawOk.original, metaSha))
+            check("files.prepare.discarded", !part.exists())
+            check("files.meta.exists", DownloadFiles.metaFile(part).isFile)
+            part.writeBytes(ByteArray(5))
+            DownloadFiles.recordResponse(part, 100L, "\"e1\"")
+            check("files.compatible", DownloadFiles.isCompatible(part, rawOk.original, metaSha))
+            check("files.compatible.url", !DownloadFiles.isCompatible(part, "https://github.com/other/app", metaSha))
+            check(
+                "files.compatible.sha",
+                !DownloadFiles.isCompatible(part, rawOk.original, FileHash.sha256("other".toByteArray())),
+            )
+            check("files.prepare.resume", DownloadFiles.preparePart(part, rawOk.original, metaSha))
+            check("files.part.kept", part.exists() && part.length() == 5L)
+            check("files.append.size", !DownloadFiles.canAppend(part, 101L, "\"e1\""))
+            check("files.append.etag", !DownloadFiles.canAppend(part, 100L, "\"e2\""))
+            check("files.append.ok", DownloadFiles.canAppend(part, 100L, "\"e1\""))
+            check("files.finish.ok", DownloadFiles.finish(part, metaTarget))
+            check("files.finish.moved", metaTarget.exists() && metaTarget.length() == 5L && !part.exists())
+            check("files.finish.meta.gone", !DownloadFiles.metaFile(part).exists())
 
             // 机器可读凭证：字段用下划线名，校验重新算本地文件
             val okDigest = FileHash.sha256("ok".toByteArray())

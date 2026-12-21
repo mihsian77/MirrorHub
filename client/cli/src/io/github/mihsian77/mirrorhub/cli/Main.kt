@@ -5,6 +5,7 @@ import io.github.mihsian77.mirrorhub.BootstrapLoader
 import io.github.mihsian77.mirrorhub.CONTRACT_SCHEMA_VERSION
 import io.github.mihsian77.mirrorhub.Candidate
 import io.github.mihsian77.mirrorhub.DownloadFailure
+import io.github.mihsian77.mirrorhub.DownloadFiles
 import io.github.mihsian77.mirrorhub.DownloadReceipt
 import io.github.mihsian77.mirrorhub.Downloader
 import io.github.mihsian77.mirrorhub.FileHash
@@ -179,17 +180,20 @@ private fun cmdDownload(args: List<String>) {
     }
     val receiptPath = argValue(args, "--receipt")
 
+    val target = GitHubUrl.parse(url)
     val started = System.nanoTime()
     val result = Downloader.download(
-        GitHubUrl.parse(url), nodes, File(out),
+        target, nodes, File(out),
         expectedSha256 = expected,
         connections = connections,
+        directUrl = target.original,
         onProgress = if (asJson) null else { bytes, total ->
             val mb = bytes / 1024.0 / 1024.0
             val tail = total?.let { " / %.1f MB".format(it / 1024.0 / 1024.0) } ?: ""
             print("\r%.1f MB$tail".format(mb))
         },
     )
+    if (result.ok) DownloadFiles.metaFile(result.file).delete()
     if (!asJson) println()
     val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
     var receiptFile: File? = null

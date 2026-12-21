@@ -6,6 +6,9 @@ package io.github.mihsian77.mirrorhub
  */
 object DownloadFailure {
 
+    /** 直连兜底在下载路线里的固定节点 id，界面和凭证共用这一份 */
+    const val DIRECT_NODE_ID = "direct"
+
     private val EXCEPTION = Regex("^([A-Za-z]*Exception)\\s*(.*)$")
 
     fun label(error: String?, nodesTried: Int = 0): String {
@@ -16,12 +19,21 @@ object DownloadFailure {
         return where + reason
     }
 
+    /** 节点 id 的展示名：直连兜底用固定 id，显示成「直连 GitHub」。 */
+    fun nodeDisplayName(nodeId: String?): String = when {
+        nodeId.isNullOrBlank() -> "直连"
+        nodeId == DIRECT_NODE_ID -> "直连 GitHub"
+        else -> nodeId
+    }
+
+    fun isDirectNode(nodeId: String?): Boolean = nodeId == DIRECT_NODE_ID
+
     /** 下载路线用：保留节点名，把错误翻译成人话。 */
     fun routeLabel(error: String): String {
         val raw = error.trim()
         val node = if (raw.contains(": ")) raw.substringBefore(": ").trim() else ""
         val reason = label(raw)
-        return if (node.isNotBlank()) "$node：$reason" else reason
+        return if (node.isNotBlank()) "${nodeDisplayName(node)}：$reason" else reason
     }
 
     /**
@@ -56,6 +68,7 @@ object DownloadFailure {
             rest.startsWith("HTTP 5") -> "节点或上游出错（${code(rest)}）"
             rest.startsWith("HTTP ") -> "节点返回 ${code(rest)}"
             rest == "range_not_satisfiable" -> "断点续传对不上，重下也没成"
+            rest == "size_mismatch" -> "传输长度不完整，重试可续传"
             rest == "sha256_mismatch" -> "文件校验没过（SHA-256 与发布摘要不一致）"
             cls == "SocketTimeoutException" -> "超时，节点没响应"
             cls == "UnknownHostException" -> "域名解析失败，检查网络"

@@ -4,8 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.StatFs
+import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,6 +29,7 @@ private const val KEY_HISTORY = "history"
 private const val MAX_HISTORY = 50
 private const val KEY_FAVORITES = "favorites"
 private const val KEY_EXPORT_FAILURES = "export_failures"
+private const val KEY_DOWNLOAD_QUEUE = "download_queue"
 private const val TAG_DATE_FALLBACK_LIMIT = 40
 
 private data class LoadedRepo(
@@ -43,6 +47,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var endpoints: List<GitHubApi.ApiEndpoint> = emptyList()
     private var mirrorCandidates: List<Candidate> = emptyList()
     @Volatile private var downloadCancelled = false
+    private var nextTaskId = 1L
+    @Volatile private var activeTaskId: Long? = null
+    @Volatile private var pauseRequested = false
+    @Volatile private var cancelRequested = false
+    private var queueRunning = false
 
     private val store by lazy { MirrorStore(getApplication<Application>()) }
     private val tagDateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -53,6 +62,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var tokenLoaded = false
 
     init {
+        // 通知栏动作回调要挂在当前 ViewModel 上，进程只有一个下载队列
+        DownloadControl.onPause = { pauseDownload() }
+        DownloadControl.onCancel = { cancelDownload() }
+        loadDownloadQueue()
         loadSnapshot()
         loadHistory()
         loadFavorites()
@@ -60,6 +73,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadExportDir()
         loadExportFailures()
         refreshFiles()
+    }
+
+    override fun onCleared() {
+        DownloadControl.onPause = null
+        DownloadControl.onCancel = null
+        super.onCleared()
     }
 
     private fun loadExportDir() {
@@ -276,6 +295,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 loadBootstrapRows()
             }
             maybeRefresh(force = false)
+            pumpQueue()
         }
     }
 
@@ -476,7 +496,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun download() {
         val s = _state.value
-        if (s.downloading) return
         if (s.input.isBlank()) {
             emit("先粘贴一个 GitHub 链接", true)
             return
@@ -497,29 +516,120 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 emit("作者主页地址，已打开仓库列表")
                 openAuthor(target.owner)
             }
+            GitHubUrl.Kind.RELEASE_PAGE -> {
+                emit("这是 Release 页面，不是文件直链，已打开仓库版本列表，点资产下载")
+                openRepo("${target.owner}/${target.repo}")
+            }
             else -> {
                 val fileName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
                     ?: "${target.repo}-${target.ref ?: "file"}"
-                startDownload(s.input, target, fileName)
+                // 用规范化后的地址：blob 已转 raw，查询串和锚点已去掉
+                startDownload(target.original, target, fileName)
             }
         }
     }
 
-    /** Release 资产的下载入口；expectedSha256 来自 GitHub 发布的 asset digest。 */
-    fun downloadAsset(url: String, name: String, expectedSha256: String? = null) {
-        if (_state.value.downloading) return
+    /** 系统分享进来的文本：挑出第一条 GitHub 链接，能识别就直接进入下载/打开仓库。 */
+    fun handleSharedText(raw: String) {
+        val text = raw.trim()
+        if (text.isBlank()) return
+        val urls = Regex("https?://\\S+").findAll(text).map { m ->
+            m.value.trimEnd('.', ',', '，', '。', ')', ']', '）')
+        }.toList()
+        val githubUrl = urls.firstOrNull { runCatching { GitHubUrl.parse(it).kind }.getOrNull() != GitHubUrl.Kind.UNKNOWN }
+        val candidate = githubUrl ?: urls.firstOrNull() ?: text
+        _state.update {
+            it.copy(
+                input = candidate,
+                tab = TAB_HOME,
+                authorView = null,
+                repoView = null,
+                authorOnTop = false,
+            )
+        }
+        val target = runCatching { GitHubUrl.parse(candidate) }.getOrNull()
+        if (target == null || target.kind == GitHubUrl.Kind.UNKNOWN) {
+            emit("分享内容里没认出 GitHub 链接，已放进输入框")
+            return
+        }
+        emit("已接收分享链接")
+        download()
+    }
+
+    /** Release 资产的下载入口；expectedSha256 来自 GitHub 发布的 asset digest，expectedBytes 用于下载前空间预检。 */
+    fun downloadAsset(url: String, name: String, expectedSha256: String? = null, expectedBytes: Long? = null) {
         val target = try {
             GitHubUrl.parse(url)
         } catch (e: Exception) {
             emit("链接解析失败", true)
             return
         }
-        startDownload(url, target, name.ifBlank { url.substringAfterLast('/') }, expectedSha256)
+        startDownload(url, target, name.ifBlank { url.substringAfterLast('/') }, expectedSha256, expectedBytes)
     }
 
-    /** 取消当前下载：留半截文件，下次同一链接还能 Range 续传。 */
+    /** 取消当前下载：从队列移除，留半截文件，下次同一链接还能 Range 续传。 */
     fun cancelDownload() {
+        cancelRequested = true
         downloadCancelled = true
+    }
+
+    /** 暂停当前下载：停连接但把任务留在队列，继续时复用 .part 续传。 */
+    fun pauseDownload() {
+        if (!_state.value.downloading) return
+        pauseRequested = true
+        downloadCancelled = true
+    }
+
+    fun resumeTask(id: Long) {
+        val task = _state.value.downloadQueue.firstOrNull { it.id == id } ?: return
+        if (task.status != "paused") return
+        _state.update { s ->
+            s.copy(downloadQueue = s.downloadQueue.map { t ->
+                if (t.id == id && t.status == "paused") {
+                    t.copy(status = "queued", error = null)
+                } else t
+            })
+        }
+        persistQueue()
+        pumpQueue()
+    }
+
+    /** 暂停/排队任务直接丢掉并清理 .part，进行中的任务走取消。 */
+    fun cancelTask(id: Long) {
+        if (activeTaskId == id) {
+            cancelDownload()
+            return
+        }
+        val task = _state.value.downloadQueue.firstOrNull { it.id == id }
+        if (task != null && task.status == "paused") discardTaskPart(task)
+        _state.update { s -> s.copy(downloadQueue = s.downloadQueue.filterNot { it.id == id }) }
+        persistQueue()
+        if (task?.status == "paused") emit("已移出队列，未完成的片段已清理")
+    }
+
+    /** 清掉所有还没开始的暂停/排队任务，不影响正在跑的任务。 */
+    fun clearIdleQueue() {
+        val idle = _state.value.downloadQueue.filter { it.status != "running" }
+        idle.filter { it.status == "paused" }.forEach { discardTaskPart(it) }
+        _state.update { s ->
+            s.copy(downloadQueue = s.downloadQueue.filter { it.status == "running" })
+        }
+        persistQueue()
+        emit("已清空等待中的任务")
+    }
+
+    private fun downloadDir(): File =
+        File(getApplication<Application>().getExternalFilesDir(null), "downloads").apply { mkdirs() }
+
+    private fun reservedTargetNames(): Set<String> =
+        _state.value.downloadQueue.mapNotNull { it.targetPath?.takeIf { path -> path.isNotBlank() } }
+            .map { File(it).name }
+            .toSet()
+
+    private fun discardTaskPart(task: DownloadTask) {
+        val path = task.targetPath?.takeIf { it.isNotBlank() } ?: return
+        val target = File(path)
+        if (!target.exists()) DownloadFiles.discardPart(DownloadFiles.partFile(target))
     }
 
     private fun startDownload(
@@ -527,44 +637,153 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         target: GitHubUrl,
         fileName: String,
         expectedSha256: String? = null,
+        expectedBytes: Long? = null,
     ) {
         val expectedDigest = FileHash.normalizeSha256(expectedSha256)
+        val safeTitle = DownloadFiles.sanitize(fileName)
+        val existing = _state.value.downloadQueue.firstOrNull { it.url == link }
+        if (existing != null) {
+            if (existing.status == "paused" && activeTaskId == null) {
+                emit("这个文件已在队列里暂停，已继续")
+                resumeTask(existing.id)
+            } else {
+                emit(if (existing.status == "running") "这个文件已经在下载了" else "这个文件已经在队列里", true)
+            }
+            return
+        }
+        val reserved = reservedTargetNames()
+        val targetPath = DownloadFiles.targetFile(downloadDir(), safeTitle, reserved).absolutePath
+        val size = expectedBytes?.takeIf { it > 0 }
+        val task = DownloadTask(
+            id = nextTaskId++,
+            url = link,
+            title = safeTitle,
+            expectedSha256 = expectedDigest,
+            status = "queued",
+            totalBytes = size,
+            expectedBytes = size,
+            targetPath = targetPath,
+        )
+        // 同一链接的旧失败记录在重新排队时清掉，避免修好后还挂一条红字
+        val history = _state.value.history.filterNot { !it.ok && it.url == link }
+        if (history.size != _state.value.history.size) persistHistory(history)
+        _state.update { s ->
+            s.copy(
+                downloadQueue = s.downloadQueue + task,
+                history = history,
+            )
+        }
+        persistQueue()
+        pumpQueue()
+    }
+
+    /** 下载前看剩余空间够不够已知大小；未知大小返回 null 交给下载过程自己处理。 */
+    private fun spaceErrorFor(task: DownloadTask): String? {
+        val dir = downloadDir()
+        val targetPath = task.targetPath?.takeIf { it.isNotBlank() }
+            ?: DownloadFiles.targetFile(dir, task.title, reservedTargetNames()).absolutePath
+        val part = DownloadFiles.partFile(File(targetPath))
+        val compatible = DownloadFiles.isCompatible(part, task.url, task.expectedSha256)
+        val meta = if (compatible) DownloadFiles.readMeta(part) else null
+        val need = task.expectedBytes?.takeIf { it > 0 } ?: meta?.totalBytes?.takeIf { it > 0 } ?: return null
+        val have = if (compatible) part.length() else 0L
+        val remain = (need - have).coerceAtLeast(0L)
+        if (remain <= 0) return null
+        val available = runCatching { StatFs(dir.path).availableBytes }.getOrNull() ?: return null
+        if (available >= remain) return null
+        val app = getApplication<Application>()
+        val needText = Formatter.formatShortFileSize(app, need)
+        val leftText = Formatter.formatShortFileSize(app, available)
+        return "存储空间不足：需要约 $needText，剩余 $leftText。清理空间后重试"
+    }
+
+    private fun pumpQueue() {
+        if (queueRunning) return
+        var next = _state.value.downloadQueue.firstOrNull { it.status == "queued" }
+        while (next != null) {
+            val spaceError = spaceErrorFor(next)
+            if (spaceError == null) break
+            val failed = next
+            recordFailedDownload(failed.url, failed.title, 0L, spaceError, failed.expectedSha256)
+            removeTask(failed.id)
+            emit("下载失败：$spaceError", true)
+            next = _state.value.downloadQueue.firstOrNull { it.status == "queued" }
+        }
+        if (next == null) {
+            if (_state.value.downloading) _state.update { it.copy(downloading = false, speedBytes = 0) }
+            return
+        }
+        queueRunning = true
+        runTask(next)
+    }
+
+    private fun runTask(task: DownloadTask) {
+        activeTaskId = task.id
+        pauseRequested = false
+        cancelRequested = false
+        downloadCancelled = false
         viewModelScope.launch {
             val app = getApplication<Application>()
-            downloadCancelled = false
+            val outDir = downloadDir()
+            val finalFile = task.targetPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                ?: DownloadFiles.targetFile(outDir, task.title, reservedTargetNames())
+            val partFile = DownloadFiles.partFile(finalFile)
+            val compatible = DownloadFiles.isCompatible(partFile, task.url, task.expectedSha256)
+            val resumeBytes = if (compatible) partFile.length() else 0L
+            val resumedTotal = if (compatible) DownloadFiles.readMeta(partFile)?.totalBytes else null
+            val startTotal = task.expectedBytes ?: resumedTotal ?: task.totalBytes
+            patchTask(task.id) {
+                it.copy(
+                    status = "running",
+                    progressBytes = resumeBytes,
+                    totalBytes = startTotal,
+                    speedBytes = 0,
+                    nodeId = null,
+                    error = null,
+                    targetPath = finalFile.absolutePath,
+                )
+            }
             _state.update {
                 it.copy(
                     downloading = true,
-                    downloadName = fileName,
-                    progressBytes = 0,
-                    totalBytes = null,
+                    activeTaskId = task.id,
+                    activeNodeId = null,
+                    downloadName = task.title,
+                    progressBytes = resumeBytes,
+                    totalBytes = startTotal,
                     speedBytes = 0,
                 )
             }
-            runCatching { DownloadKeepAliveService.start(app, fileName) }
+            runCatching { DownloadKeepAliveService.start(app, task.title) }
             try {
-                val outDir = File(app.getExternalFilesDir(null), "downloads")
-                outDir.mkdirs()
-                val safeName = DownloadFiles.sanitize(fileName)
-                val finalFile = DownloadFiles.targetFile(outDir, safeName)
-                val partFile = DownloadFiles.partFile(finalFile)
+                val target = GitHubUrl.parse(task.url)
 
                 // 300ms 一档算速度，太密会刷爆界面，太稀看着像卡住
                 var windowAt = System.nanoTime()
-                var windowBytes = 0L
+                var windowBytes = resumeBytes
                 var lastNotifyAt = 0L
                 val result = withContext(Dispatchers.IO) {
                     Downloader.download(
                         target, candidatesFor(target), partFile,
-                        expectedSha256 = expectedDigest,
+                        expectedSha256 = task.expectedSha256,
                         connections = 4,
+                        directUrl = target.original,
+                        sourceUrl = task.url,
                         onProgress = { bytes, total ->
                             val now = System.nanoTime()
                             val elapsedMs = (now - windowAt) / 1_000_000
                             if (elapsedMs >= 300) {
-                                val speed = (bytes - windowBytes) * 1000 / elapsedMs
+                                val speed = ((bytes - windowBytes).coerceAtLeast(0L)) * 1000 / elapsedMs
                                 windowAt = now
                                 windowBytes = bytes
+                                val prevTotal = _state.value.totalBytes
+                                patchTask(task.id, persist = false) {
+                                    it.copy(
+                                        progressBytes = bytes,
+                                        totalBytes = total ?: prevTotal,
+                                        speedBytes = speed,
+                                    )
+                                }
                                 _state.update {
                                     it.copy(
                                         progressBytes = bytes,
@@ -576,70 +795,117 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 if (nowMs - lastNotifyAt >= 500) {
                                     lastNotifyAt = nowMs
                                     DownloadKeepAliveService.update(
-                                        app, fileName, bytes, total ?: _state.value.totalBytes,
+                                        app, task.title, bytes, total ?: _state.value.totalBytes,
                                     )
                                 }
                             }
                         },
+                        onNodeStart = { nodeId ->
+                            patchTask(task.id, persist = false) { it.copy(nodeId = nodeId) }
+                            _state.update { it.copy(activeNodeId = nodeId) }
+                        },
                         shouldCancel = { downloadCancelled },
                     )
                 }
-                if (result.ok && DownloadFiles.finish(result.file, finalFile)) {
-                    addHistory(
-                        HistoryRow(
-                            title = finalFile.name,
-                            url = link,
-                            file = finalFile.absolutePath,
-                            bytes = finalFile.length(),
-                            nodeId = result.nodeId,
-                            at = System.currentTimeMillis(),
-                            sha256 = result.sha256,
-                            expectedSha256 = expectedDigest,
-                            route = result.errors,
-                        )
-                    )
-                    refreshFiles()
-                    // 下载完直接落到文件管理页，文件就在眼前，不会"下了找不到"
-                    _state.update {
-                        it.copy(
-                            downloading = false,
-                            progressBytes = result.bytes,
-                            totalBytes = result.bytes,
-                            speedBytes = 0,
-                            tab = TAB_DOWNLOADS,
-                            authorView = null,
-                            repoView = null,
-                            authorOnTop = false,
-                        )
+                when {
+                    pauseRequested && !cancelRequested -> {
+                        patchTask(task.id) {
+                            it.copy(
+                                status = "paused",
+                                progressBytes = result.bytes,
+                                speedBytes = 0,
+                                nodeId = null,
+                                error = if (result.resumable) null else "没有留下可续传的数据，继续时会重新开始",
+                            )
+                        }
+                        emit(if (result.resumable) "已暂停，已下的部分留着，继续时续传" else "已暂停，没有可续传的数据，继续时重新开始")
                     }
-                    emit(
-                        if (expectedDigest != null) "下载完成：${finalFile.name}，SHA-256 已核对，已在「文件」页"
-                        else "下载完成：${finalFile.name}，已在「文件」页"
-                    )
-                    maybeAutoExport(finalFile)
-                } else if (result.cancelled) {
-                    _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
-                } else if (result.ok) {
-                    val message = "下载完成但改不了文件名，文件还在 .part 里"
-                    recordFailedDownload(link, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, expectedDigest)
-                    _state.update { it.copy(downloading = false, speedBytes = 0) }
-                    emit(message, true)
-                } else {
-                    val message = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
-                    recordFailedDownload(link, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, expectedDigest)
-                    _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
-                    emit("下载失败：$message", true)
+                    cancelRequested -> {
+                        removeTask(task.id)
+                        emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
+                    }
+                    result.cancelled -> {
+                        removeTask(task.id)
+                        emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
+                    }
+                    result.ok && DownloadFiles.finish(result.file, finalFile) -> {
+                        addHistory(
+                            HistoryRow(
+                                title = finalFile.name,
+                                url = task.url,
+                                file = finalFile.absolutePath,
+                                bytes = finalFile.length(),
+                                nodeId = result.nodeId,
+                                at = System.currentTimeMillis(),
+                                sha256 = result.sha256,
+                                expectedSha256 = task.expectedSha256,
+                                route = result.errors,
+                            )
+                        )
+                        removeTask(task.id)
+                        refreshFiles()
+                        // 下载完直接落到文件管理页，文件就在眼前，不会"下了找不到"
+                        _state.update {
+                            it.copy(
+                                downloading = false,
+                                progressBytes = result.bytes,
+                                totalBytes = result.bytes,
+                                speedBytes = 0,
+                                activeNodeId = null,
+                                tab = TAB_DOWNLOADS,
+                                authorView = null,
+                                repoView = null,
+                                authorOnTop = false,
+                            )
+                        }
+                        runCatching {
+                            DownloadKeepAliveService.notifyComplete(app, finalFile.name, task.expectedSha256 != null)
+                        }
+                        emit(
+                            if (task.expectedSha256 != null) "下载完成：${finalFile.name}，SHA-256 已核对，已在「文件」页"
+                            else "下载完成：${finalFile.name}，已在「文件」页"
+                        )
+                        maybeAutoExport(finalFile)
+                    }
+                    result.ok -> {
+                        val message = "下载完成但改不了文件名，文件还在 .part 里"
+                        recordFailedDownload(task.url, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, task.expectedSha256)
+                        removeTask(task.id)
+                        emit(message, true)
+                    }
+                    else -> {
+                        val message = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                        recordFailedDownload(task.url, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, task.expectedSha256)
+                        removeTask(task.id)
+                        emit("下载失败：$message", true)
+                    }
                 }
+            } catch (e: CancellationException) {
+                if (pauseRequested) patchTask(task.id) { it.copy(status = "paused", speedBytes = 0) }
+                else removeTask(task.id)
             } catch (e: Exception) {
                 val message = DownloadFailure.label(e.message)
-                recordFailedDownload(link, DownloadFiles.sanitize(fileName), 0L, message, expectedDigest)
-                _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null) }
+                recordFailedDownload(task.url, DownloadFiles.sanitize(task.title), 0L, message, task.expectedSha256)
+                removeTask(task.id)
                 emit("下载失败：$message", true)
             } finally {
                 runCatching { DownloadKeepAliveService.stop(app) }
+                activeTaskId = null
+                queueRunning = false
+                        _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null, activeNodeId = null, activeTaskId = null) }
+                pumpQueue()
             }
         }
+    }
+
+    private fun patchTask(id: Long, persist: Boolean = true, transform: (DownloadTask) -> DownloadTask) {
+        _state.update { s -> s.copy(downloadQueue = s.downloadQueue.map { if (it.id == id) transform(it) else it }) }
+        if (persist) persistQueue()
+    }
+
+    private fun removeTask(id: Long) {
+        _state.update { s -> s.copy(downloadQueue = s.downloadQueue.filterNot { it.id == id }) }
+        persistQueue()
     }
 
     private fun recordFailedDownload(
@@ -664,33 +930,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** 失败记录点重试：把原链接填回首页再走同一套解析和下载 */
+    /** 失败记录点重试：直接重新排队，不打断当前任务。 */
     fun retryDownload(row: HistoryRow) {
-        if (_state.value.downloading) {
-            emit("正在下载，完成或取消后再试", true)
-            return
-        }
-        _state.update {
-            it.copy(
-                input = row.url,
-                tab = TAB_HOME,
-                authorView = null,
-                repoView = null,
-                authorOnTop = false,
-                lastMessage = null,
-                error = null,
-            )
-        }
         val expected = FileHash.normalizeSha256(row.expectedSha256)
         val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull()
         if (expected != null && target != null && target.kind !in listOf(
-                GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN
+                GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN, GitHubUrl.Kind.RELEASE_PAGE
             )
         ) {
             startDownload(row.url, target, row.title.ifBlank { row.url.substringAfterLast('/') }, expected)
         } else {
+            _state.update {
+                it.copy(
+                    input = row.url,
+                    tab = TAB_HOME,
+                    authorView = null,
+                    repoView = null,
+                    authorOnTop = false,
+                )
+            }
             download()
         }
+    }
+
+    /** 一条龙重试所有失败记录，统一进下载队列。 */
+    fun retryAllFailed() {
+        val failed = _state.value.history.filter { !it.ok }
+        if (failed.isEmpty()) return
+        var queued = 0
+        val queuedUrls = mutableSetOf<String>()
+        for (row in failed) {
+            val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull() ?: continue
+            if (target.kind in listOf(
+                    GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN, GitHubUrl.Kind.RELEASE_PAGE
+                )
+            ) continue
+            val expected = FileHash.normalizeSha256(row.expectedSha256)
+            val existing = _state.value.downloadQueue.firstOrNull { it.url == row.url && it.status != "done" }
+            if (existing != null) {
+                if (existing.status == "paused") {
+                    resumeTask(existing.id)
+                    queuedUrls += row.url
+                    queued++
+                }
+                continue
+            }
+            val title = DownloadFiles.sanitize(row.title.ifBlank { row.url.substringAfterLast('/') })
+            val targetPath = DownloadFiles.targetFile(downloadDir(), title, reservedTargetNames()).absolutePath
+            val task = DownloadTask(
+                id = nextTaskId++,
+                url = row.url,
+                title = title,
+                expectedSha256 = expected,
+                status = "queued",
+                targetPath = targetPath,
+            )
+            _state.update { s -> s.copy(downloadQueue = s.downloadQueue + task) }
+            queuedUrls += row.url
+            queued++
+        }
+        if (queued == 0) {
+            emit("失败记录都已在队列里，没有新增任务", true)
+            return
+        }
+        persistQueue()
+        val history = _state.value.history.filterNot { !it.ok && it.url in queuedUrls }
+        persistHistory(history)
+        _state.update { it.copy(history = history) }
+        emit("已把 $queued 个失败任务重新排队")
+        pumpQueue()
     }
 
     fun clearFailedHistory() {
@@ -745,7 +1053,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val rows = withContext(Dispatchers.IO) {
                 val dir = File(getApplication<Application>().getExternalFilesDir(null), "downloads")
                 (dir.listFiles() ?: emptyArray())
-                    .filter { it.isFile && !it.name.endsWith(".part") }
+                    .filter { it.isFile && !DownloadFiles.isSidecarName(it.name) }
                     .sortedByDescending { it.lastModified() }
                     .map {
                         FileRow(
@@ -1027,6 +1335,89 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun prefs() = getApplication<Application>()
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun loadDownloadQueue() {
+        val raw = prefs().getString(KEY_DOWNLOAD_QUEUE, null) ?: return
+        val tasks = try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optLong("id", 0L)
+                    val url = o.optString("url")
+                    if (id <= 0L || url.isBlank()) continue
+                    val status = o.optString("status")
+                    if (status !in setOf("queued", "running", "paused")) continue
+                    add(
+                        DownloadTask(
+                            id = id,
+                            url = url,
+                            title = o.optString("title").ifBlank { DownloadFiles.sanitize(url.substringAfterLast('/')) },
+                            expectedSha256 = o.optString("expectedSha256").ifBlank { null },
+                            status = status,
+                            progressBytes = o.optLong("progressBytes", 0L).coerceAtLeast(0L),
+                            totalBytes = o.optLong("totalBytes", -1L).takeIf { it > 0 },
+                            speedBytes = 0,
+                            nodeId = null,
+                            error = o.optString("error").ifBlank { null },
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            expectedBytes = o.optLong("expectedBytes", -1L).takeIf { it > 0 },
+                            targetPath = o.optString("targetPath").ifBlank { null },
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        if (tasks.isEmpty()) return
+        nextTaskId = maxOf(nextTaskId, (tasks.maxOfOrNull { it.id } ?: 0L) + 1L)
+        val restored = tasks.mapNotNull { t ->
+            val targetPath = t.targetPath
+            // 上次进程退出前已经下完但队列还没删掉的任务，不再重复列出
+            if (!targetPath.isNullOrBlank() && File(targetPath).exists()) return@mapNotNull null
+            when (t.status) {
+                "running" -> {
+                    val hasPart = !targetPath.isNullOrBlank() && DownloadFiles.partFile(File(targetPath)).isFile
+                    t.copy(
+                        status = "paused",
+                        speedBytes = 0,
+                        nodeId = null,
+                        error = if (hasPart) "上次退出时下载中断，已保留进度，点继续续传" else "上次退出时下载中断，点继续重新开始",
+                    )
+                }
+                "queued" -> t.copy(speedBytes = 0, nodeId = null)
+                "paused" -> t.copy(
+                    speedBytes = 0,
+                    nodeId = null,
+                    error = t.error,
+                )
+                else -> null
+            }
+        }
+        _state.update { it.copy(downloadQueue = restored) }
+        persistQueue()
+    }
+
+    private fun persistQueue() {
+        val arr = JSONArray()
+        _state.value.downloadQueue.forEach { t ->
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("url", t.url)
+                put("title", t.title)
+                put("expectedSha256", t.expectedSha256 ?: "")
+                put("expectedBytes", t.expectedBytes ?: -1L)
+                put("status", t.status)
+                put("progressBytes", t.progressBytes)
+                put("totalBytes", t.totalBytes ?: -1L)
+                put("error", t.error ?: "")
+                put("createdAt", t.createdAt)
+                put("targetPath", t.targetPath ?: "")
+            })
+        }
+        prefs().edit().putString(KEY_DOWNLOAD_QUEUE, arr.toString()).apply()
+    }
 
     private fun loadHistory() {
         val raw = prefs().getString(KEY_HISTORY, null) ?: return

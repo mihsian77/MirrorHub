@@ -32,9 +32,9 @@ object LinkBuilder {
             .replace("{path}", target.path.orEmpty())
     }
 
-    /** 这个地址该用哪类能力：release 走 release，仓库地址走 clone，其余按 raw */
+    /** 这个地址该用哪类能力：Release 产物和源码包走 release，仓库地址走 clone，其余按 raw */
     fun capabilityFor(target: GitHubUrl): String = when (target.kind) {
-        GitHubUrl.Kind.RELEASE -> "release"
+        GitHubUrl.Kind.RELEASE, GitHubUrl.Kind.ARCHIVE -> "release"
         GitHubUrl.Kind.REPO -> "clone"
         else -> "raw"
     }

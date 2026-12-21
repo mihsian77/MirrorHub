@@ -1,6 +1,7 @@
 package io.github.mihsian77.mirrorhub
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -16,15 +17,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private val mainViewModel: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PoolRefreshScheduler.schedule(applicationContext)
         setContent {
-            val vm: MainViewModel = viewModel()
+            val vm: MainViewModel = mainViewModel
             val state by vm.state.collectAsState()
 
             // 系统目录选择器：挑一个目录当导出目标
@@ -87,5 +90,22 @@ class MainActivity : ComponentActivity() {
             }
             MirrorHubApp(vm = vm)
         }
+        handleShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** 系统分享文本/链接进 MirrorHub：只处理 text/plain，处理一次后清掉 EXTRA_TEXT 防重建重复触发。 */
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent.type?.startsWith("text/plain") != true) return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        if (text.isBlank()) return
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        mainViewModel.handleSharedText(text)
     }
 }

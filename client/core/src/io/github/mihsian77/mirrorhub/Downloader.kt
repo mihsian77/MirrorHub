@@ -50,6 +50,11 @@ object Downloader {
     private const val MULTI_MIN_BYTES = 1_000_000L
     private const val MAX_CONNECTIONS = 8
 
+    /** 所有镜像节点都失败后直连 GitHub 源站时使用的节点 id，下载路线里据此显示「直连 GitHub」 */
+    const val DIRECT_ID = DownloadFailure.DIRECT_NODE_ID
+
+    private data class RangeProbe(val total: Long?, val etag: String?)
+
     /** 当前下载里所有活动连接，取消/分片失败时统一断开 */
     private class ActiveConnections(private val shouldCancel: (() -> Boolean)?) {
         private val conns = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
@@ -108,17 +113,29 @@ object Downloader {
         expectedSha256: String? = null,
         /** 单个节点内的 Range 连接数；1 表示保持单流，节点不支持 Range 时自动回退 */
         connections: Int = 1,
+        /** 所有镜像都失败后直连 GitHub 源站试一次；null 表示不直连 */
+        directUrl: String? = null,
+        /** .part 绑定用的来源地址；null 时退回 target.original */
+        sourceUrl: String? = null,
         onProgress: ((written: Long, total: Long?) -> Unit)? = null,
+        /** 开始尝试某个节点时回调，界面用来显示当前节点 */
+        onNodeStart: ((nodeId: String) -> Unit)? = null,
         shouldCancel: (() -> Boolean)? = null,
     ): DownloadResult {
-        if (candidates.isEmpty()) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
+        val direct = directUrl?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        if (candidates.isEmpty() && direct == null) return DownloadResult(false, outFile, 0, null, "没有可用节点", nodesTried = 0)
         val expectedDigest = FileHash.normalizeSha256(expectedSha256)
+        val bindingUrl = sourceUrl?.takeIf { it.isNotBlank() } ?: target.original
         outFile.parentFile?.mkdirs()
         val parallel = connections.coerceIn(1, MAX_CONNECTIONS)
+        DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
+        val directCandidate = direct?.let { Candidate(DIRECT_ID, it) }
+        val queue = candidates + listOfNotNull(directCandidate)
 
         val errors = mutableListOf<String>()
         var tried = 0
         var clientErrorStreak = 0
+        var skipToDirect = false
         val lastProgressAt = AtomicLong(System.currentTimeMillis())
         val active = ActiveConnections(shouldCancel)
 
@@ -129,10 +146,13 @@ object Downloader {
         )
 
         try {
-            for (candidate in candidates) {
+            for ((index, candidate) in queue.withIndex()) {
+                val isDirect = directCandidate != null && index == queue.lastIndex
                 if (shouldCancel?.invoke() == true) return cancelled(null)
+                if (skipToDirect && !isDirect) continue
                 if (System.currentTimeMillis() - lastProgressAt.get() > stallBudgetMs) break
                 tried++
+                onNodeStart?.invoke(candidate.id)
                 var attempts = 0
                 var restarts = 0
                 var nodeError: String? = null
@@ -141,11 +161,15 @@ object Downloader {
                     if (shouldCancel?.invoke() == true) return cancelled(candidate.id)
                     attempts++
                     try {
-                        val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
+                        // 每次尝试前确认 .part 和元数据匹配；分块失败/校验失败删过文件后会重新写入基础元数据
+                        DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
+                        val link = if (isDirect) candidate.url else LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
                         val existing = if (outFile.exists()) outFile.length() else 0L
-                        val total = if (parallel > 1 && existing == 0L) {
+                        val probe = if (parallel > 1 && existing == 0L) {
                             probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
                         } else null
+                        val total = probe?.total
+                        if (probe != null) DownloadFiles.recordResponse(outFile, probe.total, probe.etag)
                         if (total != null && total >= MULTI_MIN_BYTES) {
                             fetchMulti(link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active) { written, totalBytes ->
                                 lastProgressAt.set(System.currentTimeMillis())
@@ -159,7 +183,7 @@ object Downloader {
                         }
                         val digest = FileHash.sha256(outFile)
                         if (expectedDigest != null && digest != expectedDigest) {
-                            outFile.delete()
+                            DownloadFiles.discardPart(outFile)
                             nodeError = "${candidate.id}: sha256_mismatch"
                             break
                         }
@@ -168,7 +192,7 @@ object Downloader {
                             nodesTried = tried, errors = errors.toList(), sha256 = digest,
                         )
                     } catch (e: RestartNeeded) {
-                        // 服务端不认本地那段（416），文件已删，同一节点重来一次
+                        // 服务端不认本地那段（416/大小或 ETag 变了），文件已删，同一节点重来一次
                         if (restarts++ >= 1) {
                             nodeError = "${candidate.id}: range_not_satisfiable"
                             break
@@ -184,7 +208,10 @@ object Downloader {
                 }
                 nodeError?.let { errors += it }
                 if (nodeClientError) {
-                    if (++clientErrorStreak >= CLIENT_ERROR_STOP) break
+                    // 镜像连续 4xx 提前收手：有直连兜底就跳过剩余镜像直接试直连
+                    if (++clientErrorStreak >= CLIENT_ERROR_STOP) {
+                        if (directCandidate != null && !isDirect) skipToDirect = true else break
+                    }
                 } else {
                     clientErrorStreak = 0
                 }
@@ -192,6 +219,7 @@ object Downloader {
         } finally {
             active.close()
         }
+        if (!outFile.exists()) DownloadFiles.metaFile(outFile).delete()
         return DownloadResult(
             false, outFile, if (outFile.exists()) outFile.length() else 0, null,
             errors.lastOrNull() ?: "unknown", nodesTried = tried, errors = errors,
@@ -199,7 +227,7 @@ object Downloader {
     }
 
     /**
-     * 用 bytes=0-0 探测节点是否支持 Range。支持返回文件总大小，不支持返回 null。
+     * 用 bytes=0-0 探测节点是否支持 Range。支持返回文件总大小与 ETag，不支持返回 null。
      * HTTP 错误照常抛出，让调用方把它记成该节点的失败。
      */
     private fun probeRangeTotal(
@@ -207,7 +235,7 @@ object Downloader {
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
         active: ActiveConnections,
-    ): Long? {
+    ): RangeProbe? {
         var conn: HttpURLConnection? = null
         try {
             conn = URL(link).openConnection() as HttpURLConnection
@@ -219,11 +247,12 @@ object Downloader {
             conn.setRequestProperty("Accept-Encoding", "identity")
             conn.setRequestProperty("Range", "bytes=0-0")
             val code = conn.responseCode
+            val etag = conn.getHeaderField("ETag")
             if (code == 206) {
                 val contentRange = conn.getHeaderField("Content-Range").orEmpty()
                 val total = Regex("bytes 0-0/(\\d+)").find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
                 conn.inputStream.use { it.read() }
-                return total?.takeIf { it > 0 }
+                return total?.takeIf { it > 0 }?.let { RangeProbe(it, etag) }
             }
             if (code in 200..299) return null
             if (code == 416) return null
@@ -290,11 +319,11 @@ object Downloader {
         }
         val error = failure.get()
         if (error != null) {
-            out.delete()
+            DownloadFiles.discardPart(out)
             throw if (error is IOException) error else IOException("${error.javaClass.simpleName} ${error.message.orEmpty()}".trim())
         }
         if (out.length() != total) {
-            out.delete()
+            DownloadFiles.discardPart(out)
             throw IOException("size_mismatch")
         }
     }
@@ -364,19 +393,29 @@ object Downloader {
             if (existing > 0) conn.setRequestProperty("Range", "bytes=$existing-")
 
             val code = conn.responseCode
+            val etag = conn.getHeaderField("ETag")
             when {
                 code == 416 -> {
-                    out.delete()
+                    DownloadFiles.discardPart(out)
                     throw RestartNeeded()
                 }
                 code !in 200..299 -> throw IOException("HTTP $code")
             }
 
             val append = code == 206 && existing > 0
-            if (!append) out.delete()
-            var written = if (append) existing else 0L
             val length = conn.contentLengthLong
             val total = if (length > 0) (if (append) existing + length else length) else null
+            if (append) {
+                // 续传前核对 .part 记录的来源大小/ETag；变了就整段重下，不能把两个版本拼在一起
+                if (!DownloadFiles.canAppend(out, total, etag)) {
+                    DownloadFiles.discardPart(out)
+                    throw RestartNeeded()
+                }
+            } else {
+                out.delete()
+                DownloadFiles.recordResponse(out, total, etag)
+            }
+            var written = if (append) existing else 0L
 
             conn.inputStream.use { input ->
                 FileOutputStream(out, append).use { output ->

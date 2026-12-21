@@ -14,9 +14,18 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
+/** 通知栏动作回传给当前 ViewModel；服务和界面在同一进程，只保留一个下载队列。 */
+object DownloadControl {
+    @Volatile var onPause: (() -> Unit)? = null
+    @Volatile var onCancel: (() -> Unit)? = null
+
+    fun pause() = onPause?.invoke()
+    fun cancel() = onCancel?.invoke()
+}
+
 /**
  * 下载期间的前台服务：让系统知道进程还在干活，切后台或锁屏后不优先回收。
- * 下载本身仍由 MainViewModel 的协程执行，这里只负责保活和通知栏进度。
+ * 下载本身仍由 MainViewModel 的协程执行，这里只负责保活、通知栏进度和暂停/取消动作。
  */
 class DownloadKeepAliveService : Service() {
 
@@ -36,10 +45,20 @@ class DownloadKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                DownloadControl.pause()
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL -> {
+                DownloadControl.cancel()
+                return START_NOT_STICKY
+            }
         }
         intent?.getStringExtra(EXTRA_NAME)?.takeIf { it.isNotBlank() }?.let { fileName = it }
         intent?.getLongExtra(EXTRA_BYTES, Long.MIN_VALUE)?.takeIf { it != Long.MIN_VALUE }?.let { bytes = it }
@@ -71,10 +90,20 @@ class DownloadKeepAliveService : Service() {
             "下载进度",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "后台下载时显示进度"
+            description = "后台下载时显示进度、暂停与取消"
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+    }
+
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, DownloadKeepAliveService::class.java).setAction(action)
+        return PendingIntent.getService(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -104,15 +133,21 @@ class DownloadKeepAliveService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(100, percent ?: 0, knownTotal == null)
+            .addAction(R.drawable.ic_pause_notify, "暂停", actionIntent(ACTION_PAUSE, 11))
+            .addAction(R.drawable.ic_cancel_notify, "取消", actionIntent(ACTION_CANCEL, 12))
             .build()
     }
 
     companion object {
         private const val CHANNEL_ID = "downloads"
+        private const val CHANNEL_DONE_ID = "downloads_done"
         private const val NOTIFICATION_ID = 1001
+        private const val DONE_NOTIFICATION_ID = 1002
         private const val ACTION_START = "io.github.mihsian77.mirrorhub.action.DOWNLOAD_START"
         private const val ACTION_UPDATE = "io.github.mihsian77.mirrorhub.action.DOWNLOAD_UPDATE"
         private const val ACTION_STOP = "io.github.mihsian77.mirrorhub.action.DOWNLOAD_STOP"
+        private const val ACTION_PAUSE = "io.github.mihsian77.mirrorhub.action.DOWNLOAD_PAUSE"
+        private const val ACTION_CANCEL = "io.github.mihsian77.mirrorhub.action.DOWNLOAD_CANCEL"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_BYTES = "bytes"
         private const val EXTRA_TOTAL = "total"
@@ -138,6 +173,39 @@ class DownloadKeepAliveService : Service() {
         fun stop(context: Context) {
             runCatching {
                 context.stopService(Intent(context, DownloadKeepAliveService::class.java).setAction(ACTION_STOP))
+            }
+        }
+
+        /** 下载完成后的可点击通知；通知权限被拒绝或渠道被关时静默跳过，不影响下载结果。 */
+        fun notifyComplete(context: Context, name: String, verifiedDigest: Boolean) {
+            runCatching {
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_DONE_ID,
+                        "下载完成",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply { description = "文件下载完成与校验结果" }
+                )
+                val contentIntent = PendingIntent.getActivity(
+                    context,
+                    1,
+                    Intent(context, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    ),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val text = if (verifiedDigest) "$name · SHA-256 已核对，点击查看文件" else "$name · 点击查看文件"
+                val notification = NotificationCompat.Builder(context, CHANNEL_DONE_ID)
+                    .setSmallIcon(R.drawable.ic_download_notify)
+                    .setContentTitle("下载完成")
+                    .setContentText(text)
+                    .setContentIntent(contentIntent)
+                    .setAutoCancel(true)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .build()
+                manager.notify(DONE_NOTIFICATION_ID, notification)
             }
         }
     }
