@@ -81,6 +81,16 @@
 
 > 该文件节点不带 `url` / `url_template`，用 `domain` 套 `contract` 模板拼接；按能力区分形态的节点见 `mirrors.json`。
 
+## 清单签名
+
+`active-nodes.json` 与 `mirrors.json` 都带 Ed25519 分离签名，签的是 JSON 文件原始字节：
+
+- `active-nodes.json` -> `active-nodes.sig`
+- `mirrors.json` -> `mirrors.sig`
+- `.sig` 内容：64 字节签名 Base64 后加换行
+- 公钥：`AZa3BeVVwumqkH5UztaF26bBNubH02t4SBAdMef3HYg=`（32 字节 Raw 公钥的 Base64，也登记在 `platforms/github/platform.json` 的 `data_signing`）
+- 拒绝策略：验签失败或缺少签名不采用该清单；客户端保留旧快照或回退安装包内置快照
+
 ## status.json 节点状态字段
 
 | 字段 | 说明 |

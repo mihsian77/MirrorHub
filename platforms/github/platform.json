@@ -47,6 +47,7 @@
       "changes.json",
       "graveyard.json",
       "mirrors.json",
+      "mirrors.sig",
       "nodes.json",
       "pending.json",
       "sources.json",
@@ -55,5 +56,13 @@
     "runtime_files": [
       "test-results.json"
     ]
+  },
+  "data_signing": {
+    "algorithm": "ed25519",
+    "public_key": "AZa3BeVVwumqkH5UztaF26bBNubH02t4SBAdMef3HYg=",
+    "signatures": {
+      "active-nodes.json": "active-nodes.sig",
+      "mirrors.json": "mirrors.sig"
+    }
   }
 }

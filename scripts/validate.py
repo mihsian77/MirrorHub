@@ -2,6 +2,7 @@
 """MirrorHub 配置校验脚本
 检查 nodes.json / sources.json / pending.json 的格式正确性
 """
+import base64
 import os
 import re
 import sys
@@ -67,7 +68,50 @@ def validate_layout(errors, warnings):
         with open(canonical, "rb") as cf, open(legacy, "rb") as lf:
             if cf.read() != lf.read():
                 errors.append(f"v1 兼容文件与正式数据不一致: {name}")
-    print(f"  平台: {platform.get('id')}，兼容文件: {len(legacy_files)} 个")
+
+    signing = platform.get("data_signing") or {}
+    if signing.get("algorithm") != "ed25519":
+        errors.append(f"platform data_signing.algorithm 应为 ed25519，实际: {signing.get('algorithm')}")
+    pub = signing.get("public_key") or ""
+    pub_bytes = b""
+    try:
+        pub_bytes = base64.b64decode(pub, validate=True)
+        if len(pub_bytes) != 32:
+            errors.append("platform data_signing.public_key 不是 32 字节 Ed25519 公钥")
+            pub_bytes = b""
+    except Exception:
+        errors.append("platform data_signing.public_key 不是合法 Base64")
+    sig_map = signing.get("signatures") or {}
+    for data_name in ("active-nodes.json", "mirrors.json"):
+        sig_name = sig_map.get(data_name)
+        if not sig_name:
+            errors.append(f"platform data_signing.signatures 缺少 {data_name} 对应项")
+            continue
+        sig_path = data_path(sig_name)
+        if not os.path.exists(sig_path):
+            errors.append(f"签名文件缺失: data/github/{sig_name}")
+            continue
+        try:
+            with open(sig_path, encoding="utf-8") as f:
+                raw_sig = base64.b64decode(f.read().strip(), validate=True)
+        except Exception:
+            errors.append(f"签名文件不是合法 Base64: {sig_name}")
+            continue
+        if len(raw_sig) != 64:
+            errors.append(f"签名长度应为 64 字节: {sig_name}")
+            continue
+        if not pub_bytes:
+            continue
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        except ImportError:
+            continue
+        try:
+            with open(data_path(data_name), "rb") as f:
+                Ed25519PublicKey.from_public_bytes(pub_bytes).verify(raw_sig, f.read())
+        except Exception:
+            errors.append(f"签名校验失败: {sig_name} 与 {data_name} 不匹配")
+    print(f"  平台: {platform.get('id')}，兼容文件: {len(legacy_files)} 个，签名目标: {len(sig_map)} 个")
 
 
 def main():

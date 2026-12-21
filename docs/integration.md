@@ -110,6 +110,20 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
 
 `capabilities` 是在巡检里实测出来的，不是节点自己声明：raw / release / clone / api 四类分别用固定样本打过一次。**拿到列表后按自己需要的那个能力过滤，别假设 universal_proxy 一定全支持。**
 
+### 校验清单签名（防节点池投毒）
+
+`active-nodes.json` 与 `mirrors.json` 各有同目录的分离签名文件，签名对象是对应 JSON 的原始字节：
+
+| 清单 | 签名文件 | 说明 |
+|------|----------|------|
+| `active-nodes.json` | `active-nodes.sig` | 外部接入方用 |
+| `mirrors.json` | `mirrors.sig` | 多形态客户端（含 MirrorHub App）用 |
+
+- 算法：Ed25519；`.sig` 内容是 64 字节签名的 Base64 文本（末尾带换行）。
+- 公钥（32 字节 Raw 公钥的 Base64）：`AZa3BeVVwumqkH5UztaF26bBNubH02t4SBAdMef3HYg=`
+- 验签失败或缺少签名时拒绝整份清单并回退到手头可信快照，不要把内容交给下载器；`bootstrap.json` 只用于冷启动引导，拿到 `mirrors.json` 后仍要验签。
+- 平台元数据同样登记了公钥与签名映射，见 `platforms/github/platform.json` 的 `data_signing`。
+
 ### 完整数据（高级用法）
 
 ```
