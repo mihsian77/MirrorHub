@@ -64,7 +64,11 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
   "total_online": "<在线节点数>",
   "nodes": [
     {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy",
-     "latency_ms": 250, "bandwidth_mbps": null, "capabilities": ["raw", "release", "clone"], "verified": true}
+     "latency_ms": 250, "bandwidth_mbps": null, "capabilities": ["raw", "release", "clone"], "verified": true,
+     "last_verified_at": "2026-12-21T11:40:00Z",
+     "verification_evidence": {"url": "https://gh.llkk.cc/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+                               "http_status": 200, "content_matched": true, "checked_at": "2026-12-21T11:40:00Z"},
+     "success_rate": 0.96, "checks_total": 25, "failure_reasons": {"net_error": 1}}
   ]
 }
 ```
@@ -96,10 +100,18 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
     {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com",
      "category": "universal_proxy", "latency_ms": 900,
      "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"],
-     "url_template": "{node_url}/{github_url}"},
+     "url_template": "{node_url}/{github_url}",
+     "last_verified_at": "2026-12-21T11:40:00Z",
+     "verification_evidence": {"url": "https://gh-proxy.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+                               "http_status": 200, "content_matched": true, "checked_at": "2026-12-21T11:40:00Z"},
+     "success_rate": 0.96, "checks_total": 25, "failure_reasons": {"net_error": 1}},
     {"id": "jsdelivr-cdn", "url": "https://cdn.jsdelivr.net", "domain": "cdn.jsdelivr.net",
      "category": "cdn_raw", "latency_ms": 100, "bandwidth_mbps": null, "capabilities": ["raw"],
-     "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}"}
+     "url_template": "https://{node_url}/gh/{owner}/{repo}@{ref}/{path}",
+     "last_verified_at": "2026-12-21T11:40:00Z",
+     "verification_evidence": {"url": "https://cdn.jsdelivr.net/gh/octocat/Hello-World@master/README",
+                               "http_status": 200, "content_matched": true, "checked_at": "2026-12-21T11:40:00Z"},
+     "success_rate": 0.92, "checks_total": 25, "failure_reasons": {"net_error": 2}}
   ]
 }
 ```
@@ -171,6 +183,8 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 ### 数据契约版本
 
 当前 `schema_version` 为 `1`，`active-nodes.json`、`mirrors.json`、`bootstrap.json` 均带该字段。小版本内只做向后兼容的字段追加，不删除、不改名、不改已有字段语义；出现不兼容改动才升版本号。接入方解析时建议忽略未知字段、把缺失的可选字段当默认值处理，并在 `schema_version` 主版本不认识时回退到自身内置快照。
+
+`active-nodes.json` 与 `mirrors.json` 的节点还带体检字段：`last_verified_at`（最近一次内容校验通过时间）、`verification_evidence`（样本 URL、HTTP 状态、内容匹配结果与时间）、`success_rate`（从启用统计起的累计成功率）、`checks_total`（累计检查次数）、`failure_reasons`（失败原因计数）。字段是兼容追加，旧快照可能没有；详细口径见 [node-format.md](node-format.md)。
 
 ## 4. 拼接下载 URL 示例
 

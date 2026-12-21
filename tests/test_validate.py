@@ -98,6 +98,30 @@ def test_mirrors_without_attribution_fails(tmp_path, monkeypatch):
     assert exc.value.code == 1
 
 
+def test_health_field_mismatch_with_status_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {
+        "status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z",
+        "checks_total": 4, "checks_passed": 3,
+    })
+    mirror_path = tmp_path / "MIRRORS_FILE.json"
+    payload = json.loads(mirror_path.read_text(encoding="utf-8"))
+    payload["nodes"][0]["success_rate"] = 0.99
+    _write(mirror_path, payload)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
+
+
+def test_health_counters_invalid_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {
+        "status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z",
+        "checks_total": 2, "checks_passed": 3,
+    })
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
+
+
 def test_unknown_template_placeholder_fails(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
     path = tmp_path / "NODES_FILE.json"

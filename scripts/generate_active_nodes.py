@@ -12,6 +12,7 @@ from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, is_contract_form
 from allowlist import load_allowed_apex, load_blocked_domains, is_blocked_node
+from health import public_health_fields
 
 skipped_non_allowlisted = 0  # 白名单外被跳过的节点计数
 skipped_blocked = 0  # 黑名单（opt-out）被跳过的节点计数
@@ -74,7 +75,8 @@ def main():
             "latency_ms": lat,
             "bandwidth_mbps": e.get("bandwidth_mbps"),
             "capabilities": e.get("capabilities") or [],
-            "verified": True
+            "verified": True,
+            **public_health_fields(e),
         })
 
     active.sort(key=lambda x: x["latency_ms"])

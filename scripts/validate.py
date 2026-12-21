@@ -12,6 +12,7 @@ from domain_utils import apex
 from jsonio import load_json_strict
 from layout import data_path, legacy_path, load_platform
 from contract import URL_CONTRACT, SCHEMA_VERSION, is_contract_form
+from health import public_health_fields
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -34,6 +35,18 @@ TEMPLATE_FIELDS_BY_CATEGORY = {
     "clone_specialized": {"node_url", "owner", "repo"},
 }
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
+
+
+HEALTH_FIELDS = ("last_verified_at", "verification_evidence", "success_rate", "checks_total", "failure_reasons")
+
+
+def validate_node_health(node, status_entry, label, errors):
+    """节点体检字段与 status 同源；旧快照没带这些字段时跳过，保持兼容。"""
+    expected = public_health_fields(status_entry or {})
+    nid = node.get("id", "?")
+    for field in HEALTH_FIELDS:
+        if field in node and node[field] != expected[field]:
+            errors.append(f"{label} 节点 {nid} 的 {field} 与 status.json 不一致")
 
 
 def validate_layout(errors, warnings):
@@ -240,6 +253,7 @@ def main():
                 errors.append(f"active-nodes 混入非契约形态类目: {nid}({n.get('category')})")
             elif statuses.get(nid, {}).get("status") != "online":
                 warnings.append(f"active-nodes 节点 {nid} 当前状态不是 online")
+            validate_node_health(n, statuses.get(nid, {}), "active-nodes", errors)
         if active.get("total_online") != len(active_nodes):
             errors.append(f"active-nodes total_online({active.get('total_online')}) 与实际条目({len(active_nodes)})不一致")
 
@@ -323,6 +337,7 @@ def main():
                     errors.append(f"mirrors 节点 {nid} 出现未知能力: {cap}")
             if nid in node_urls and statuses.get(nid, {}).get("status") != "online":
                 warnings.append(f"mirrors 节点 {nid} 当前状态不是 online")
+            validate_node_health(n, statuses.get(nid, {}), "mirrors", errors)
         print(f"  能力矩阵节点数: {len(m_nodes)}，能力分布: {mirrors.get('by_capability')}")
     except FileNotFoundError:
         warnings.append("mirrors.json 不存在，跳过校验")
@@ -361,6 +376,23 @@ def main():
         no_ts = sum(1 for e in statuses.values() if e.get("verified") and not e.get("verified_at"))
         if no_ts:
             warnings.append(f"status 里 {no_ts} 条 verified 缺 verified_at（旧数据，下一轮巡检补齐）")
+        for nid, e in statuses.items():
+            if "checks_total" not in e and "checks_passed" not in e:
+                continue
+            total = e.get("checks_total")
+            passed = e.get("checks_passed")
+            if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+                errors.append(f"status 节点 {nid} 的 checks_total 非法: {total!r}")
+                continue
+            if isinstance(passed, bool) or not isinstance(passed, int) or passed < 0 or passed > total:
+                errors.append(f"status 节点 {nid} 的 checks_passed({passed!r}) 超出 checks_total({total})")
+            reasons = e.get("failure_reasons")
+            if reasons is not None and not isinstance(reasons, dict):
+                errors.append(f"status 节点 {nid} 的 failure_reasons 应为对象")
+            elif isinstance(reasons, dict):
+                for reason, count in reasons.items():
+                    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                        errors.append(f"status 节点 {nid} 的 failure_reasons.{reason} 非法: {count!r}")
         print(f"  状态记录: {len(statuses)} 条，语义矛盾: {len(stale)} 条")
     except FileNotFoundError:
         warnings.append("status.json 不存在，跳过校验")

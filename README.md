@@ -196,6 +196,7 @@ git clone https://gitclone.com/github.com/owner/repo.git
 - `url_template` / `url_template_policy`：见上一步，决定这个节点怎么拼
 - `attribution_required` / `attribution_text` / `attribution_url`：必现字段，接入方要在设置或关于页显示这段文字
 - `verified_at` / `fail_reason`（status.json）：最近一次通过校验的时间，失败时记录原因
+- 节点体检字段（`active-nodes.json` / `mirrors.json` 节点）：`last_verified_at`、`verification_evidence`、`success_rate`、`checks_total`、`failure_reasons`，从启用统计的巡检轮次开始累计，详见 `docs/node-format.md`
 
 详细接入规范见 [docs/integration.md](docs/integration.md)。
 
@@ -214,8 +215,7 @@ git clone https://gitclone.com/github.com/owner/repo.git
 
 ## 客户端
 
-`client/` 下是下载客户端的核心实现（Kotlin/JVM）：读 bootstrap、按模板拼加速链接、并发测速、换节点续传下载。
-Android 界面还没接，现阶段可以直接当命令行工具用，编译方式见 `client/README.md`。
+`client/` 下是 Android 客户端（Jetpack Compose，minSdk 26）和 Kotlin/JVM 命令行工具。客户端支持 GitHub 链接解析、仓库与作者搜索、节点测速、多连接分块下载、断点续传、SHA-256 核对与下载凭证，以及节点清单 Ed25519 验签和后台节点刷新。App 构建 APK、CLI 构建 jar 的方式和当前限制见 [client/README.md](client/README.md)。
 
 ## 自动维护机制
 

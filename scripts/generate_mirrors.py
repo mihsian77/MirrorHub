@@ -13,6 +13,7 @@ from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, node_template
 from allowlist import load_allowed_apex, load_blocked_domains, is_allowed_node, is_blocked_node
+from health import public_health_fields
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -57,6 +58,7 @@ def main():
             "bandwidth_mbps": e.get("bandwidth_mbps"),
             "capabilities": sorted(set(e.get("capabilities") or [])),
             "url_template": node_template(cat_cfg, n),
+            **public_health_fields(e),
         }
         if is_blocked_node(entry, blocked_domains):
             skipped_blocked.append(nid)

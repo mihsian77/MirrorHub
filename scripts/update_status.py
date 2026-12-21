@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import load_json
 from layout import data_path, save_published_json
+from health import record_check
 NODES_FILE = data_path("nodes.json")
 STATUS_FILE = data_path("status.json")
 PENDING_FILE = data_path("pending.json")
@@ -62,16 +63,23 @@ def main():
                 status["nodes"][nid] = {
                     "status": "unverified",
                     "verified": False,
+                    "verified_at": None,
                     "latency_ms": None,
                     "avg_latency_ms": None,
                     "consecutive_failures": 0,
                     "last_check": None,
                     "first_failed_at": None,
-                    "history": []
+                    "history": [],
+                    "checks_total": 0,
+                    "checks_passed": 0,
+                    "failure_reasons": {},
+                    "last_verified_url": None,
+                    "last_verified_http_status": None,
                 }
 
             entry = status["nodes"][nid]
             entry["last_check"] = now_str
+            record_check(entry, result)
 
             if result and result["status"] == "online":
                 # 成功：只有内容校验通过才算可信在线
@@ -170,6 +178,7 @@ def main():
             status["nodes"][nid] = {
                 "status": "online",
                 "verified": True,
+                "verified_at": now_str,
                 "latency_ms": result["latency_ms"],
                 "avg_latency_ms": result["latency_ms"],
                 "bandwidth_mbps": result.get("bandwidth_mbps"),
@@ -178,8 +187,10 @@ def main():
                 "content_failures": 0,
                 "last_check": now_str,
                 "first_failed_at": None,
-                "history": [result["latency_ms"]]
+                "history": [result["latency_ms"]],
+                "failure_reasons": {},
             }
+            record_check(status["nodes"][nid], result)
             changes.append({"id": nid, "type": "new_node", "category": cat, "latency": result["latency_ms"]})
         else:
             # 超期未通过就归档，否则 pending 只进不出，每轮都要重测全部存量

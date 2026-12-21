@@ -79,6 +79,18 @@
 | `capabilities` | ✅ | 巡检实测能力：`raw`/`release`/`clone`/`api` |
 | `verified` | ✅ | 是否通过内容校验 |
 
+### 节点体检字段（active-nodes.json / mirrors.json）
+
+`active-nodes.json` 与 `mirrors.json` 的节点都带以下体检字段；这是 `schema_version: 1` 的兼容追加，旧快照可能缺省，旧客户端可忽略。统计从启用该字段的巡检轮次开始累计，不回填历史轮次；一次检查内容校验通过指 `status == online` 且 `verified == true`。
+
+| 字段 | 说明 |
+|------|------|
+| `last_verified_at` | 最近一次通过内容校验的时间（ISO8601 UTC）；从未通过或旧快照为 `null` |
+| `verification_evidence` | 最近一次通过内容校验的证据摘要：`url`（校验样本）、`http_status`、`content_matched`、`checked_at`；无证据为 `null` |
+| `success_rate` | 累计内容校验成功率（`checks_passed / checks_total`），保留四位小数；`checks_total` 为 0 时为 `null` |
+| `checks_total` | 启用统计后的累计检查次数 |
+| `failure_reasons` | 失败原因累计计数对象，常见键：`net_error`、`http_error`、`html_landing`、`content_mismatch`、`exception`、`no_result`、`content_unverified`；无失败为 `{}` |
+
 > 该文件节点不带 `url` / `url_template`，用 `domain` 套 `contract` 模板拼接；按能力区分形态的节点见 `mirrors.json`。
 
 ## 清单签名
@@ -101,6 +113,10 @@
 | `consecutive_failures` | 连续失败次数 |
 | `content_failures` | 内容校验连续失败次数（落地页/软 404 计数，到阈值走快速退役） |
 | `capabilities` | 巡检实测支持的能力：`raw`/`release`/`clone`/`api` |
+| `verified_at` | 最近一次通过内容校验的时间；后续失败保留 |
+| `checks_total` / `checks_passed` | 启用体检统计后的累计检查次数 / 内容校验通过次数 |
+| `failure_reasons` | 失败原因累计计数对象 |
+| `last_verified_url` / `last_verified_http_status` | 最近一次通过内容校验的样本 URL 与 HTTP 状态 |
 | `last_check` | 最后检查时间 |
 | `first_failed_at` | 首次失败时间 |
 | `history` | 最近10次延迟记录 |
