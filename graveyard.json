@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-21T04:05:57Z",
+  "updated_at": "2026-12-22T00:06:08Z",
   "nodes": [
     {
       "id": "gh-idayer-com",
@@ -270,22 +270,6 @@
       "id": "ghp-keleyaa-com",
       "name": "GHP Keleyaa",
       "url": "https://ghp.keleyaa.com",
-      "supports": [
-        "release",
-        "archive",
-        "blob",
-        "raw",
-        "clone"
-      ],
-      "category": "universal_proxy",
-      "removed_at": "2026-10-16T03:17:19Z",
-      "reason": "连续 28 次测速失败",
-      "first_failed_at": "2026-10-06T17:27:00Z"
-    },
-    {
-      "id": "gh-chjina-com",
-      "name": "GH Chjina",
-      "url": "https://gh.chjina.com",
       "supports": [
         "release",
         "archive",
@@ -92367,6 +92351,23 @@
       "source": "auto_sync",
       "removed_at": "2026-12-21T04:05:57Z",
       "reason": "待验证超期 14 天未通过内容校验"
+    },
+    {
+      "id": "gh-chjina-com",
+      "name": "Gh",
+      "url": "https://gh.chjina.com",
+      "supports": [
+        "release",
+        "archive",
+        "blob",
+        "raw",
+        "clone"
+      ],
+      "source": "auto_sync",
+      "category": "universal_proxy",
+      "removed_at": "2026-12-22T00:06:08Z",
+      "reason": "连续 28 次测速失败",
+      "first_failed_at": "2026-12-12T05:11:34Z"
     }
   ]
 }
