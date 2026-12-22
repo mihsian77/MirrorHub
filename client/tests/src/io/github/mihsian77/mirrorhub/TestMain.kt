@@ -1221,6 +1221,10 @@ fun main() {
         )
         check("diag.has.failure", summary.contains("最近失败：") && summary.contains("cli.apk"))
         eq("diag.bytes", "1.0 KB", Diagnostics.formatBytes(1024))
+        eq("diag.progress.mb", "112.3 MB", Diagnostics.formatProgressBytes(117_775_723))
+        eq("diag.progress.kb", "1 KB", Diagnostics.formatProgressBytes(1024))
+        eq("diag.progress.kb2", "735 KB", Diagnostics.formatProgressBytes(752_207))
+        eq("diag.progress.b", "500 B", Diagnostics.formatProgressBytes(500))
     }
 
     println("$passed passed, $failed failed")

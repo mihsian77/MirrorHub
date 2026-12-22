@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -110,9 +109,9 @@ class DownloadKeepAliveService : Service() {
         val knownTotal = total?.takeIf { it > 0 }
         val percent = knownTotal?.let { ((bytes * 100) / it).coerceIn(0, 100).toInt() }
         val progressText = if (knownTotal != null) {
-            "${Formatter.formatFileSize(this, bytes)} / ${Formatter.formatFileSize(this, knownTotal)} · ${percent ?: 0}%"
+            "${Diagnostics.formatProgressBytes(bytes)} / ${Diagnostics.formatProgressBytes(knownTotal)} · ${percent ?: 0}%"
         } else {
-            "已下载 ${Formatter.formatFileSize(this, bytes)}"
+            "已下载 ${Diagnostics.formatProgressBytes(bytes)}"
         }
         val contentIntent = PendingIntent.getActivity(
             this,

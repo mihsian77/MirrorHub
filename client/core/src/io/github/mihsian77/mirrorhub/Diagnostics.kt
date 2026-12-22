@@ -127,6 +127,13 @@ object Diagnostics {
         }.trimEnd()
     }
 
+    /** 进度和文件大小显示：1024 进制，MB 保留一位小数、KB 取整；通知栏和界面共用 */
+    fun formatProgressBytes(bytes: Long): String = when {
+        bytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+        bytes >= 1024 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024) return "$bytes B"
         val units = arrayOf("KB", "MB", "GB", "TB")

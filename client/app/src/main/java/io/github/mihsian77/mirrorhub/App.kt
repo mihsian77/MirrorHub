@@ -3240,11 +3240,7 @@ private fun fmtCount(n: Int): String = when {
     else -> n.toString()
 }
 
-private fun fmtBytes(bytes: Long): String = when {
-    bytes >= 1024 * 1024 -> "%.1f MB".format(Locale.US, bytes / 1024.0 / 1024.0)
-    bytes >= 1024 -> "%.0f KB".format(Locale.US, bytes / 1024.0)
-    else -> "$bytes B"
-}
+private fun fmtBytes(bytes: Long): String = Diagnostics.formatProgressBytes(bytes)
 
 private fun fmtTime(at: Long): String {
     val now = Date()
