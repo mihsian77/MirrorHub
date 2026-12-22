@@ -654,6 +654,7 @@ fun main() {
         val big = ByteArray(2_500_000) { (it % 251).toByte() }
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val hits = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+        val slowRangeMode = java.util.concurrent.atomic.AtomicBoolean(true)
         val pool = java.util.concurrent.Executors.newCachedThreadPool()
         server.executor = pool
         server.createContext("/") { ex ->
@@ -705,6 +706,39 @@ fun main() {
                             ex.responseHeaders.add("ETag", "\"v2\"")
                             ex.sendResponseHeaders(200, b.size.toLong())
                             ex.responseBody.use { it.write(b) }
+                        }
+                    }
+                    path.contains("/slowranged/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
+                        if (range != null && m != null) {
+                            val s = m.groupValues[1].toInt()
+                            val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
+                            val e = minOf(requestedEnd, big.size - 1L).toInt()
+                            if (s > e || s >= big.size) {
+                                ex.sendResponseHeaders(416, -1)
+                            } else {
+                                val len = e - s + 1
+                                ex.responseHeaders.add("Content-Range", "bytes $s-$e/${big.size}")
+                                ex.responseHeaders.add("ETag", "\"v1\"")
+                                ex.sendResponseHeaders(206, len.toLong())
+                                ex.responseBody.use { out ->
+                                    var off = s
+                                    var remain = len
+                                    while (remain > 0) {
+                                        val n = minOf(65536, remain)
+                                        out.write(big, off, n)
+                                        out.flush()
+                                        off += n
+                                        remain -= n
+                                        if (slowRangeMode.get()) Thread.sleep(120)
+                                    }
+                                }
+                            }
+                        } else {
+                            ex.responseHeaders.add("ETag", "\"v1\"")
+                            ex.sendResponseHeaders(200, big.size.toLong())
+                            ex.responseBody.use { it.write(big) }
                         }
                     }
                     path.contains("/ranged/") || path.contains("/norange/") -> {
@@ -829,6 +863,50 @@ fun main() {
             )
             eq("dl.multi.progress", big.size.toLong(), multiProgress.get())
             eq("dl.multi.total", big.size.toLong(), lastTotal.get())
+
+            // 多连接暂停后保留分块进度，继续时从各段已下位置续传
+            val slowFlag = java.util.concurrent.atomic.AtomicBoolean(false)
+            Thread {
+                Thread.sleep(350)
+                slowFlag.set(true)
+            }.apply { isDaemon = true; start() }
+            val slowPart = File(dir, "slowmulti.bin.part")
+            val slowMulti = Downloader.download(
+                rawBig, listOf(cand("slowranged")), slowPart,
+                timeoutMs = 5000, connections = 4, shouldCancel = { slowFlag.get() },
+            )
+            eq("dl.multi.pause.cancelled", true, slowMulti.cancelled)
+            eq("dl.multi.pause.resumable", true, slowMulti.resumable)
+            check(
+                "dl.multi.pause.partial",
+                slowMulti.bytes > 0L && slowMulti.bytes < big.size.toLong(),
+                "bytes=${slowMulti.bytes}",
+            )
+            eq("dl.multi.pause.bytes", slowMulti.bytes, DownloadFiles.resumableBytes(slowPart))
+            check("dl.multi.pause.partfile", slowPart.length() == big.size.toLong(), "len=${slowPart.length()}")
+            val pausedMeta = DownloadFiles.readMeta(slowPart)
+            check(
+                "dl.multi.pause.meta",
+                pausedMeta?.chunks?.size == 4 && pausedMeta.chunks.sumOf { it.done } == slowMulti.bytes,
+                pausedMeta?.chunks?.toString() ?: "null",
+            )
+            slowRangeMode.set(false)
+            val resumeFirst = java.util.concurrent.atomic.AtomicLong(-1)
+            val resumed = Downloader.download(
+                rawBig, listOf(cand("slowranged")), slowPart,
+                timeoutMs = 5000, connections = 4,
+                onProgress = { bytes, _ -> if (resumeFirst.get() < 0) resumeFirst.set(bytes) },
+            )
+            eq("dl.multi.resume.ok", true, resumed.ok)
+            eq("dl.multi.resume.first", slowMulti.bytes, resumeFirst.get())
+            eq("dl.multi.resume.bytes", big.size.toLong(), resumed.bytes)
+            check("dl.multi.resume.content", slowPart.readBytes().contentEquals(big))
+            val resumedMeta = DownloadFiles.readMeta(slowPart)
+            check(
+                "dl.multi.resume.meta",
+                resumedMeta?.chunks?.size == 4 && resumedMeta.chunks.sumOf { it.done } == big.size.toLong(),
+                resumedMeta?.chunks?.toString() ?: "null",
+            )
 
             // 服务器不支持 Range：探测到 200 后回退单流，不重复下多份
             val noRange = Downloader.download(

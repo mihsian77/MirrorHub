@@ -1122,7 +1122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ?: DownloadFiles.targetFile(outDir, task.title, reservedTargetNames())
             val partFile = DownloadFiles.partFile(finalFile)
             val compatible = DownloadFiles.isCompatible(partFile, task.url, task.expectedSha256)
-            val resumeBytes = if (compatible) partFile.length() else 0L
+            val resumeBytes = if (compatible) DownloadFiles.resumableBytes(partFile) else 0L
             val resumedTotal = if (compatible) DownloadFiles.readMeta(partFile)?.totalBytes else null
             val startTotal = task.expectedBytes ?: resumedTotal ?: task.totalBytes
             patchTask(task.id) {
@@ -1277,13 +1277,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     result.ok -> {
                         val message = "下载完成但改不了文件名，文件还在 .part 里"
-                        recordFailedDownload(task.url, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, task.expectedSha256)
+                        recordFailedDownload(task.url, finalFile.name, DownloadFiles.resumableBytes(partFile), message, task.expectedSha256)
                         removeTask(task.id)
                         emit(message, true)
                     }
                     else -> {
                         val message = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
-                        recordFailedDownload(task.url, finalFile.name, if (partFile.exists()) partFile.length() else 0L, message, task.expectedSha256)
+                        recordFailedDownload(task.url, finalFile.name, DownloadFiles.resumableBytes(partFile), message, task.expectedSha256)
                         removeTask(task.id)
                         emit("下载失败：$message", true)
                     }
@@ -1293,12 +1293,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else removeTask(task.id)
             } catch (e: Exception) {
                 if (wifiPauseRequested && !pauseRequested && !cancelRequested) {
-                    val hasPart = partFile.exists() && partFile.length() > 0
+                    val keptBytes = DownloadFiles.resumableBytes(partFile)
+                    val hasPart = keptBytes > 0
                     patchTask(task.id) {
                         it.copy(
                             status = "paused",
                             pausedByWifi = true,
-                            progressBytes = if (partFile.exists()) partFile.length() else it.progressBytes,
+                            progressBytes = if (hasPart) keptBytes else it.progressBytes,
                             speedBytes = 0,
                             nodeId = null,
                             error = if (hasPart) "已切到移动网络，等待 Wi-Fi 后自动继续"
@@ -2079,12 +2080,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val targetPath = t.targetPath
             // 上次进程退出前已经下完但队列还没删掉的任务，不再重复列出
             if (!targetPath.isNullOrBlank() && File(targetPath).exists()) return@mapNotNull null
+            val part = targetPath?.takeIf { it.isNotBlank() }?.let { DownloadFiles.partFile(File(it)) }
+            val keptBytes = if (part != null && DownloadFiles.isCompatible(part, t.url, t.expectedSha256)) {
+                DownloadFiles.resumableBytes(part)
+            } else 0L
             when (t.status) {
                 "running" -> {
-                    val hasPart = !targetPath.isNullOrBlank() && DownloadFiles.partFile(File(targetPath)).isFile
+                    val hasPart = keptBytes > 0
                     t.copy(
                         status = "paused",
                         pausedByWifi = false,
+                        progressBytes = keptBytes,
                         speedBytes = 0,
                         nodeId = null,
                         error = if (hasPart) "上次退出时下载中断，已保留进度，点继续续传" else "上次退出时下载中断，点继续重新开始",
@@ -2092,6 +2098,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 "queued" -> t.copy(speedBytes = 0, nodeId = null, pausedByWifi = false)
                 "paused" -> t.copy(
+                    progressBytes = if (keptBytes > 0) keptBytes else t.progressBytes,
                     speedBytes = 0,
                     nodeId = null,
                     error = if (t.pausedByWifi && t.error.isNullOrBlank()) "等待 Wi-Fi 后自动继续" else t.error,

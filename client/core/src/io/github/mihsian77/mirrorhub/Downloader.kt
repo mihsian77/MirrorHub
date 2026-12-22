@@ -27,7 +27,7 @@ data class DownloadResult(
     val errors: List<String> = emptyList(),
     /** 下载完成后对本地文件实算的 SHA-256（小写十六进制） */
     val sha256: String? = null,
-    /** 取消后是否留下了可续传的 .part；分块下载取消时会清掉预分配文件，下次重新开始 */
+    /** 取消后是否留下了可续传的 .part；多连接按分段进度续传，不再清预分配文件 */
     val resumable: Boolean = false,
 )
 
@@ -139,11 +139,19 @@ object Downloader {
         val lastProgressAt = AtomicLong(System.currentTimeMillis())
         val active = ActiveConnections(shouldCancel)
 
-        fun cancelled(nodeId: String?) = DownloadResult(
-            false, outFile, if (outFile.exists()) outFile.length() else 0, nodeId, "已取消", true, tried,
-            errors = errors.toList(),
-            resumable = outFile.exists() && outFile.length() > 0,
-        )
+        fun cancelled(nodeId: String?): DownloadResult {
+            val kept = DownloadFiles.resumableBytes(outFile)
+            return DownloadResult(
+                false, outFile, kept, nodeId, "已取消", true, tried,
+                errors = errors.toList(),
+                resumable = kept > 0,
+            )
+        }
+
+        val progressSink: (Long, Long?) -> Unit = { written, totalBytes ->
+            lastProgressAt.set(System.currentTimeMillis())
+            onProgress?.invoke(written, totalBytes)
+        }
 
         try {
             for ((index, candidate) in queue.withIndex()) {
@@ -163,22 +171,37 @@ object Downloader {
                     try {
                         // 每次尝试前确认 .part 和元数据匹配；分块失败/校验失败删过文件后会重新写入基础元数据
                         DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
+                        val savedMeta = DownloadFiles.readMeta(outFile)
+                        if (savedMeta?.chunks?.isNotEmpty() == true && DownloadFiles.validChunkMeta(outFile) == null) {
+                            // 上次多连接进度残缺或文件长度不对，整份重下，别把预分配文件当单流半成品续传
+                            DownloadFiles.discardPart(outFile)
+                            DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
+                        }
                         val link = if (isDirect) candidate.url else LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
-                        val existing = if (outFile.exists()) outFile.length() else 0L
-                        val probe = if (parallel > 1 && existing == 0L) {
-                            probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
-                        } else null
-                        val total = probe?.total
-                        if (probe != null) DownloadFiles.recordResponse(outFile, probe.total, probe.etag)
-                        if (total != null && total >= MULTI_MIN_BYTES) {
-                            fetchMulti(link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active) { written, totalBytes ->
-                                lastProgressAt.set(System.currentTimeMillis())
-                                onProgress?.invoke(written, totalBytes)
-                            }
+                        val chunkMeta = DownloadFiles.validChunkMeta(outFile)
+                        if (chunkMeta != null) {
+                            val total = chunkMeta.totalBytes!!
+                            fetchMulti(
+                                link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
+                                chunkMeta.etag, chunkMeta.chunks, progressSink,
+                            )
                         } else {
-                            fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active) { written, totalBytes ->
-                                lastProgressAt.set(System.currentTimeMillis())
-                                onProgress?.invoke(written, totalBytes)
+                            val existing = if (outFile.exists()) outFile.length() else 0L
+                            val probe = if (parallel > 1 && existing == 0L) {
+                                probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
+                            } else null
+                            val total = probe?.total
+                            if (probe != null) DownloadFiles.recordResponse(outFile, probe.total, probe.etag)
+                            if (total != null && total >= MULTI_MIN_BYTES) {
+                                val chunks = buildChunks(total, parallel)
+                                DownloadFiles.saveChunks(outFile, chunks)
+                                RandomAccessFile(outFile, "rw").use { it.setLength(total) }
+                                fetchMulti(
+                                    link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
+                                    probe.etag, chunks, progressSink,
+                                )
+                            } else {
+                                fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active, progressSink)
                             }
                         }
                         val digest = FileHash.sha256(outFile)
@@ -221,9 +244,18 @@ object Downloader {
         }
         if (!outFile.exists()) DownloadFiles.metaFile(outFile).delete()
         return DownloadResult(
-            false, outFile, if (outFile.exists()) outFile.length() else 0, null,
+            false, outFile, DownloadFiles.resumableBytes(outFile), null,
             errors.lastOrNull() ?: "unknown", nodesTried = tried, errors = errors,
         )
+    }
+
+    private fun buildChunks(total: Long, connections: Int): List<PartChunk> {
+        val count = connections.coerceIn(1, MAX_CONNECTIONS)
+        val chunkSize = ((total + count - 1) / count).coerceAtLeast(1)
+        return (0 until count).mapNotNull { index ->
+            val start = index * chunkSize
+            if (start >= total) null else PartChunk(start, minOf(total - 1, start + chunkSize - 1), 0L)
+        }
     }
 
     /**
@@ -272,18 +304,20 @@ object Downloader {
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
         active: ActiveConnections,
+        expectedEtag: String?,
+        initialChunks: List<PartChunk>,
         onProgress: ((written: Long, total: Long?) -> Unit)?,
     ) {
-        if (out.exists()) out.delete()
-        RandomAccessFile(out, "rw").use { it.setLength(total) }
-        val chunkSize = ((total + connections - 1) / connections).coerceAtLeast(1)
-        val pool = Executors.newFixedThreadPool(connections) { r ->
-            Thread(r, "mirrorhub-part").apply { isDaemon = true }
+        if (!out.exists() || out.length() != total) {
+            RandomAccessFile(out, "rw").use { it.setLength(total) }
         }
-        val failure = AtomicReference<Throwable?>(null)
-        val written = AtomicLong(0)
+        val progress = java.util.concurrent.atomic.AtomicLongArray(initialChunks.size)
+        initialChunks.forEachIndexed { index, chunk -> progress.set(index, chunk.done) }
+        val startDone = initialChunks.sumOf { it.done }
+        val written = AtomicLong(startDone)
+        if (startDone > 0L) onProgress?.invoke(startDone, total)
         val progressLock = Any()
-        var reported = 0L
+        var reported = startDone
         fun report(delta: Long) {
             val sum = written.addAndGet(delta)
             synchronized(progressLock) {
@@ -293,19 +327,46 @@ object Downloader {
                 }
             }
         }
-        val futures = (0 until connections).mapNotNull { index ->
-            val start = index * chunkSize
-            if (start >= total) return@mapNotNull null
-            val end = minOf(total - 1, start + chunkSize - 1)
-            pool.submit {
-                try {
-                    fetchRange(link, out, start, end, connectTimeoutMs, readTimeoutMs, active) { n -> report(n) }
-                } catch (t: Throwable) {
-                    if (failure.compareAndSet(null, t)) active.abortAll()
-                }
+        val persistLock = Any()
+        var lastPersist = 0L
+        fun persist(force: Boolean) {
+            val now = System.currentTimeMillis()
+            synchronized(persistLock) {
+                if (!force && now - lastPersist < 500L) return
+                lastPersist = now
+                DownloadFiles.saveChunks(out, initialChunks.mapIndexed { index, chunk ->
+                    chunk.copy(done = progress.get(index))
+                })
             }
         }
+        val failure = AtomicReference<Throwable?>(null)
+        val pending = initialChunks.withIndex().filter { (_, chunk) ->
+            chunk.done < chunk.end - chunk.start + 1
+        }
+        val workerCount = minOf(pending.size, connections.coerceIn(1, MAX_CONNECTIONS)).coerceAtLeast(1)
+        val pool = if (pending.isEmpty()) null else Executors.newFixedThreadPool(workerCount) { r ->
+            Thread(r, "mirrorhub-part").apply { isDaemon = true }
+        }
+        val futures = mutableListOf<java.util.concurrent.Future<*>>()
         try {
+            for ((index, chunk) in pending) {
+                val end = chunk.end
+                val start = chunk.start + chunk.done
+                futures += pool!!.submit {
+                    try {
+                        fetchRange(
+                            link, out, start, end, total, expectedEtag,
+                            connectTimeoutMs, readTimeoutMs, active,
+                        ) { n ->
+                            progress.addAndGet(index, n)
+                            report(n)
+                            persist(false)
+                        }
+                    } catch (t: Throwable) {
+                        if (failure.compareAndSet(null, t)) active.abortAll()
+                    }
+                }
+            }
             futures.forEach { future ->
                 try {
                     future.get()
@@ -314,15 +375,27 @@ object Downloader {
                 }
             }
         } finally {
-            pool.shutdownNow()
-            pool.awaitTermination(2, TimeUnit.SECONDS)
+            pool?.shutdownNow()
+            pool?.awaitTermination(2, TimeUnit.SECONDS)
         }
         val error = failure.get()
         if (error != null) {
+            if (error is RestartNeeded) {
+                DownloadFiles.discardPart(out)
+                throw error
+            }
+            val cancelled = active.isCancelled() || (error is IOException && error.message == "cancelled")
+            if (cancelled) {
+                persist(true)
+                if (written.get() <= 0L) DownloadFiles.discardPart(out)
+                throw IOException("cancelled")
+            }
             DownloadFiles.discardPart(out)
             throw if (error is IOException) error else IOException("${error.javaClass.simpleName} ${error.message.orEmpty()}".trim())
         }
-        if (out.length() != total) {
+        persist(true)
+        val done = (0 until initialChunks.size).sumOf { progress.get(it) }
+        if (done != total || out.length() != total) {
             DownloadFiles.discardPart(out)
             throw IOException("size_mismatch")
         }
@@ -333,6 +406,8 @@ object Downloader {
         out: File,
         start: Long,
         end: Long,
+        expectedTotal: Long,
+        expectedEtag: String?,
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
         active: ActiveConnections,
@@ -349,9 +424,20 @@ object Downloader {
             conn.setRequestProperty("Accept-Encoding", "identity")
             conn.setRequestProperty("Range", "bytes=$start-$end")
             val code = conn.responseCode
+            if (code == 416) throw RestartNeeded()
             if (code != 206) throw IOException("HTTP $code")
-            val contentRange = conn.getHeaderField("Content-Range").orEmpty()
-            if (!contentRange.startsWith("bytes $start-")) throw IOException("bad_content_range")
+            val responseEtag = conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
+            if (!expectedEtag.isNullOrBlank() && responseEtag != null && responseEtag != expectedEtag) {
+                throw RestartNeeded()
+            }
+            val contentRange = conn.getHeaderField("Content-Range").orEmpty().trim()
+            val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(contentRange)
+                ?: throw IOException("bad_content_range")
+            val rangeStart = match.groupValues[1].toLong()
+            val rangeEnd = match.groupValues[2].toLong()
+            val rangeTotal = match.groupValues[3].toLong()
+            if (rangeStart != start || rangeTotal != expectedTotal) throw RestartNeeded()
+            if (rangeEnd != end) throw IOException("bad_content_range")
             conn.inputStream.use { input ->
                 RandomAccessFile(out, "rw").use { raf ->
                     raf.seek(start)

@@ -5,6 +5,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
+@Serializable
+data class PartChunk(
+    val start: Long = 0L,
+    val end: Long = 0L,
+    val done: Long = 0L,
+)
+
 /** .part 旁路元数据：续传前核对来源、发布摘要、总大小与 ETag，避免同名文件跨版本混拼。 */
 @Serializable
 data class PartMeta(
@@ -12,6 +19,8 @@ data class PartMeta(
     @SerialName("expected_sha256") val expectedSha256: String? = null,
     @SerialName("total_bytes") val totalBytes: Long? = null,
     val etag: String? = null,
+    /** 多连接预分配 .part 时记录每段已写入字节数；空列表表示单流片段，进度看文件长度 */
+    val chunks: List<PartChunk> = emptyList(),
 )
 
 /**
@@ -107,6 +116,45 @@ object DownloadFiles {
     fun discardPart(part: File) {
         part.delete()
         metaFile(part).delete()
+    }
+
+    /** 多连接分段进度必须首尾相接覆盖整个文件，且每段 done 不超过段长。 */
+    fun isChunkLayoutValid(meta: PartMeta, totalBytes: Long?): Boolean {
+        val total = totalBytes?.takeIf { it > 0 } ?: return false
+        if (meta.chunks.isEmpty()) return false
+        var cursor = 0L
+        for (chunk in meta.chunks) {
+            if (chunk.start != cursor || chunk.end < chunk.start) return false
+            val length = chunk.end - chunk.start + 1
+            if (chunk.done < 0 || chunk.done > length) return false
+            cursor = chunk.end + 1
+        }
+        return cursor == total
+    }
+
+    /** 只有预分配长度与总大小一致、分段布局完整时才认这份分块进度。 */
+    fun validChunkMeta(part: File): PartMeta? {
+        if (!part.isFile) return null
+        val meta = readMeta(part) ?: return null
+        val total = meta.totalBytes ?: return null
+        if (part.length() != total || !isChunkLayoutValid(meta, total)) return null
+        return meta
+    }
+
+    /** 当前 .part 真正已经写下的字节数：单流看文件长度，多连接看分段 done 之和。 */
+    fun resumableBytes(part: File): Long {
+        if (!part.isFile) return 0L
+        val meta = readMeta(part) ?: return part.length()
+        if (meta.chunks.isEmpty()) return part.length()
+        val valid = validChunkMeta(part) ?: return 0L
+        return valid.chunks.sumOf { it.done }
+    }
+
+    /** 保存多连接每段已写入字节数；元数据已被删除或还没建好时返回 false。 */
+    fun saveChunks(part: File, chunks: List<PartChunk>): Boolean {
+        val meta = readMeta(part) ?: return false
+        writeMeta(part, meta.copy(chunks = chunks))
+        return true
     }
 
     fun isCompatible(part: File, url: String, expectedSha256: String?): Boolean {
