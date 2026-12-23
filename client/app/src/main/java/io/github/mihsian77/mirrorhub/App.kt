@@ -332,7 +332,8 @@ private fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUrl
             }
         }
         Text(
-            "测速先校验 64 字节内容确认节点真能代理，再读 512 KB Range 样本算下载速度；只用于本机挑选和排序节点，不代表宽带测速",
+            if (state.probeLowData) "省流测速开启：只校验 64 字节内容确认节点真能代理，不下载 512KB 样本；可在节点页切换"
+            else "测速先校验 64 字节内容确认节点真能代理，再读 512 KB Range 样本算下载速度；只用于本机挑选和排序节点，不代表宽带测速",
             color = p.muted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -754,6 +755,9 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         }
     val waiting = state.downloadQueue.filter { it.status != "running" }
     var pendingDelete by remember { mutableStateOf<FileRow?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
+    var confirmBatchDelete by remember { mutableStateOf(false) }
     var exportRow by remember { mutableStateOf<FileRow?>(null) }
     var receiptRow by remember { mutableStateOf<HistoryRow?>(null) }
     val clipboard = LocalClipboardManager.current
@@ -826,8 +830,31 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
         item {
             LedgerSectionLabel(
                 title = "已完成 · ${files.size}",
-                caption = if (files.isNotEmpty()) "看本地路径与打开方式" else null,
+                caption = if (files.isNotEmpty()) {
+                    if (selectionMode) "点文件选择，可批量删除" else "看本地路径与打开方式"
+                } else null,
+                action = if (files.isNotEmpty()) (if (selectionMode) "取消多选" else "多选") else null,
+                onAction = if (files.isNotEmpty()) ({
+                    selectionMode = !selectionMode
+                    if (!selectionMode) selectedPaths = emptySet()
+                }) else null,
             )
+        }
+        if (selectionMode && filtered.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("已选 ${selectedPaths.size}", color = p.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    LedgerLink("全选当前", onClick = { selectedPaths = filtered.map { it.path }.toSet() })
+                    if (selectedPaths.isNotEmpty()) {
+                        LedgerLink("清空", color = p.muted, onClick = { selectedPaths = emptySet() })
+                        LedgerLink("删除已选", color = p.red, onClick = { confirmBatchDelete = true })
+                    }
+                }
+            }
         }
         if (files.isNotEmpty()) {
             item {
@@ -880,6 +907,7 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                 val receipt = state.history.firstOrNull {
                     it.ok && it.file == row.path && !it.sha256.isNullOrBlank()
                 }
+                val selected = row.path in selectedPaths
                 FileRowItem(
                     row = row,
                     receipt = receipt,
@@ -887,6 +915,10 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
                     showDivider = index < filtered.lastIndex,
                     onMore = { exportRow = row },
                     onReceipt = { receiptRow = receipt },
+                    selected = if (selectionMode) selected else null,
+                    onToggle = if (selectionMode) ({
+                        selectedPaths = if (selected) selectedPaths - row.path else selectedPaths + row.path
+                    }) else null,
                 )
             }
         }
@@ -1035,6 +1067,37 @@ private fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifie
             },
             dismissButton = {
                 LedgerLink("取消", color = p.muted, onClick = { pendingDelete = null })
+            },
+        )
+    }
+
+    if (confirmBatchDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBatchDelete = false },
+            shape = RectangleShape,
+            containerColor = p.panel,
+            title = {
+                Text("删除选中的 ${selectedPaths.size} 个文件？", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "只删除应用内下载目录里的这些文件，已导出到自定义目录的副本不受影响；删了要重新下。",
+                    color = p.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            },
+            confirmButton = {
+                LedgerLink("删除", color = p.red, onClick = {
+                    val paths = selectedPaths.toList()
+                    confirmBatchDelete = false
+                    selectedPaths = emptySet()
+                    selectionMode = false
+                    vm.deleteFiles(paths)
+                })
+            },
+            dismissButton = {
+                LedgerLink("取消", color = p.muted, onClick = { confirmBatchDelete = false })
             },
         )
     }
@@ -1239,6 +1302,26 @@ private fun WifiOnlySection(state: UiState, vm: MainViewModel) {
             )
         }
         Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("并发连接", color = p.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            listOf(2, 4, 8).forEach { n ->
+                LedgerChip(
+                    label = "$n",
+                    selected = state.connections == n,
+                    onClick = { vm.setConnections(n) },
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "单节点多连接 Range 分块数，默认 4；只影响之后新开始或继续的下载，节点不支持 Range 时自动回退单流。",
+            color = p.muted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
+        Spacer(Modifier.height(8.dp))
         LedgerDivider()
     }
 }
@@ -1347,6 +1430,7 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackbar
                         SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
+                        SettingsNote("仓库 README、应用更新检查和 Token 校验只通过 GitHub API 获取；只在你点「翻译」时发送对应公开文字。")
                         SettingsNote("私有仓库当前不展示、不收藏、不下载；仅 Wi-Fi 模式切到移动网络会暂停当前任务，连回 Wi-Fi 自动继续。")
                     }
                 }
@@ -1359,6 +1443,9 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackbar
                         SettingsNote("MirrorHub 自身代码与内置节点数据 — MIT License。各组件的版权与许可见其发布仓库。")
                     }
                 }
+                item { Spacer(Modifier.height(12.dp)) }
+                item { LedgerSectionLabel("04", "应用更新") }
+                item { AppUpdateSection(state, vm) }
             } else {
                 item { LedgerSectionLabel("01", "本机数据与缓存") }
                 item {
@@ -1515,6 +1602,8 @@ private fun FileRowItem(
     showDivider: Boolean,
     onMore: () -> Unit,
     onReceipt: () -> Unit,
+    selected: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
 ) {
     val p = LocalLedger.current
     val clipboard = LocalClipboardManager.current
@@ -1522,9 +1611,15 @@ private fun FileRowItem(
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected != null) {
+                    SquareTag(if (selected) "已选" else "未选", if (selected) p.blue else p.muted)
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     row.name,
-                    modifier = Modifier.weight(1f).clickable { vm.openFile(row.path) },
+                    modifier = Modifier.weight(1f).clickable {
+                        if (onToggle != null) onToggle() else vm.openFile(row.path)
+                    },
                     color = p.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1590,8 +1685,12 @@ private fun FileRowItem(
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LedgerLink("打开 ↗", onClick = { vm.openFile(row.path) })
-                LedgerLink("更多", color = p.muted, onClick = onMore)
+                if (onToggle != null && selected != null) {
+                    LedgerLink(if (selected) "取消选择" else "选择", onClick = onToggle)
+                } else {
+                    LedgerLink("打开 ↗", onClick = { vm.openFile(row.path) })
+                    LedgerLink("更多", color = p.muted, onClick = onMore)
+                }
             }
         }
         if (showDivider) LedgerDivider()
@@ -1731,6 +1830,115 @@ private fun TokenSection(state: UiState, vm: MainViewModel) {
                 color = p.muted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LedgerLink(
+                if (state.tokenChecking) "校验中…" else "校验 token",
+                enabled = !state.tokenChecking && (state.tokenSaved || state.tokenInput.isNotBlank()),
+                onClick = vm::checkToken,
+            )
+            Text(
+                "直连 api.github.com 调 /user，不经过镜像节点",
+                color = p.muted,
+                fontSize = 10.sp,
+            )
+        }
+        state.tokenCheck?.let { check ->
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (check.ok) {
+                    val quota = if (check.remaining != null && check.limit != null) " · API 额度 ${check.remaining}/${check.limit}（本小时）" else ""
+                    "有效：${check.login ?: "GitHub 用户"}$quota"
+                } else {
+                    check.message ?: "校验失败"
+                },
+                color = if (check.ok) p.green else p.red,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val update = state.updateInfo
+    val newer = update != null && GitHubApi.isNewerVersion(update.version, state.appVersion)
+    LedgerCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "当前版本 v${state.appVersion.ifBlank { "未知" }} · build ${state.appVersionCode}",
+                    color = p.text,
+                    fontFamily = LedgerMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    when {
+                        state.updateChecking -> "正在检查最新 Release…"
+                        update == null -> "从 GitHub Release 检查正式更新包"
+                        newer -> "发现新版本 ${update.tagName}"
+                        else -> "当前已是最新版本（最新 ${update.tagName}）"
+                    },
+                    color = if (newer) p.blue else p.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+            LedgerLink(
+                if (state.updateChecking) "检查中…" else "检查更新",
+                enabled = !state.updateChecking,
+                onClick = vm::checkAppUpdate,
+            )
+        }
+        state.updateError?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, color = p.red, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        if (newer && update != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${update.assetName} · ${fmtBytes(update.assetSize)}" +
+                    if (!update.digest.isNullOrBlank()) " · 带 SHA-256 发布摘要" else " · 无发布摘要",
+                color = p.muted,
+                fontFamily = LedgerMono,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+            )
+            update.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                Spacer(Modifier.height(4.dp))
+                TranslatableText(
+                    text = notes.take(1200),
+                    state = state,
+                    vm = vm,
+                    color = p.text,
+                    fontSize = 10,
+                    lineHeight = 15,
+                    maxLines = 6,
+                    compact = true,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            val downloading = state.downloading && state.downloadQueue.any { it.url == update.downloadUrl && it.status == "running" }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LedgerLink(
+                    if (downloading) "下载中…" else "下载更新并打开系统安装器",
+                    enabled = !downloading,
+                    onClick = vm::downloadAppUpdate,
+                )
+                update.htmlUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    LedgerLink("在 GitHub 查看 ↗", color = p.muted, onClick = { vm.openInBrowser(url) })
+                }
+            }
+            Text(
+                "更新包走同一套节点选路与下载队列，完成后实算 SHA-256 并对照发布摘要，再交给系统安装器确认。",
+                color = p.muted,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
             )
         }
     }
@@ -1998,6 +2206,12 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                         Spacer(Modifier.width(14.dp))
                         LedgerLink("重测失败 ${failRows.size}", onClick = { vm.probe(failedOnly = true) })
                     }
+                    Spacer(Modifier.width(14.dp))
+                    LedgerLink(
+                        if (state.probeLowData) "省流测速：开" else "省流测速：关",
+                        color = if (state.probeLowData) p.blue else p.muted,
+                        onClick = { vm.setProbeLowData(!state.probeLowData) },
+                    )
                     bestNode?.let { node ->
                         Spacer(Modifier.weight(1f))
                         LedgerLink("加速命令", onClick = { commandNode = node })
@@ -2007,9 +2221,11 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                     if (state.probeTotal > 0) LedgerProgress(state.probeDone.toFloat() / state.probeTotal)
                     Spacer(Modifier.height(3.dp))
                     val remainNodes = (state.probeTotal - state.probeDone).coerceAtLeast(0)
+                    val perNodeBytes = if (state.probeLowData) 64L else 512L * 1024L + 64L
                     Text(
-                        "测速中 ${state.probeDone}/${state.probeTotal} · 每节点 64B 校验 + 512KB 吞吐" +
-                            " · 峰值流量约 ${fmtBytes(state.probeTotal * (512L * 1024L + 64L))}" +
+                        "测速中 ${state.probeDone}/${state.probeTotal} · 每节点 64B 校验" +
+                            (if (state.probeLowData) "" else " + 512KB 吞吐") +
+                            " · 峰值流量约 ${fmtBytes(state.probeTotal * perNodeBytes)}" +
                             if (remainNodes > 0) " · 进度会保留已测结果" else "",
                         color = p.muted,
                         fontFamily = LedgerMono,
@@ -2139,7 +2355,8 @@ private fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 
         item {
             Text(
-                "本机测速 = 64 字节延迟校验 + 512KB Range 吞吐样本，用于给下载节点排序（不是带宽测速）；结果只用于本应用下载时挑节点，和当前链接无关。",
+                if (state.probeLowData) "省流测速 = 64 字节延迟校验，不下载 512KB 吞吐样本；只用于本应用下载时挑节点，和当前链接无关。"
+                else "本机测速 = 64 字节延迟校验 + 512KB Range 吞吐样本，用于给下载节点排序（不是带宽测速）；结果只用于本应用下载时挑节点，和当前链接无关。",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 color = p.muted,
                 fontSize = 11.sp,
@@ -2714,6 +2931,10 @@ private fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snackb
                     item { Spacer(Modifier.height(6.dp)) }
                     item { RepoMetaBlock(repo, info, state, vm) }
                 }
+                repo.readme?.takeIf { it.isNotBlank() }?.let { readme ->
+                    item { Spacer(Modifier.height(10.dp)) }
+                    item { RepoReadmeBlock(readme, state, vm) }
+                }
                 if (repo.versions.isEmpty()) {
                     item {
                         LedgerEmpty(
@@ -2850,6 +3071,31 @@ private fun RepoHeader(repo: RepoView, state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(8.dp))
         LedgerDivider(color = p.frame)
+    }
+}
+
+@Composable
+private fun RepoReadmeBlock(readme: String, state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    var expanded by remember(readme) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        LedgerSectionLabel("README", "来自默认分支，只读摘要")
+        LedgerCard {
+            TranslatableText(
+                text = readme,
+                state = state,
+                vm = vm,
+                color = p.text,
+                fontSize = 11,
+                lineHeight = 17,
+                maxLines = if (expanded) Int.MAX_VALUE else 8,
+            )
+            if (readme.length > 260) {
+                Spacer(Modifier.height(2.dp))
+                LedgerLink(if (expanded) "收起 README" else "展开 README", onClick = { expanded = !expanded })
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 

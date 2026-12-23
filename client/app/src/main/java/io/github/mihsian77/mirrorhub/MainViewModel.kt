@@ -40,6 +40,8 @@ private const val KEY_TRANSLATIONS = "translation_cache"
 private const val KEY_RECENT_SEARCH = "recent_searches"
 private const val KEY_DOWNLOAD_QUEUE = "download_queue"
 private const val KEY_WIFI_ONLY = "wifi_only"
+private const val KEY_CONNECTIONS = "connections"
+private const val KEY_PROBE_LOW_DATA = "probe_low_data"
 private const val MAX_TRANSLATIONS = 80
 private const val MAX_RECENT_SEARCH = 8
 private const val TAG_DATE_FALLBACK_LIMIT = 40
@@ -52,6 +54,7 @@ private data class LoadedRepo(
     val versions: List<GitHubApi.VersionEntry>,
     val truncated: Boolean,
     val tagRefs: List<GitHubApi.TagRef>,
+    val readme: String? = null,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -102,6 +105,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         DownloadControl.onCancel = { cancelDownload() }
         loadDownloadQueue()
         loadWifiOnly()
+        loadConnections()
+        loadProbeLowData()
         loadSnapshot()
         loadHistory()
         loadFavorites()
@@ -650,7 +655,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 两段本机测速：延迟 + 512 KB Range 吞吐。
+     * 本机测速：默认延迟 + 512 KB Range 吞吐；开启省流模式时只做 64B 延迟校验。
      * failedOnly=true 只重测上次失败的；singleId 给某个节点单点补测。
      */
     fun probe(failedOnly: Boolean = false, singleId: String? = null) {
@@ -686,6 +691,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Prober.probeAll(
                     candidates = candidates,
                     concurrency = 6,
+                    measureSpeed = !_state.value.probeLowData,
                     shouldCancel = { probeCancelled },
                     onProgress = { done, _ ->
                         _state.update { it.copy(probeDone = done) }
@@ -972,6 +978,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(wifiOnly = prefs().getBoolean(KEY_WIFI_ONLY, false)) }
     }
 
+    private fun loadConnections() {
+        val saved = prefs().getInt(KEY_CONNECTIONS, 4)
+        _state.update { it.copy(connections = if (saved in setOf(2, 4, 8)) saved else 4) }
+    }
+
+    /** 并发连接数只影响之后新开始的下载，已经跑着的任务不中途改线程数。 */
+    fun setConnections(value: Int) {
+        if (value !in setOf(2, 4, 8)) return
+        prefs().edit().putInt(KEY_CONNECTIONS, value).apply()
+        _state.update { it.copy(connections = value) }
+        emit("已设为 $value 个并发连接，新任务生效")
+    }
+
+    private fun loadProbeLowData() {
+        _state.update { it.copy(probeLowData = prefs().getBoolean(KEY_PROBE_LOW_DATA, false)) }
+    }
+
+    fun setProbeLowData(enabled: Boolean) {
+        prefs().edit().putBoolean(KEY_PROBE_LOW_DATA, enabled).apply()
+        _state.update { it.copy(probeLowData = enabled) }
+        emit(if (enabled) "已开启省流测速：只测延迟，不下载 512KB 吞吐样本" else "已关闭省流测速：延迟 + 512KB 吞吐")
+    }
+
     private fun isOnWifi(): Boolean {
         val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
         val wired = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
@@ -1159,7 +1188,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     Downloader.download(
                         target, candidatesFor(target), partFile,
                         expectedSha256 = task.expectedSha256,
-                        connections = 4,
+                        connections = _state.value.connections,
                         directUrl = target.original,
                         sourceUrl = task.url,
                         onProgress = { bytes, total ->
@@ -1202,31 +1231,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 when {
                     pauseRequested && !cancelRequested -> {
+                        val kept = DownloadFiles.resumableBytes(partFile)
+                        val resumed = result.resumable || kept > 0L
+                        val shownBytes = maxOf(result.bytes, kept)
                         patchTask(task.id) {
                             it.copy(
                                 status = "paused",
                                 pausedByWifi = false,
-                                progressBytes = result.bytes,
+                                progressBytes = shownBytes,
                                 speedBytes = 0,
                                 nodeId = null,
-                                error = if (result.resumable) null else "没有留下可续传的数据，继续时会重新开始",
+                                error = if (resumed) null else "没有留下可续传的数据，继续时会重新开始",
                             )
                         }
-                        emit(if (result.resumable) "已暂停，已下的部分留着，继续时续传" else "已暂停，没有可续传的数据，继续时重新开始")
+                        _state.update {
+                            it.copy(
+                                progressBytes = if (_state.value.activeTaskId == task.id) shownBytes else it.progressBytes,
+                                speedBytes = 0,
+                            )
+                        }
+                        emit(if (resumed) "已暂停，已下的部分留着，继续时续传" else "已暂停，没有可续传的数据，继续时重新开始")
                     }
                     cancelRequested -> {
                         removeTask(task.id)
                         emit(if (result.resumable) "已取消，已下的部分留着，下次续传" else "已取消，没有留下可续传的数据，下次重新开始")
                     }
                     wifiPauseRequested && !result.ok -> {
+                        val kept = DownloadFiles.resumableBytes(partFile)
+                        val resumed = result.resumable || kept > 0L
                         patchTask(task.id) {
                             it.copy(
                                 status = "paused",
                                 pausedByWifi = true,
-                                progressBytes = result.bytes,
+                                progressBytes = maxOf(result.bytes, kept),
                                 speedBytes = 0,
                                 nodeId = null,
-                                error = if (result.resumable) "已切到移动网络，等待 Wi-Fi 后自动继续"
+                                error = if (resumed) "已切到移动网络，等待 Wi-Fi 后自动继续"
                                 else "已切到移动网络，等待 Wi-Fi 后自动继续（将重新开始）",
                             )
                         }
@@ -1274,6 +1314,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             else "下载完成：${finalFile.name}，已在「文件」页"
                         )
                         maybeAutoExport(finalFile)
+                        val update = _state.value.updateInfo
+                        if (update != null && update.downloadUrl == task.url) {
+                            val opened = FileOpener.installApk(app, finalFile)
+                            emit(
+                                if (opened) "更新包已校验，已交给系统安装器"
+                                else "更新包已下载并校验，可在「文件」页点系统安装器打开",
+                                !opened,
+                            )
+                        }
                     }
                     result.ok -> {
                         val message = "下载完成但改不了文件名，文件还在 .part 里"
@@ -1643,6 +1692,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         emit(if (ok) "已删除 ${f.name}" else "删不掉这个文件")
     }
 
+    /** 文件页多选删除：逐项删除并清理历史/失败导出记录，最后统一刷新一次列表。 */
+    fun deleteFiles(paths: Collection<String>) {
+        val targets = paths.map { File(it) }.filter { it.exists() }
+        if (targets.isEmpty()) return
+        var removed = 0
+        var bytes = 0L
+        val removedPaths = mutableSetOf<String>()
+        for (f in targets) {
+            val size = f.length()
+            if (f.delete()) {
+                removed++
+                bytes += size
+                removedPaths += f.absolutePath
+                removeExportFailure(f.absolutePath)
+            }
+        }
+        if (removedPaths.isNotEmpty()) {
+            val rows = _state.value.history.filterNot { it.ok && it.file in removedPaths }
+            persistHistory(rows)
+            _state.update { it.copy(history = rows) }
+        }
+        refreshFiles()
+        emit(if (removed > 0) "已删除 $removed 个文件，释放 ${Diagnostics.formatBytes(bytes)}" else "选中的文件删不掉", removed == 0)
+    }
+
     fun setFileFilter(category: String?) {
         _state.update { it.copy(fileFilter = category) }
     }
@@ -1800,10 +1874,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 coroutineScope {
                     val relD = async { GitHubApi.releases(owner, repo, endpoints, token()) }
                     val tagD = async { GitHubApi.tagsDetailed(owner, repo, endpoints, token()) }
+                    val readmeD = async { runCatching { GitHubApi.readme(owner, repo, endpoints, token()) }.getOrNull() }
                     val rels = relD.await()
                     val tgs = tagD.await()
+                    val readme = readmeD.await()
                     val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items.map { it.name })
-                    LoadedRepo(info, versions, rels.truncated || tgs.truncated, tgs.items)
+                    LoadedRepo(info, versions, rels.truncated || tgs.truncated, tgs.items, readme)
                 }
             }
             val versions = data.versions
@@ -1813,7 +1889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else null
             _state.update { s ->
                 if (s.repoView?.fullName != fullName) s else s.copy(
-                    repoView = RepoView(fullName, false, info, versions, truncated, err)
+                    repoView = RepoView(fullName, false, info, versions, truncated, err, readme = data.readme)
                 )
             }
             fillTagDates(fullName, owner, repo, data.tagRefs)
@@ -2168,6 +2244,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(history = rows) }
     }
 
+    /** 鉴权只直连 api.github.com，校验当前输入（未输入则用已保存 token）。 */
+    fun checkToken() {
+        if (_state.value.tokenChecking) return
+        val candidate = _state.value.tokenInput.trim().ifBlank { token().orEmpty() }
+        if (candidate.isBlank()) {
+            _state.update { it.copy(tokenCheck = GitHubApi.TokenCheck(false, message = "先输入或保存 token")) }
+            emit("先输入或保存 token", true)
+            return
+        }
+        _state.update { it.copy(tokenChecking = true, tokenCheck = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { GitHubApi.checkToken(candidate) }
+            _state.update { it.copy(tokenChecking = false, tokenCheck = result) }
+            if (result.ok) {
+                val quota = if (result.remaining != null && result.limit != null) {
+                    "，API 额度 ${result.remaining}/${result.limit}"
+                } else ""
+                emit("token 有效：${result.login ?: "已登录"}$quota")
+            } else {
+                emit(result.message ?: "token 校验失败", true)
+            }
+        }
+    }
+
+    fun checkAppUpdate() {
+        if (_state.value.updateChecking) return
+        _state.update { it.copy(updateChecking = true, updateError = null) }
+        viewModelScope.launch {
+            val release = withContext(Dispatchers.IO) {
+                runCatching { GitHubApi.latestAppRelease(endpoints, token()) }.getOrNull()
+            }
+            if (release == null) {
+                _state.update { it.copy(updateChecking = false, updateError = "没拉到最新 Release；检查网络或稍后重试") }
+                emit("检查更新失败：没拉到最新 Release", true)
+                return@launch
+            }
+            _state.update { it.copy(updateChecking = false, updateInfo = release) }
+            if (GitHubApi.isNewerVersion(release.version, _state.value.appVersion)) {
+                emit("发现新版本 ${release.tagName}")
+            } else {
+                emit("当前已经是最新版本（最新 ${release.tagName}）")
+            }
+        }
+    }
+
+    /** 下载更新包走正常下载队列与校验，完成后自动交给系统安装器。 */
+    fun downloadAppUpdate() {
+        val u = _state.value.updateInfo ?: return
+        if (!GitHubApi.isNewerVersion(u.version, _state.value.appVersion)) return
+        downloadAsset(u.downloadUrl, u.assetName, u.digest, u.assetSize)
+        emit("开始下载更新 ${u.tagName}；完成后核对摘要并交给系统安装器")
+    }
+
     private fun token(): String? = synchronized(tokenLock) {
         if (!tokenLoaded) {
             cachedToken = TokenStore.read(getApplication())
@@ -2181,7 +2310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onTokenInputChange(value: String) {
-        _state.update { it.copy(tokenInput = value) }
+        _state.update { it.copy(tokenInput = value, tokenCheck = null) }
     }
 
     fun saveToken() {
@@ -2203,7 +2332,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cachedToken = v
             tokenLoaded = true
         }
-        _state.update { it.copy(tokenSaved = true, tokenInput = "") }
+        _state.update { it.copy(tokenSaved = true, tokenInput = "", tokenCheck = null) }
         emit("token 已保存；之后接口请求只直连 api.github.com")
     }
 
@@ -2213,7 +2342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cachedToken = null
             tokenLoaded = true
         }
-        _state.update { it.copy(tokenSaved = false, tokenInput = "") }
+        _state.update { it.copy(tokenSaved = false, tokenInput = "", tokenCheck = null) }
         emit("已清除本机保存的 token")
     }
 

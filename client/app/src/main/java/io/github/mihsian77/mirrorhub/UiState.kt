@@ -181,6 +181,8 @@ data class RepoView(
     val error: String? = null,
     /** 命中了私有仓库：不展示元信息、版本和下载入口。 */
     val privateBlocked: Boolean = false,
+    /** README 摘要，按需在仓库页显示；null 表示没有或没拉到 */
+    val readme: String? = null,
 )
 
 data class UiState(
@@ -241,8 +243,12 @@ data class UiState(
     /** 自定义导出目录：null 表示没选，只留在应用私有目录 */
     val exportDirName: String? = null,
     val exportAuto: Boolean = true,
+    /** 单节点多连接 Range 分块数：2 / 4 / 8，默认 4，新任务生效 */
+    val connections: Int = 4,
     /** 仅 Wi-Fi/以太网下载：切到移动网络时暂停当前任务，连回 Wi-Fi 自动继续 */
     val wifiOnly: Boolean = false,
+    /** 省流测速：只验证 64B 延迟内容，不下载 512KB 吞吐样本 */
+    val probeLowData: Boolean = false,
     /** 已开启仅 Wi-Fi 但当前网络不是 Wi-Fi，队列在等网络 */
     val wifiWaiting: Boolean = false,
     /** 每次 +1 让宿主 Activity 去拉系统目录选择器，界面层不直接依赖 Activity */
@@ -258,6 +264,8 @@ data class UiState(
     val favMessage: String? = null,
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
+    val tokenChecking: Boolean = false,
+    val tokenCheck: GitHubApi.TokenCheck? = null,
     val repoQuery: String = "",
     /** 作者页列表过滤：all / origin / fork */
     val authorKind: String = "all",
@@ -278,6 +286,10 @@ data class UiState(
     val appVersion: String = "",
     val appVersionCode: Long = 0,
     val androidApi: Int = 0,
+    /** 应用内更新检查状态 */
+    val updateChecking: Boolean = false,
+    val updateInfo: GitHubApi.AppUpdate? = null,
+    val updateError: String? = null,
 )
 
 /** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */
