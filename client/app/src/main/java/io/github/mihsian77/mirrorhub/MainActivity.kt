@@ -54,11 +54,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Android 13+ 下载前台服务的进度通知需要通知权限；拒绝也不影响下载本身
+            // Android 13+ 下载进度与更新通知需要通知权限；拒绝也不影响下载本身
             var notifyAsked by remember { mutableStateOf(false) }
-            val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-            LaunchedEffect(state.downloading) {
-                if (state.downloading && !notifyAsked &&
+            val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) vm.onUpdateNotificationPermissionGranted()
+            }
+            LaunchedEffect(state.downloading || state.updateAvailable) {
+                if ((state.downloading || state.updateAvailable) && !notifyAsked &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
@@ -92,12 +94,22 @@ class MainActivity : ComponentActivity() {
             }
             MirrorHubApp(vm = vm)
         }
-        handleShareIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == AppUpdateCenter.ACTION_UPDATE) {
+            val download = intent.getBooleanExtra(AppUpdateCenter.EXTRA_DOWNLOAD, false)
+            intent.removeExtra(AppUpdateCenter.EXTRA_DOWNLOAD)
+            if (download) mainViewModel.onUpdateNotificationDownload() else mainViewModel.openSettingsAbout()
+            return
+        }
         handleShareIntent(intent)
     }
 

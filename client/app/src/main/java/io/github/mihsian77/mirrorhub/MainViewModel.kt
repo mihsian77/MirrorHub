@@ -71,6 +71,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var activeTaskId: Long? = null
     @Volatile private var pauseRequested = false
     @Volatile private var cancelRequested = false
+    @Volatile private var updateDownloadRequested = false
+    @Volatile private var snapshotReady = false
     /** 网络从 Wi-Fi 切到移动网络（或开着仅 Wi-Fi 时在移动网络启动）触发的中断 */
     @Volatile private var wifiPauseRequested = false
     private var queueRunning = false
@@ -131,6 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appVersion = packageInfo?.versionName.orEmpty(),
                 appVersionCode = versionCode,
                 androidApi = Build.VERSION.SDK_INT,
+                updateLastCheckedAt = AppUpdateCenter.lastCheckedAt(app).takeIf { it > 0 },
             )
         }
         runCatching {
@@ -384,6 +387,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             maybeRefresh(force = false)
             // 快照读完再启动上次退出时没跑完的排队任务；手动暂停仍等用户点继续，等待 Wi-Fi 的按当前网络决定
             pumpQueue()
+            snapshotReady = true
+            maybeAutoCheckAppUpdate()
         }
     }
 
@@ -503,6 +508,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchError = null,
                 searchRepos = emptyList(),
                 searchUsers = emptyList(),
+                searchReposPage = 1,
+                searchUsersPage = 1,
+                searchReposHasMore = false,
+                searchUsersHasMore = false,
+                searchLoadingMore = false,
                 searchLanguage = null,
                 searchSort = SEARCH_SORT_BEST,
                 recentSearches = recent,
@@ -528,8 +538,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     searching = false,
                     searchRepos = repoItems,
                     searchUsers = userItems,
+                    searchReposHasMore = repos?.truncated == true,
+                    searchUsersHasMore = users?.truncated == true,
+                    searchLoadingMore = false,
                     searchError = err,
                 )
+            }
+        }
+    }
+
+    /** 搜索页“加载更多”：按当前标签追加下一页，按名称去重，失败保留已有结果。 */
+    fun loadMoreSearch() {
+        val s = _state.value
+        val query = s.searchQuery.trim()
+        if (query.isEmpty() || s.searching || s.searchLoadingMore) return
+        val reposTab = s.searchTab == "repos"
+        if (reposTab && !s.searchReposHasMore) return
+        if (!reposTab && !s.searchUsersHasMore) return
+        val nextPage = if (reposTab) s.searchReposPage + 1 else s.searchUsersPage + 1
+        val seq = searchSeq
+        _state.update { it.copy(searchLoadingMore = true, searchError = null) }
+        viewModelScope.launch {
+            if (reposTab) {
+                val page = withContext(Dispatchers.IO) {
+                    GitHubApi.searchRepos(query, endpoints, token(), page = nextPage)
+                }
+                if (seq != searchSeq) return@launch
+                _state.update { cur ->
+                    if (cur.searchQuery != query || cur.searchLoadingMore != true) cur
+                    else if (page == null) cur.copy(
+                        searchLoadingMore = false,
+                        searchError = "加载更多失败：接口请求失败或触发限流；已有结果已保留",
+                    )
+                    else {
+                        val known = cur.searchRepos.map { it.fullName.lowercase() }.toMutableSet()
+                        val merged = cur.searchRepos + page.items.filter { it.isPublic && known.add(it.fullName.lowercase()) }
+                        cur.copy(
+                            searchRepos = merged,
+                            searchReposPage = nextPage,
+                            searchReposHasMore = page.truncated,
+                            searchLoadingMore = false,
+                            searchError = null,
+                        )
+                    }
+                }
+            } else {
+                val page = withContext(Dispatchers.IO) {
+                    GitHubApi.searchUsers(query, endpoints, token(), page = nextPage)
+                }
+                if (seq != searchSeq) return@launch
+                _state.update { cur ->
+                    if (cur.searchQuery != query || cur.searchLoadingMore != true) cur
+                    else if (page == null) cur.copy(
+                        searchLoadingMore = false,
+                        searchError = "加载更多失败：接口请求失败或触发限流；已有结果已保留",
+                    )
+                    else {
+                        val known = cur.searchUsers.map { it.login.lowercase() }.toMutableSet()
+                        val merged = cur.searchUsers + page.items.filter { known.add(it.login.lowercase()) }
+                        cur.copy(
+                            searchUsers = merged,
+                            searchUsersPage = nextPage,
+                            searchUsersHasMore = page.truncated,
+                            searchLoadingMore = false,
+                            searchError = null,
+                        )
+                    }
+                }
             }
         }
     }
@@ -555,6 +630,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchQuery = "",
                 searchRepos = emptyList(),
                 searchUsers = emptyList(),
+                searchReposPage = 1,
+                searchUsersPage = 1,
+                searchReposHasMore = false,
+                searchUsersHasMore = false,
+                searchLoadingMore = false,
                 searchError = null,
                 searchLanguage = null,
                 searchSort = SEARCH_SORT_BEST,
@@ -1080,7 +1160,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val compatible = DownloadFiles.isCompatible(part, task.url, task.expectedSha256)
         val meta = if (compatible) DownloadFiles.readMeta(part) else null
         val need = task.expectedBytes?.takeIf { it > 0 } ?: meta?.totalBytes?.takeIf { it > 0 } ?: return null
-        val have = if (compatible) part.length() else 0L
+        // 多连接 .part 会预分配到完整大小，不能用 part.length() 当已下载量，否则空间检查直接失效
+        val have = if (compatible) DownloadFiles.resumableBytes(part) else 0L
         val remain = (need - have).coerceAtLeast(0L)
         if (remain <= 0) return null
         val available = runCatching { StatFs(dir.path).availableBytes }.getOrNull() ?: return null
@@ -1367,7 +1448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 activeTaskId = null
                 queueRunning = false
                 wifiPauseRequested = false
-                _state.update { it.copy(downloading = false, speedBytes = 0, totalBytes = null, activeNodeId = null, activeTaskId = null) }
+                _state.update { it.copy(downloading = false, speedBytes = 0, activeNodeId = null, activeTaskId = null) }
                 pumpQueue()
             }
         }
@@ -1409,7 +1490,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retryDownload(row: HistoryRow) {
         val expected = FileHash.normalizeSha256(row.expectedSha256)
         val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull()
-        if (expected != null && target != null && target.kind !in listOf(
+        if (target != null && target.kind !in listOf(
                 GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN, GitHubUrl.Kind.RELEASE_PAGE
             )
         ) {
@@ -1485,8 +1566,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSettings() {
-        _state.update { it.copy(settingsOpen = true, settingsTab = "about") }
+        _state.update { it.copy(settingsOpen = true, settingsTab = "about", lastMessage = null, error = null) }
         refreshDataStats()
+    }
+
+    fun openSettingsAbout() {
+        _state.update { it.copy(settingsOpen = true, settingsTab = "about", lastMessage = null, error = null) }
+        refreshDataStats()
+    }
+
+    fun openFeedback() {
+        _state.update { it.copy(settingsOpen = true, settingsTab = "feedback", lastMessage = null, error = null) }
+        loadFeedbackConfig()
     }
 
     fun closeSettings() {
@@ -1494,7 +1585,137 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSettingsTab(tab: String) {
-        _state.update { it.copy(settingsTab = if (tab == "data") "data" else "about") }
+        val normalized = when (tab) {
+            "data" -> "data"
+            "feedback" -> "feedback"
+            else -> "about"
+        }
+        _state.update { it.copy(settingsTab = normalized) }
+        if (normalized == "feedback") loadFeedbackConfig()
+    }
+
+    /** 远端 feedback.json 决定匿名中继地址；先尝试镜像并发拉取，失败就退回安装包内占位配置。 */
+    fun loadFeedbackConfig(force: Boolean = false) {
+        val current = _state.value
+        if (current.feedbackConfigLoading || (current.feedbackConfigLoaded && !force)) return
+        _state.update { it.copy(feedbackConfigLoading = true) }
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val remote = withContext(Dispatchers.IO) {
+                runCatching { FeedbackConfigFetcher.fetch(mirrorCandidates) }.getOrNull()
+            }
+            val local = withContext(Dispatchers.IO) {
+                val text = runCatching { app.assets.open("feedback.json").bufferedReader().use { it.readText() } }.getOrNull()
+                Feedback.parseConfig(text)
+            }
+            val urls = remote?.relayUrls ?: local?.relayUrls ?: emptyList()
+            _state.update {
+                it.copy(
+                    feedbackRelayUrls = urls,
+                    feedbackConfigLoaded = true,
+                    feedbackConfigLoading = false,
+                )
+            }
+        }
+    }
+
+    fun onFeedbackKindChange(kind: String) {
+        if (kind != Feedback.KIND_BUG && kind != Feedback.KIND_NODE) return
+        _state.update { it.copy(feedbackKind = kind, feedbackError = null, feedbackSubmitted = false, feedbackResultUrl = null) }
+    }
+
+    fun onFeedbackTitleChange(value: String) { _state.update { it.copy(feedbackTitle = value.take(Feedback.MAX_TITLE), feedbackError = null) } }
+    fun onFeedbackContentChange(value: String) { _state.update { it.copy(feedbackContent = value.take(Feedback.MAX_CONTENT), feedbackError = null) } }
+    fun onFeedbackNodeUrlChange(value: String) { _state.update { it.copy(feedbackNodeUrl = value.take(Feedback.MAX_NODE_URL + 20), feedbackError = null) } }
+    fun onFeedbackContactChange(value: String) { _state.update { it.copy(feedbackContact = value.take(Feedback.MAX_CONTACT), feedbackError = null) } }
+
+    fun feedbackDraft(): FeedbackDraft {
+        val s = _state.value
+        return FeedbackDraft(
+            kind = s.feedbackKind,
+            title = s.feedbackTitle,
+            content = s.feedbackContent,
+            nodeUrl = s.feedbackNodeUrl,
+            contact = s.feedbackContact,
+            appVersion = s.appVersion,
+            appVersionCode = s.appVersionCode,
+            androidApi = s.androidApi,
+            abis = s.deviceAbis.joinToString("/"),
+        )
+    }
+
+    fun feedbackShareText(): String {
+        val draft = feedbackDraft()
+        return "${Feedback.effectiveTitle(draft)}\n\n${Feedback.buildBody(draft)}"
+    }
+
+    fun feedbackIssueUrl(): String = Feedback.githubIssueUrl(feedbackDraft())
+
+    fun submitFeedback() {
+        if (_state.value.feedbackSending) return
+        val draft = feedbackDraft()
+        val invalid = Feedback.validate(draft)
+        if (invalid != null) {
+            _state.update { it.copy(feedbackError = invalid, feedbackSubmitted = false) }
+            return
+        }
+        val urls = _state.value.feedbackRelayUrls
+        if (urls.isEmpty()) {
+            loadFeedbackConfig(force = true)
+            _state.update {
+                it.copy(
+                    feedbackError = "匿名提交通道尚未配置；可以复制内容、用系统分享，或打开 GitHub 提交",
+                    feedbackSubmitted = false,
+                )
+            }
+            return
+        }
+        _state.update { it.copy(feedbackSending = true, feedbackError = null, feedbackSubmitted = false, feedbackResultUrl = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var last = Feedback.SubmitResult(false, error = "匿名提交失败，请稍后再试")
+                for (url in urls) {
+                    val r = Feedback.submit(url, draft)
+                    if (r.ok) return@withContext r
+                    last = r
+                }
+                last
+            }
+            if (result.ok) {
+                _state.update {
+                    it.copy(
+                        feedbackSending = false,
+                        feedbackSubmitted = true,
+                        feedbackResultUrl = result.issueUrl,
+                        feedbackError = null,
+                    )
+                }
+                emit("反馈已匿名提交")
+            } else {
+                _state.update {
+                    it.copy(
+                        feedbackSending = false,
+                        feedbackSubmitted = false,
+                        feedbackError = result.error ?: "匿名提交失败，请稍后再试",
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetFeedbackForm() {
+        _state.update {
+            it.copy(
+                feedbackKind = Feedback.KIND_BUG,
+                feedbackTitle = "",
+                feedbackContent = "",
+                feedbackNodeUrl = "",
+                feedbackContact = "",
+                feedbackError = null,
+                feedbackSubmitted = false,
+                feedbackResultUrl = null,
+            )
+        }
     }
 
     /** 重算本机占用并刷新诊断摘要；内容都在本机拼，不写日志也不上传。 */
@@ -2269,24 +2490,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checkAppUpdate() {
-        if (_state.value.updateChecking) return
+        checkAppUpdateInternal(silent = false, downloadIfNewer = false)
+    }
+
+    /** 启动或后台静默检查；手动点检查时把错误和「已是最新」提示出来。 */
+    private fun checkAppUpdateInternal(silent: Boolean, downloadIfNewer: Boolean) {
+        if (_state.value.updateChecking) {
+            if (downloadIfNewer) updateDownloadRequested = true
+            return
+        }
         _state.update { it.copy(updateChecking = true, updateError = null) }
         viewModelScope.launch {
             val release = withContext(Dispatchers.IO) {
                 runCatching { GitHubApi.latestAppRelease(endpoints, token()) }.getOrNull()
             }
             if (release == null) {
-                _state.update { it.copy(updateChecking = false, updateError = "没拉到最新 Release；检查网络或稍后重试") }
-                emit("检查更新失败：没拉到最新 Release", true)
+                val wantedDownload = downloadIfNewer || updateDownloadRequested
+                updateDownloadRequested = false
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateError = if (silent && !wantedDownload) null else "没拉到最新 Release；检查网络或稍后重试",
+                    )
+                }
+                if (!silent || wantedDownload) emit("检查更新失败：没拉到最新 Release", true)
                 return@launch
             }
-            _state.update { it.copy(updateChecking = false, updateInfo = release) }
-            if (GitHubApi.isNewerVersion(release.version, _state.value.appVersion)) {
-                emit("发现新版本 ${release.tagName}")
+            val now = System.currentTimeMillis()
+            AppUpdateCenter.recordChecked(getApplication(), now)
+            val newer = GitHubApi.isNewerVersion(release.version, _state.value.appVersion)
+            _state.update {
+                it.copy(
+                    updateChecking = false,
+                    updateInfo = release,
+                    updateAvailable = newer,
+                    updateError = null,
+                    updateLastCheckedAt = now,
+                )
+            }
+            if (newer) {
+                notifyUpdateIfNeeded(release)
+                if (downloadIfNewer || updateDownloadRequested) {
+                    updateDownloadRequested = false
+                    downloadAppUpdate()
+                } else if (!silent) {
+                    emit("发现新版本 ${release.tagName}")
+                }
             } else {
-                emit("当前已经是最新版本（最新 ${release.tagName}）")
+                updateDownloadRequested = false
+                if (!silent) emit("当前已经是最新版本（最新 ${release.tagName}）")
             }
         }
+    }
+
+    /** 距上次检查超过 6 小时才在启动时静默查一次，避免每次切回应用都打接口。 */
+    private fun maybeAutoCheckAppUpdate() {
+        // 点更新通知冷启动时，快照还没读完就把请求挂起，等 API 节点就绪再拉 Release
+        if (updateDownloadRequested) {
+            checkAppUpdateInternal(silent = true, downloadIfNewer = true)
+            return
+        }
+        val app = getApplication<Application>()
+        if (!UpdatePolicy.shouldAutoCheck(AppUpdateCenter.lastCheckedAt(app), System.currentTimeMillis())) return
+        checkAppUpdateInternal(silent = true, downloadIfNewer = false)
+    }
+
+    private fun notifyUpdateIfNeeded(release: GitHubApi.AppUpdate) {
+        val app = getApplication<Application>()
+        if (!UpdatePolicy.shouldNotify(release.version, _state.value.appVersion, AppUpdateCenter.lastNotifiedVersion(app))) return
+        if (AppUpdateCenter.notifyAvailable(app, release)) {
+            AppUpdateCenter.markNotified(app, release.version)
+        }
+    }
+
+    /** 通知栏点击或授权通知权限后，补发当前已发现版本的通知。 */
+    fun onUpdateNotificationPermissionGranted() {
+        val u = _state.value.updateInfo ?: return
+        if (_state.value.updateAvailable) notifyUpdateIfNeeded(u)
+    }
+
+    /** 通知栏点进来：没有现成版本信息就静默拉一次，拉到新版本后直接进下载队列。 */
+    fun onUpdateNotificationDownload() {
+        val u = _state.value.updateInfo
+        if (u != null && GitHubApi.isNewerVersion(u.version, _state.value.appVersion)) {
+            downloadAppUpdate()
+            return
+        }
+        if (!snapshotReady) {
+            updateDownloadRequested = true
+            return
+        }
+        checkAppUpdateInternal(silent = true, downloadIfNewer = true)
     }
 
     /** 下载更新包走正常下载队列与校验，完成后自动交给系统安装器。 */

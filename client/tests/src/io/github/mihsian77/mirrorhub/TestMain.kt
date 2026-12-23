@@ -1481,6 +1481,40 @@ fun main() {
         }
     }
 
+    // 自动更新策略与反馈表单
+    check("update040.first", UpdatePolicy.shouldAutoCheck(null, 1_000L))
+    check("update040.throttle", !UpdatePolicy.shouldAutoCheck(1_000L, 1_000L + UpdatePolicy.AUTO_CHECK_INTERVAL_MS - 1))
+    check("update040.due", UpdatePolicy.shouldAutoCheck(1_000L, 1_000L + UpdatePolicy.AUTO_CHECK_INTERVAL_MS))
+    check("update040.clockback", !UpdatePolicy.shouldAutoCheck(2_000L, 1_000L))
+    check("update040.notify.new", UpdatePolicy.shouldNotify("0.5.0", "0.4.0", null))
+    check("update040.notify.dedupe", !UpdatePolicy.shouldNotify("0.5.0", "0.4.0", "v0.5.0"))
+    check("update040.notify.old", !UpdatePolicy.shouldNotify("0.4.0", "0.4.0", null))
+    eq("feedback.url.addhttps", "https://example.com", Feedback.normalizeNodeUrl("example.com/"))
+    eq("feedback.url.rejectHttp", null, Feedback.normalizeNodeUrl("http://example.com"))
+    eq("feedback.url.rejectAuth", null, Feedback.normalizeNodeUrl("https://user:pass@example.com"))
+    eq("feedback.url.rejectQuery", null, Feedback.normalizeNodeUrl("https://example.com/?a=1"))
+    val bugDraft = FeedbackDraft(
+        kind = Feedback.KIND_BUG, title = "下载中断", content = "切换 Wi-Fi 后任务没有继续",
+        appVersion = "0.4.0", appVersionCode = 6, androidApi = 34, abis = "arm64-v8a",
+    )
+    eq("feedback.bug.valid", null, Feedback.validate(bugDraft))
+    eq("feedback.bug.title", "[反馈] 下载中断", Feedback.effectiveTitle(bugDraft))
+    val nodeDraft = FeedbackDraft(
+        kind = Feedback.KIND_NODE, title = "", content = "支持 release 和 raw", nodeUrl = "cdn.example.com",
+        appVersion = "0.4.0",
+    )
+    eq("feedback.node.valid", null, Feedback.validate(nodeDraft))
+    eq("feedback.node.title", "[新节点] https://cdn.example.com", Feedback.effectiveTitle(nodeDraft))
+    eq("feedback.node.payloadUrl", "https://cdn.example.com", Feedback.toPayload(nodeDraft).nodeUrl)
+    check("feedback.node.body", Feedback.buildBody(nodeDraft).contains("https://cdn.example.com"))
+    eq("feedback.short", "正文至少写 5 个字，方便定位问题", Feedback.validate(bugDraft.copy(content = "卡")))
+    eq("feedback.badkind", "请选择反馈类型", Feedback.validate(bugDraft.copy(kind = "other")))
+    check("feedback.gh.url", Feedback.githubIssueUrl(bugDraft).startsWith("https://github.com/mihsian77/MirrorHub/issues/new?title="))
+    val cfg = Feedback.parseConfig("""{"relay_urls":["https://relay.example.com/","https://relay.example.com","http://bad.example.com"]}""")
+    eq("feedback.config.parse", listOf("https://relay.example.com/v1/feedback"), cfg?.relayUrls)
+    eq("feedback.config.full", "https://relay.example.com/v1/feedback", Feedback.endpointFor("https://relay.example.com/v1/feedback/"))
+    eq("feedback.config.bad", null, Feedback.parseConfig("""{"error":"nope"}"""))
+
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

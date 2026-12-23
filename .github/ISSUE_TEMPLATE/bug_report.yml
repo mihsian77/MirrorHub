@@ -1,0 +1,25 @@
+name: 问题反馈
+description: 报告使用中遇到的问题
+title: "[反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        应用内「设置 → 反馈与提交」可以直接匿名提交；在 GitHub 提交时需要登录自己的账号。
+  - type: textarea
+    id: detail
+    attributes:
+      label: 问题描述
+      description: 复现步骤、期望结果、实际结果
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 客户端版本
+      placeholder: 例如 0.4.0
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      placeholder: 例如 vivo / Android 14

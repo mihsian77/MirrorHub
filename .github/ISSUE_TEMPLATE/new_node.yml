@@ -1,0 +1,22 @@
+name: 提交新节点
+description: 推荐一个 GitHub 加速节点
+title: "[新节点] "
+body:
+  - type: input
+    id: node
+    attributes:
+      label: 节点地址
+      placeholder: https://example.com
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: 支持的能力与使用限制
+      description: 例如支持 release / raw / api，是否有流量或频率限制
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: 节点来源或维护方式（可选）

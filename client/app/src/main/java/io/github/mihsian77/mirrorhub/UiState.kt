@@ -236,6 +236,11 @@ data class UiState(
     val searchActive: Boolean = false,
     val searchRepos: List<GitHubApi.RepoItem> = emptyList(),
     val searchUsers: List<GitHubApi.UserProfile> = emptyList(),
+    val searchReposPage: Int = 1,
+    val searchUsersPage: Int = 1,
+    val searchReposHasMore: Boolean = false,
+    val searchUsersHasMore: Boolean = false,
+    val searchLoadingMore: Boolean = false,
     val searchError: String? = null,
     val searchLanguage: String? = null,
     val searchSort: String = SEARCH_SORT_BEST,
@@ -290,6 +295,21 @@ data class UiState(
     val updateChecking: Boolean = false,
     val updateInfo: GitHubApi.AppUpdate? = null,
     val updateError: String? = null,
+    val updateAvailable: Boolean = false,
+    val updateLastCheckedAt: Long? = null,
+    /** 反馈与节点提交表单 */
+    val feedbackRelayUrls: List<String> = emptyList(),
+    val feedbackConfigLoaded: Boolean = false,
+    val feedbackConfigLoading: Boolean = false,
+    val feedbackKind: String = Feedback.KIND_BUG,
+    val feedbackTitle: String = "",
+    val feedbackContent: String = "",
+    val feedbackNodeUrl: String = "",
+    val feedbackContact: String = "",
+    val feedbackSending: Boolean = false,
+    val feedbackSubmitted: Boolean = false,
+    val feedbackResultUrl: String? = null,
+    val feedbackError: String? = null,
 )
 
 /** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */

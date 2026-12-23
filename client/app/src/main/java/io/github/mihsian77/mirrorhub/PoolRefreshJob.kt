@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -145,15 +146,26 @@ class PoolRefreshJobService : JobService() {
             var result = "完成"
             try {
                 result = refreshIfStale(applicationContext)
+            } catch (e: CancellationException) {
+                return@launch
             } catch (e: Exception) {
                 retry = true
                 result = "失败：${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim()
                 Log.w("MirrorHubJob", "refresh job failed", e)
-            } finally {
-                val next = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(PoolRefreshScheduler.INTERVAL_HOURS)
-                PoolRefreshScheduler.recordRun(applicationContext, result, next)
-                jobFinished(params, retry)
             }
+            // 更新检查独立于快照任务：快照失败也继续查一次，查更新失败不影响快照结果
+            val updateNotified = try {
+                AppUpdateCenter.checkInBackground(applicationContext)
+            } catch (e: CancellationException) {
+                return@launch
+            } catch (e: Exception) {
+                Log.w("MirrorHubJob", "update check failed", e)
+                false
+            }
+            if (updateNotified) result = "$result；已通知新版本"
+            val next = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(PoolRefreshScheduler.INTERVAL_HOURS)
+            PoolRefreshScheduler.recordRun(applicationContext, result, next)
+            jobFinished(params, retry)
         }
         return true
     }

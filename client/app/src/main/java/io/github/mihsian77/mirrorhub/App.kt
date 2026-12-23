@@ -130,6 +130,12 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
             })
         }
         item { HomeHealthBar(state, vm) }
+        if (state.updateAvailable) {
+            state.updateInfo?.let { update ->
+                item { Spacer(Modifier.height(8.dp)) }
+                item { UpdateBannerCard(update, state, vm) }
+            }
+        }
         item { Spacer(Modifier.height(8.dp)) }
         item {
             LedgerSectionLabel(
@@ -197,6 +203,50 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
                 lineHeight = 16.sp,
             )
         }
+        item {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LedgerLink("反馈 / 提交节点 ↗", onClick = vm::openFeedback)
+                LedgerLink("设置 / 关于", color = p.muted, onClick = vm::openSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBannerCard(update: GitHubApi.AppUpdate, state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val version = GitHubApi.normalizeVersion(update.version)
+    val downloading = state.downloading && state.downloadQueue.any { it.url == update.downloadUrl && it.status == "running" }
+    LedgerCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("发现新版本 v$version", color = p.blue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${update.assetName} · ${fmtBytes(update.assetSize)}" +
+                        if (!update.digest.isNullOrBlank()) " · 带 SHA-256 摘要" else " · 无发布摘要",
+                    color = p.muted,
+                    fontFamily = LedgerMono,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
+            }
+            LedgerLink("详情", color = p.muted, onClick = vm::openSettingsAbout)
+        }
+        Spacer(Modifier.height(6.dp))
+        LedgerButton(
+            text = if (downloading) "更新包下载中…" else "加速下载并安装",
+            onClick = vm::downloadAppUpdate,
+            enabled = !downloading,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "走当前镜像节点和下载队列，完成后核对 SHA-256 并拉起系统安装器。",
+            color = p.muted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
     }
 }
 
@@ -430,6 +480,19 @@ private fun SearchSection(state: UiState, vm: MainViewModel) {
                     showFullName = true,
                 )
             }
+            if (state.searchLoadingMore || state.searchReposHasMore) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (state.searchLoadingMore) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CircularProgressIndicator(Modifier.size(14.dp), color = p.text, strokeWidth = 2.dp)
+                            Text("加载中…", color = p.muted, fontSize = 11.sp)
+                        }
+                    } else {
+                        LedgerLink("加载更多仓库", onClick = vm::loadMoreSearch)
+                    }
+                }
+            }
         }
         if (!state.searching && state.searchTab == "users") {
             if (!state.searching && state.searchError == null && state.searchUsers.isEmpty()) {
@@ -448,6 +511,19 @@ private fun SearchSection(state: UiState, vm: MainViewModel) {
                     LedgerLink("看仓库 →", onClick = { vm.openAuthor(user.login) })
                 }
                 if (index < state.searchUsers.lastIndex) LedgerDivider()
+            }
+            if (state.searchLoadingMore || state.searchUsersHasMore) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (state.searchLoadingMore) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CircularProgressIndicator(Modifier.size(14.dp), color = p.text, strokeWidth = 2.dp)
+                            Text("加载中…", color = p.muted, fontSize = 11.sp)
+                        }
+                    } else {
+                        LedgerLink("加载更多作者", onClick = vm::loadMoreSearch)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -1376,6 +1452,12 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackbar
                         modifier = Modifier.weight(1f),
                         onClick = { vm.setSettingsTab("data") },
                     )
+                    LedgerChip(
+                        label = "反馈与提交",
+                        selected = state.settingsTab == "feedback",
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setSettingsTab("feedback") },
+                    )
                 }
             }
             item { Spacer(Modifier.height(10.dp)) }
@@ -1426,7 +1508,7 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackbar
                 item { LedgerSectionLabel("02", "隐私口径") }
                 item {
                     LedgerCard {
-                        SettingsNote("不建账号、不做统计、不上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。")
+                        SettingsNote("不建账号、不做统计、不自动上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。只有你主动提交反馈时，才会把表单内容和版本 / API / ABI 发给匿名中继或 GitHub。")
                         SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
@@ -1446,6 +1528,8 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackbar
                 item { Spacer(Modifier.height(12.dp)) }
                 item { LedgerSectionLabel("04", "应用更新") }
                 item { AppUpdateSection(state, vm) }
+            } else if (state.settingsTab == "feedback") {
+                item { FeedbackTabContent(state, vm) }
             } else {
                 item { LedgerSectionLabel("01", "本机数据与缓存") }
                 item {
@@ -1863,6 +1947,129 @@ private fun TokenSection(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
+private fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val clipboard = LocalClipboardManager.current
+    val isNode = state.feedbackKind == Feedback.KIND_NODE
+    val relayReady = state.feedbackRelayUrls.isNotEmpty()
+    val statusText = when {
+        state.feedbackConfigLoading -> "正在读取匿名提交通道配置…"
+        relayReady -> "匿名提交通道已就绪：不需要登录，不附带账号或设备标识"
+        state.feedbackConfigLoaded -> "匿名中继尚未配置；可先用下面的复制、系统分享或 GitHub 提交"
+        else -> "正在等待匿名提交通道配置，也可以直接使用下面的兜底方式"
+    }
+    Column {
+        LedgerSectionLabel("01", "反馈与节点提交")
+        LedgerCard {
+            SettingsNote("不用登录 GitHub。匿名直发走仓库配置的中继服务；中继没配置或连不上时，内容还在，可以复制或调起系统分享。")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LedgerChip(
+                    label = "问题反馈",
+                    selected = !isNode,
+                    modifier = Modifier.weight(1f),
+                    onClick = { vm.onFeedbackKindChange(Feedback.KIND_BUG) },
+                )
+                LedgerChip(
+                    label = "新节点",
+                    selected = isNode,
+                    modifier = Modifier.weight(1f),
+                    onClick = { vm.onFeedbackKindChange(Feedback.KIND_NODE) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            LedgerTextField(
+                value = state.feedbackTitle,
+                onValueChange = vm::onFeedbackTitleChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = if (isNode) "标题（可选，默认用节点地址）" else "标题，例如：下载中断后无法续传",
+            )
+            if (isNode) {
+                Spacer(Modifier.height(6.dp))
+                LedgerTextField(
+                    value = state.feedbackNodeUrl,
+                    onValueChange = vm::onFeedbackNodeUrlChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "https://example.com",
+                    mono = true,
+                )
+                Text(
+                    "只接受 https 地址，不要带账号密码、查询串或锚点。",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            LedgerTextField(
+                value = state.feedbackContent,
+                onValueChange = vm::onFeedbackContentChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = if (isNode) "节点支持哪些能力（release / raw / api），有没有使用限制" else "复现步骤、期望结果、实际结果，越具体越好",
+                singleLine = false,
+                maxLines = 8,
+            )
+            Spacer(Modifier.height(6.dp))
+            LedgerTextField(
+                value = state.feedbackContact,
+                onValueChange = vm::onFeedbackContactChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "联系方式（可选，邮箱或主页，方便回访）",
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                statusText,
+                color = if (relayReady) p.green else p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                LedgerLink("复制内容", onClick = {
+                    clipboard.setText(AnnotatedString(vm.feedbackShareText()))
+                    vm.message("反馈内容已复制")
+                })
+                LedgerLink("系统分享", onClick = { vm.shareText(vm.feedbackShareText()) })
+                LedgerLink("GitHub 提交 ↗", color = p.muted, onClick = { vm.openInBrowser(vm.feedbackIssueUrl()) })
+            }
+            state.feedbackError?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = p.red, fontSize = 10.sp, lineHeight = 14.sp)
+            }
+            if (state.feedbackSubmitted) {
+                Spacer(Modifier.height(6.dp))
+                Text("已匿名提交，维护者会在仓库 Issue 里处理。", color = p.green, fontSize = 11.sp, lineHeight = 15.sp)
+                state.feedbackResultUrl?.takeIf { it.startsWith("https://") }?.let { url ->
+                    Spacer(Modifier.height(2.dp))
+                    LedgerLink("查看提交结果 ↗", onClick = { vm.openInBrowser(url) })
+                }
+                Spacer(Modifier.height(2.dp))
+                LedgerLink("再写一条", color = p.muted, onClick = vm::resetFeedbackForm)
+            } else {
+                Spacer(Modifier.height(6.dp))
+                LedgerButton(
+                    text = when {
+                        state.feedbackSending -> "提交中…"
+                        isNode -> if (relayReady) "匿名提交新节点" else "提交新节点"
+                        else -> if (relayReady) "匿名提交反馈" else "提交反馈"
+                    },
+                    onClick = vm::submitFeedback,
+                    enabled = !state.feedbackSending,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "提交只附带当前版本、Android API 和 ABI，用于定位问题；不读取通讯录、不采集设备标识，也不上传日志。",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     val update = state.updateInfo
@@ -1880,7 +2087,7 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
                 Text(
                     when {
                         state.updateChecking -> "正在检查最新 Release…"
-                        update == null -> "从 GitHub Release 检查正式更新包"
+                        update == null -> "启动静默检查 + 后台每 12 小时检查 GitHub Release"
                         newer -> "发现新版本 ${update.tagName}"
                         else -> "当前已是最新版本（最新 ${update.tagName}）"
                     },
@@ -1888,6 +2095,14 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                 )
+                state.updateLastCheckedAt?.let {
+                    Text(
+                        "上次检查：${fmtTime(it)} · 发现新版本会发通知，点击进入加速下载",
+                        color = p.muted,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
             }
             LedgerLink(
                 if (state.updateChecking) "检查中…" else "检查更新",
