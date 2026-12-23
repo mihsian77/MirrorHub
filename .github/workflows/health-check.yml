@@ -65,27 +65,31 @@ jobs:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
         run: python3 scripts/notify_feishu.py
 
-      - name: 6b. 失败告警
-        if: failure()
-        env:
-          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
-        run: python3 scripts/notify_feishu.py --failure "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-
       - name: 7. 提交更新
+        shell: bash
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
             echo "无变化，跳过提交"
-          else
-            git commit -m "chore: 自动健康检查 - $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            # 巡检数据每轮可再生，远端手改不可再生：冲突保留远端版本，本轮数据下轮重算
-            git pull --no-rebase -X theirs origin main || echo "warn: 合并异常，保留本地提交下轮重试"
-            git push || echo "warn: push 失败，保留本地提交下轮重试"
+            exit 0
           fi
+          git commit -m "chore: 自动健康检查 - $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          # 巡检数据每轮可再生，远端手改不可再生：冲突保留远端版本，本轮数据下轮重算
+          # 合并或 push 失败必须让步骤失败，否则 Actions 显示成功但数据实际停留在旧快照
+          git pull --no-rebase -X theirs origin main
+          git push origin HEAD:main
 
       - name: 8. 清理旧工作流记录（按 workflow 各留最近若干次，便于回溯断流）
+        if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/cleanup_workflow_runs.py "${{ github.repository }}" "$GITHUB_TOKEN" "${{ github.run_id }}" --keep-per-workflow 10
+
+      - name: 失败告警
+        if: failure()
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+        run: python3 scripts/notify_feishu.py --failure "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

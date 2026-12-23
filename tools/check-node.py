@@ -14,7 +14,6 @@
 import argparse
 import json
 import re
-import ssl
 import sys
 import time
 import urllib.error
@@ -32,16 +31,12 @@ RELEASE_REQUIRE = "gh_2.0.0_linux_amd64.tar.gz"
 RELEASE_MAX = 65536
 HASH_LINE = re.compile(r"^[0-9a-f]{64}\s+\S+")
 
-ctx = ssl.create_default_context()
-ctx.check_hostname = False
-ctx.verify_mode = ssl.CERT_NONE
-
-
+# 使用系统默认 TLS 校验，避免把伪造内容当成有效节点
 def fetch(url, timeout, limit):
     t0 = time.time()
     req = urllib.request.Request(url, headers={"User-Agent": "MirrorHub-check/1"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read(limit)
             return r.status, body, int((time.time() - t0) * 1000), None
     except urllib.error.HTTPError as e:

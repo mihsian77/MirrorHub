@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
 from layout import data_path
-from allowlist import load_blocked_domains, is_blocked_node
+from allowlist import load_allowed_apex, load_blocked_domains, is_allowed_node, is_blocked_node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODES_FILE = data_path("nodes.json")
@@ -24,36 +24,49 @@ def main():
     graveyard = load_json(GRAVEYARD_FILE, {"nodes": []})
 
     blocked_domains = load_blocked_domains()
+    allowed_apex = load_allowed_apex()
 
-    # 展平所有节点（opt-out 黑名单里的节点不出现在任何榜单/统计里）
+    # 展平节点：黑名单 opt-out、白名单域名外的节点不进入公开榜单/统计，
+    # 与 mirrors.json / active-nodes.json / 签名清单保持同一口径
     all_nodes = {}
     for cat_name, cat in config["categories"].items():
         for n in cat["nodes"]:
             if is_blocked_node(n, blocked_domains):
                 continue
+            if allowed_apex and not is_allowed_node(n, allowed_apex):
+                continue
             all_nodes[n["id"]] = (cat_name, n)
 
-    # 在线节点按延迟排序
+    # 在线且通过内容校验的节点按延迟排序；按域名去重，与 mirrors.json 对齐
     online = []
+    seen_domains = set()
     for nid, e in status["nodes"].items():
-        if e["status"] == "online" and nid in all_nodes:
-            cat, n = all_nodes[nid]
-            lat = e.get("avg_latency_ms") or e.get("latency_ms") or 99999
-            online.append((lat, n["name"], n["url"], cat, e.get("bandwidth_mbps")))
+        if e["status"] != "online" or not e.get("verified") or nid not in all_nodes:
+            continue
+        cat, n = all_nodes[nid]
+        domain = n["url"].replace("https://", "").replace("http://", "").rstrip("/")
+        if domain in seen_domains:
+            continue
+        seen_domains.add(domain)
+        lat = e.get("avg_latency_ms") or e.get("latency_ms") or 99999
+        online.append((lat, n["name"], n["url"], cat, e.get("bandwidth_mbps")))
     online.sort()
 
-    # 不稳定节点
+    # 不稳定节点（同样只看公开白名单候选）
     unstable = []
     for nid, e in status["nodes"].items():
         if e["status"] == "unstable" and nid in all_nodes:
             cat, n = all_nodes[nid]
             unstable.append((nid, n["name"], e.get("consecutive_failures", 0)))
 
-    # 分类统计（同样排除黑名单节点）
+    # 分类统计（与公开榜单同口径）
     cat_counts = {
-        cat: sum(1 for n in data["nodes"] if not is_blocked_node(n, blocked_domains))
+        cat: sum(1 for n in data["nodes"]
+                 if not is_blocked_node(n, blocked_domains)
+                 and (not allowed_apex or is_allowed_node(n, allowed_apex)))
         for cat, data in config["categories"].items()
     }
+    public_total = sum(cat_counts.values())
     cat_labels = {
         "universal_proxy": "通用代理",
         "web_mirror": "网页镜像",
@@ -122,11 +135,11 @@ def main():
 
 > 🌐 网页版可以贴链接直接生成加速地址、看节点看板、按仓库拉近期产物：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **{checked_at}**，定时刷新。当前 ✅ **{summary.get('verified', summary.get('online', 0))}** 通过校验 / ⚠️ **{summary.get('unstable', 0)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。页面会提示数据是否已经陈旧。
+> 📊 数据自动更新于 **{checked_at}**，定时刷新。当前公开榜单 ✅ **{len(online)}** 个节点通过校验 / ⚠️ **{len(unstable)}** 不稳定 / ⚰️ **{len(graveyard['nodes'])}** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
-- **{config['total_nodes']} 个节点**，{len(cat_counts)} 大分类，榜单内节点均通过内容校验
+- **{public_total} 个白名单候选节点**，{len(cat_counts)} 大分类；只有通过内容校验的节点进入公开榜单
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
@@ -137,6 +150,8 @@ def main():
 
 ## 在线节点排行（按延迟）
 
+> 仅展示白名单域名内、通过内容校验的节点；仅做网页浏览、未做内容校验的网页镜像不进入榜单。
+
 | # | 延迟 | 名称 | 带宽 | 地址 | 分类 |
 |---|------|------|------|------|
 {online_table}
@@ -145,7 +160,7 @@ def main():
 
 | 分类 | 数量 | 用途 |
 |------|------|------|
-{cat_table}| **合计** | **{config['total_nodes']}** | |
+{cat_table}| **合计** | **{public_total}** | |
 
 已失效节点历史档案见 [graveyard.json](graveyard.json)（{len(graveyard['nodes'])} 个）。
 
@@ -245,12 +260,13 @@ Android 界面还没接，现阶段可以直接当命令行工具用，编译方
 
 数据文件读写位于 `data/github/`，根目录同名 JSON 是 v1 兼容副本，供旧客户端和 Pages 继续读取。目录约定见 [docs/repo-layout.md](docs/repo-layout.md)。
 
-## 提交新节点
+## 提交新节点与反馈
 
-发现了新的 GitHub 加速节点？欢迎提交！
+发现了新的 GitHub 加速节点，或者使用中遇到问题，可以在客户端里填写提交：
 
-1. 提 Issue：标题 `[新节点] https://xxx.com`，描述节点支持的功能
-2. 或直接提 PR：在 `data/github/nodes.json` 对应分类中添加节点，字段格式见 [docs/node-format.md](docs/node-format.md)
+- 打开 MirrorHub「设置 → 反馈与提交」，选择「问题反馈」或「新节点」，首页底部也有快捷入口。
+- 匿名直发需要中继服务把内容转成仓库 Issue，地址配置在根目录 `feedback.json`，部署方法见 [docs/feedback-relay.md](docs/feedback-relay.md)。当前仓库尚未配置中继，应用会提示通道未配置，并保留表单内容，可复制、调用系统分享或打开 GitHub 预填页面（需要自己的 GitHub 账号）；后续部署中继并填写地址后生效，无需重新安装应用。
+- 也可以手动提 Issue（模板已提供）或直接提 PR：在 `data/github/nodes.json` 对应分类中添加节点，字段格式见 [docs/node-format.md](docs/node-format.md)。
 
 新节点会先进入 `pending.json`，经过一次自动测速成功后自动加入正式列表。
 

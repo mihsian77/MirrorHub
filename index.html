@@ -296,6 +296,30 @@
 
   const $ = id => document.getElementById(id);
 
+  function esc(value){
+    return String(value == null ? '' : value)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  }
+
+  function safeHref(raw){
+    try{
+      const u = new URL(String(raw || ''));
+      if(u.protocol === 'https:' && (u.hostname === 'github.com' || u.hostname === 'raw.githubusercontent.com')) {
+        return u.href;
+      }
+    }catch(_){}
+    return '';
+  }
+
+  function apiError(json){
+    return !!(json && !Array.isArray(json) && typeof json === 'object' &&
+      (typeof json.message === 'string' || typeof json.documentation_url === 'string'));
+  }
+
   function fmtTime(s){
     if(!s || s === '未知') return '未知';
     const d = new Date(s);
@@ -372,18 +396,19 @@
       return;
     }
     // 条宽按本次最慢一条归一，同一屏内相对快慢看得出来；延迟缺失的条不画
-    const maxLat = Math.max.apply(null, nodes.map(n => n.latency_ms || 0)) || 1;
+    const maxLat = Math.max.apply(null, nodes.map(n => Number(n.latency_ms) || 0)) || 1;
     list.innerHTML = nodes.map((n, i) => {
       const caps = CAP_ORDER.filter(c => (n.capabilities||[]).includes(c))
         .map(c => '<span class="tag '+c+'">'+c+'</span>').join('');
-      const bw = n.bandwidth_mbps ? ' · ' + n.bandwidth_mbps.toFixed(2) + ' MB/s' : '';
-      const lat = n.latency_ms || 0;
+      const bw = (typeof n.bandwidth_mbps === 'number' && isFinite(n.bandwidth_mbps)) ? ' · ' + n.bandwidth_mbps.toFixed(2) + ' MB/s' : '';
+      const lat = Number(n.latency_ms) || 0;
       const pct = lat ? Math.min(100, Math.round(14 + lat / maxLat * 86)) : 0;
       const medal = i < 3 ? ' ' + MEDALS[i] : '';
+      const domain = esc(n.domain);
       return '<div class="node">' +
         '<span class="rank'+medal+'">'+(i+1)+'</span>' +
-        '<div><div class="nm" title="'+n.domain+'">'+n.domain+'</div>' +
-          '<div class="meta"><span class="cat">'+catLabel(n.category)+bw+'</span>'+(caps||'<span class="tag muted">未测</span>')+'</div></div>' +
+        '<div><div class="nm" title="'+domain+'">'+domain+'</div>' +
+          '<div class="meta"><span class="cat">'+esc(catLabel(n.category))+'</span>'+bw+(caps||'<span class="tag muted">未测</span>')+'</div></div>' +
         '<div class="lat"><b>'+(lat ? lat : '—')+(lat ? '<small>ms</small>' : '')+'</b>' +
           '<div class="bar"><i style="width:'+pct+'%"></i></div></div>' +
         '</div>';
@@ -481,29 +506,36 @@
     return picked;
   }
 
+  function outputHtml(info, list){
+    const capTag = '<span class="tag '+esc(info.cap)+'">'+esc(info.cap)+'</span>';
+    const parsed = capTag +
+      '<span>'+esc(info.owner+'/'+info.repo)+'</span>'+
+      (info.ref ? '<span class="tag muted">'+esc(info.ref)+'</span>' : '')+
+      (info.path ? '<span>'+esc(info.path)+'</span>' : '')+
+      (info.file ? '<span>'+esc(info.file)+'</span>' : '')+
+      (info.fromBlob ? '<span class="hint" style="margin:0">blob 地址已按 raw 处理</span>' : '');
+    if(!list.length){
+      return {parsed, output: '<div class="empty">没有节点支持 '+esc(info.cap)+' 能力，直接用官方地址吧。</div>'};
+    }
+    const output = list.map((it, i) =>
+      '<div class="out-item"><span class="idx">'+(i+1)+'</span>'+
+      '<code title="'+esc(it.url)+'">'+esc(it.url)+'</code>'+
+      '<span class="lat">'+(it.latency ? esc(it.latency)+'ms' : '—')+'</span>'+
+      '<button class="copy" data-url="'+esc(it.url)+'">复制</button></div>'
+    ).join('');
+    return {parsed, output};
+  }
+
   function renderOutput(info, list){
     const box = $('output');
     if(!info){
+      $('parsed').innerHTML = '';
       box.innerHTML = '<div class="empty">没认出这个链接。支持：Release 下载、raw 文件、blob 页面、仓库地址。</div>';
       return;
     }
-    const capTag = '<span class="tag '+info.cap+'">'+info.cap+'</span>';
-    $('parsed').innerHTML = capTag +
-      '<span>'+info.owner+'/'+info.repo+'</span>'+
-      (info.ref ? '<span class="tag muted">'+info.ref+'</span>' : '')+
-      (info.path ? '<span>'+info.path+'</span>' : '')+
-      (info.file ? '<span>'+info.file+'</span>' : '')+
-      (info.fromBlob ? '<span class="hint" style="margin:0">blob 地址已按 raw 处理</span>' : '');
-    if(!list.length){
-      box.innerHTML = '<div class="empty">没有节点支持 '+info.cap+' 能力，直接用官方地址吧。</div>';
-      return;
-    }
-    box.innerHTML = list.map((it, i) =>
-      '<div class="out-item"><span class="idx">'+(i+1)+'</span>'+
-      '<code title="'+it.url.replace(/"/g,'&quot;')+'">'+it.url.replace(/</g,'&lt;')+'</code>'+
-      '<span class="lat">'+(it.latency? it.latency+'ms':'—')+'</span>'+
-      '<button class="copy" data-url="'+it.url.replace(/"/g,'&quot;')+'">复制</button></div>'
-    ).join('');
+    const html = outputHtml(info, list);
+    $('parsed').innerHTML = html.parsed;
+    box.innerHTML = html.output;
   }
 
   // ---- 项目产物：经节点拉 GitHub API ----
@@ -538,14 +570,24 @@
     const tried = [];
     for(const n of apiNodes()){
       const r = await fetchWith(nodeBase(n) + '/https://api.github.com/' + path, API_TIMEOUT);
-      if(r.json) return {json: r.json, node: n};
+      if(r.json){
+        if(apiError(r.json)){
+          tried.push(n.domain + ':' + (r.json.status || 'api_error'));
+          continue;
+        }
+        return {json: r.json, node: n};
+      }
       // 404 可能是仓库真不存在，也可能只是这个节点有问题：先记下，换下一个
       tried.push(n.domain + ':' + (r.status || 'err'));
     }
     // 节点都不可用时直连兜底（受浏览器出口 IP 的 60 次/小时限制）
     const direct = await fetchWith('https://api.github.com/' + path, API_TIMEOUT);
-    if(direct.json) return {json: direct.json, node: null};
-    tried.push('直连:' + (direct.status || 'err'));
+    if(direct.json){
+      if(apiError(direct.json)) tried.push('直连:' + (direct.json.status || 'api_error'));
+      else return {json: direct.json, node: null};
+    }else{
+      tried.push('直连:' + (direct.status || 'err'));
+    }
     if(tried.length && tried.every(t => t.endsWith(':404'))) throw new Error('notfound');
     return {json: null, node: null, tried};
   }
@@ -576,34 +618,41 @@
     return p.length > 3 ? p : '';
   }
 
-  function renderReleases(owner, repo, releases, node){
-    const box = $('relList');
+  function releasesHtml(owner, repo, releases){
     if(!releases.length){
-      box.innerHTML = '<div class="empty">这个仓库没有 Release，或者都是 draft。</div>';
-      return;
+      return '<div class="empty">这个仓库没有 Release，或者都是 draft。</div>';
     }
-    box.innerHTML = releases.map((r, i) => {
-      const when = (r.published_at || '').slice(0,10);
-      const n = (r.assets||[]).length;
-      const names = (r.assets||[]).map(a => a.name);
+    return releases.map((r, i) => {
+      const when = String(r.published_at || '').slice(0,10);
+      const assetsList = Array.isArray(r.assets) ? r.assets : [];
+      const n = assetsList.length;
+      const names = assetsList.map(a => String(a.name || ''));
       const prefix = commonPrefix(names);
-      const assets = (r.assets||[]).map(a => {
-        const c = candidateFor(owner, repo, r.tag_name, a.name);
+      const assets = assetsList.map(a => {
+        const name = String(a.name || '');
+        const c = candidateFor(owner, repo, r.tag_name, name);
         const btn = c
-          ? '<button class="copy" data-label="复制加速" data-url="'+c.url.replace(/"/g,'&quot;')+'">复制加速</button>'
+          ? '<button class="copy" data-label="复制加速" data-url="'+esc(c.url)+'">复制加速</button>'
           : '<span class="sz">无可用节点</span>';
-        const src = '<a class="src" href="'+a.browser_download_url.replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">原始</a>';
-        const shown = prefix && a.name.length - prefix.length > 3 ? a.name.slice(prefix.length) : a.name;
-        return '<div class="asset"><span class="nm" title="'+a.name.replace(/"/g,'&quot;')+'">'+shown+'</span>'+
-               '<span class="sz">'+fmtSize(a.size)+'</span>'+btn+src+'</div>';
+        const href = safeHref(a.browser_download_url);
+        const src = href
+          ? '<a class="src" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">原始</a>'
+          : '';
+        const shown = prefix && name.length - prefix.length > 3 ? name.slice(prefix.length) : name;
+        return '<div class="asset"><span class="nm" title="'+esc(name)+'">'+esc(shown)+'</span>'+
+               '<span class="sz">'+esc(fmtSize(Number(a.size)))+'</span>'+btn+src+'</div>';
       }).join('');
       return '<div class="rel'+(i === 0 ? '' : ' collapsed')+'" data-open="'+(i === 0 ? '1' : '0')+'">'+
              '<div class="rel-head"><span class="caret">'+(i === 0 ? '▾' : '▸')+'</span>'+
-             '<span class="tagline">'+r.tag_name+'</span>'+
+             '<span class="tagline">'+esc(r.tag_name)+'</span>'+
              (r.prerelease ? '<span class="tag muted">pre</span>' : '')+
-             '<span class="meta">'+when+' · '+n+' 个附件</span></div>'+
+             '<span class="meta">'+esc(when)+' · '+n+' 个附件</span></div>'+
              '<div class="assets">'+(assets || '<div class="empty">该 Release 没有附件</div>')+'</div></div>';
     }).join('');
+  }
+
+  function renderReleases(owner, repo, releases, node){
+    $('relList').innerHTML = releasesHtml(owner, repo, releases);
   }
 
   async function loadReleases(){
@@ -614,12 +663,12 @@
     box.innerHTML = '';
     try{
       const res = await fetchApi('repos/' + repo.owner + '/' + repo.repo + '/releases?per_page=5');
-      if(!res.json){
-        st.textContent = '节点都失败了：' + res.tried.join(', ');
+      if(!Array.isArray(res.json)){
+        st.textContent = '节点返回异常数据：' + res.tried.join(', ');
         return;
       }
-      st.innerHTML = '<span class="tag api">api</span><span>'+repo.owner+'/'+repo.repo+' · 共 '+res.json.length+' 个 Release</span>'+
-                     (res.node ? '<span class="tag muted">经 '+res.node.domain+'</span>' : '');
+      st.innerHTML = '<span class="tag api">api</span><span>'+esc(repo.owner+'/'+repo.repo)+' · 共 '+res.json.length+' 个 Release</span>'+
+                     (res.node ? '<span class="tag muted">经 '+esc(res.node.domain)+'</span>' : '');
       renderReleases(repo.owner, repo.repo, res.json, res.node);
     }catch(e){
       if(e && e.message === 'notfound'){
@@ -632,6 +681,7 @@
   }
 
   // ---- 事件 ----
+  function init(){
   $('genBtn').addEventListener('click', function(){
     const info = parseGithubUrl($('urlInput').value);
     if(!info){ renderOutput(null, []); return; }
@@ -685,6 +735,15 @@
   });
   $('reloadBtn').addEventListener('click', function(){ showAll = false; load(); });
   load();
+  }
+
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__mirrorhub = {
+      esc, safeHref, apiError, parseGithubUrl, outputHtml, releasesHtml, fetchApi,
+      __setData: function(d){ data = d; },
+    };
+  }
+  if (typeof document !== 'undefined') init();
 })();
 </script>
 </body>

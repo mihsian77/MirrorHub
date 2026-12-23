@@ -9,7 +9,6 @@ import sys
 import time
 import urllib.request
 import urllib.error
-import ssl
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
@@ -55,10 +54,7 @@ MAX_WORKERS = 15
 # pending 存量可能上百，每轮全测会挤掉正式节点的测速预算；按入队时间先进先出，最老的优先
 MAX_PENDING_PER_RUN = 60
 
-# 忽略 SSL 证书错误（部分公益节点证书有问题）
-ctx = ssl.create_default_context()
-ctx.check_hostname = False
-ctx.verify_mode = ssl.CERT_NONE
+# 使用系统默认 TLS 校验：关闭证书校验会让中间人伪造样本内容把节点刷成 verified
 
 
 def build_test_urls(node: dict, category: str) -> list:
@@ -158,7 +154,7 @@ def _try_url(test_url: str, expect: dict = None) -> tuple:
             "User-Agent": "MirrorHub-HealthCheck/1.0",
             "Accept": "*/*"
         })
-        resp = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
+        resp = urllib.request.urlopen(req, timeout=TIMEOUT)
         body = resp.read(expect.get("max_len", VERIFY_BYTES) if expect else VERIFY_BYTES)
         elapsed = (time.time() - start) * 1000
         status = resp.status
@@ -235,7 +231,7 @@ def measure_bandwidth(proxy_url: str, category: str, template: str = None) -> fl
                 "User-Agent": "MirrorHub-HealthCheck/1.0",
                 "Accept": "*/*",
             })
-            resp = urllib.request.urlopen(req, timeout=BANDWIDTH_TIMEOUT, context=ctx)
+            resp = urllib.request.urlopen(req, timeout=BANDWIDTH_TIMEOUT)
             remaining = BANDWIDTH_MAX_BYTES - total_bytes
             while remaining > 0:
                 chunk = resp.read(min(65536, remaining))

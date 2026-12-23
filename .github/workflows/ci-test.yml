@@ -25,3 +25,5 @@ jobs:
         run: pip install pytest cryptography
       - name: 跑单元测试（纯离线，不碰网络）
         run: python3 -m pytest tests -q
+      - name: 网页版安全回归（Node VM，无浏览器依赖）
+        run: node tests/test_web.js
