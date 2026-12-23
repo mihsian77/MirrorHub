@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
-  "updated_at": "2026-12-22T13:32:40Z",
+  "updated_at": "2026-12-23T04:54:13Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -14,52 +14,52 @@
   "count": 8,
   "nodes": [
     {
-      "id": "v6-gh-proxy-org",
-      "url": "https://v6.gh-proxy.org",
+      "id": "hk-gh-proxy-org",
+      "url": "https://hk.gh-proxy.org",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 69
-    },
-    {
-      "id": "gp-871201-xyz",
-      "url": "https://gp.871201.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 120
-    },
-    {
-      "id": "github-880824-xyz",
-      "url": "https://github.880824.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 124
-    },
-    {
-      "id": "github-boringhex-top",
-      "url": "https://github.boringhex.top",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 125
+      "latency_ms": 65
     },
     {
       "id": "edgeone-gh-proxy-com",
       "url": "https://edgeone.gh-proxy.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 128
+      "latency_ms": 129
     },
     {
-      "id": "gh-404cafe-fun",
-      "url": "https://gh.404cafe.fun",
+      "id": "gp-871201-xyz",
+      "url": "https://gp.871201.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 130
+      "latency_ms": 132
+    },
+    {
+      "id": "github-880824-xyz",
+      "url": "https://github.880824.xyz",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 134
     },
     {
       "id": "github-ihnic-com",
       "url": "https://github.ihnic.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 131
+      "latency_ms": 138
+    },
+    {
+      "id": "github-boringhex-top",
+      "url": "https://github.boringhex.top",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 142
+    },
+    {
+      "id": "gh-404cafe-fun",
+      "url": "https://gh.404cafe.fun",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 143
     },
     {
       "id": "github-mlmle-cn",
       "url": "https://github.mlmle.cn",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 133
+      "latency_ms": 145
     }
   ]
 }
