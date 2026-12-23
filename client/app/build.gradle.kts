@@ -22,7 +22,7 @@ android {
         applicationId = "io.github.mihsian77.mirrorhub"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
+        versionCode = 5
         versionName = "0.3.1"
     }
 
