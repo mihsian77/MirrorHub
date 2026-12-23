@@ -2,6 +2,7 @@ package io.github.mihsian77.mirrorhub
 
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.system.exitProcess
 
 private var passed = 0
@@ -484,6 +485,8 @@ fun main() {
     eq("name.backslash", "a.zip", DownloadFiles.sanitize("dir\\a.zip"))
     eq("name.colon", "a_b.zip", DownloadFiles.sanitize("a:b.zip"))
     eq("name.blank", "download", DownloadFiles.sanitize("   "))
+    val longName = DownloadFiles.sanitize("a".repeat(180) + ".apk")
+    check("name.long.ext", longName.length <= 120 && longName.endsWith(".apk") && longName.startsWith("aaa"), longName)
     run {
         val dir = java.nio.file.Files.createTempDirectory("mh-dl").toFile()
         try {
@@ -645,6 +648,26 @@ fun main() {
     eq("search.users.count", 1, searchUsers?.items?.size)
     eq("search.users.login", "octocat", searchUsers?.items?.firstOrNull()?.login)
     eq("search.users.bad", null, GitHubApi.parseSearchUsers(json.parseToJsonElement("""[]""")))
+    val pagedSearch = GitHubApi.parseSearchRepos(
+        json.parseToJsonElement("""{"total_count":45,"items":[{"full_name":"a/b"}]}"""), page = 1, perPage = 20,
+    )
+    eq("search.repos.more", true, pagedSearch?.truncated)
+    val lastSearch = GitHubApi.parseSearchRepos(
+        json.parseToJsonElement("""{"total_count":45,"items":[{"full_name":"a/b"}]}"""), page = 3, perPage = 20,
+    )
+    eq("search.repos.last", false, lastSearch?.truncated)
+    val cappedSearch = GitHubApi.parseSearchRepos(
+        json.parseToJsonElement("""{"total_count":5000,"items":[{"full_name":"a/b"}]}"""), page = 10, perPage = 100,
+    )
+    eq("search.repos.cap", false, cappedSearch?.truncated)
+
+    // HTTP 响应体上限：不能把第三方镜像返回的超大内容整个读进内存
+    eq("http.limit.ok", "abc", HttpLimits.readText(java.io.ByteArrayInputStream("abc".toByteArray()), 3))
+    check(
+        "http.limit.over",
+        runCatching { HttpLimits.readText(java.io.ByteArrayInputStream("abcd".toByteArray()), 3) }
+            .exceptionOrNull() is HttpLimits.TooLargeException,
+    )
 
     // 测速失败但有旧延迟：排最后且延迟清空
 
@@ -1308,6 +1331,154 @@ fun main() {
         eq("api.update.draft", null, GitHubApi.parseAppUpdate(draftEl))
         val noApk = Json.parseToJsonElement("""{"draft":false,"tag_name":"v0.3.2","assets":[{"name":"src.tar.gz","size":1,"browser_download_url":"https://x/s"}]}""")
         eq("api.update.noapk", null, GitHubApi.parseAppUpdate(noApk))
+    }
+
+    // 0.4.0 回归：续传 Content-Range/短读校验、元数据写入失败、空间预检字节数、测速样本校验
+    run {
+        val dir = java.nio.file.Files.createTempDirectory("mirrorhub-040-test").toFile()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val hits = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        server.executor = pool
+        server.createContext("/") { ex ->
+            val path = ex.requestURI.path
+            hits.computeIfAbsent(path) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+            try {
+                when {
+                    path.contains("/short/") -> {
+                        // 声明 10 字节只写 4 字节并关闭，触发客户端短读检测
+                        ex.sendResponseHeaders(200, 10)
+                        ex.responseBody.use { it.write("hell".toByteArray()) }
+                        ex.close()
+                    }
+                    path.contains("/wrongrange/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val body = "hello".toByteArray()
+                        if (range != null) {
+                            ex.responseHeaders.add("Content-Range", "bytes 0-4/5")
+                            ex.sendResponseHeaders(206, body.size.toLong())
+                        } else {
+                            ex.sendResponseHeaders(200, body.size.toLong())
+                        }
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    path.contains("/partialrange/") -> {
+                        val body = "hel".toByteArray()
+                        ex.responseHeaders.add("Content-Range", "bytes 0-2/5")
+                        ex.sendResponseHeaders(206, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    path.contains("/malformed/") -> {
+                        val body = "hello".toByteArray()
+                        ex.sendResponseHeaders(206, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    path.contains("/unknownrange/") -> {
+                        val body = "hello".toByteArray()
+                        ex.responseHeaders.add("Content-Range", "bytes 0-4/*")
+                        ex.sendResponseHeaders(206, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    path.endsWith("/README") -> {
+                        val body = "Hello World!".toByteArray()
+                        ex.sendResponseHeaders(200, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    path.endsWith("/MAINTAINERS") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val len = (Regex("bytes=0-(\\d+)").find(range.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 1023) + 1
+                        val head = if (path.contains("/htmlspeed/")) "<html><body>blocked</body></html>" else "MAINTAINERS\n"
+                        val body = head.repeat((len + head.length - 1) / head.length).toByteArray().copyOf(len)
+                        if (path.contains("/statusspeed/")) {
+                            ex.sendResponseHeaders(200, body.size.toLong())
+                        } else {
+                            ex.responseHeaders.add("Content-Range", "bytes 0-${len - 1}/4096")
+                            ex.sendResponseHeaders(206, body.size.toLong())
+                        }
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    else -> {
+                        val body = "ok".toByteArray()
+                        ex.sendResponseHeaders(200, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        server.start()
+        val port = server.address.port
+        val rawOk = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/ok.txt")
+        fun cand(id: String, mode: String = id) = Candidate(id, "http://127.0.0.1:$port/$mode", "http://127.0.0.1:$port/$mode/{path}")
+        try {
+            // 206 起始偏移对不上：必须丢弃旧片段重下，不能把两个版本拼起来
+            val wrongRange = File(dir, "wrongrange.part")
+            wrongRange.writeText("he")
+            DownloadFiles.writeMeta(wrongRange, PartMeta(url = rawOk.original, totalBytes = 5L, etag = "\"e1\""))
+            val wrong = Downloader.download(rawOk, listOf(cand("wrongrange")), wrongRange, timeoutMs = 2000)
+            eq("dl040.wrongrange.ok", true, wrong.ok)
+            eq("dl040.wrongrange.content", "hello", wrongRange.readText())
+            check("dl040.wrongrange.hits", (hits["/wrongrange/ok.txt"]?.get() ?: 0) >= 2, "hits=${hits["/wrongrange/ok.txt"]?.get()}")
+
+            // 短读/截断：不能没有摘要就判成功
+            val shortDl = Downloader.download(rawOk, listOf(cand("short")), File(dir, "short.part"), timeoutMs = 2000)
+            eq("dl040.short.ok", false, shortDl.ok)
+            check("dl040.short.reason", shortDl.errors.isNotEmpty(), shortDl.errors.toString())
+
+            // 206 缺 Content-Range 或只给半段：不能按成功收尾
+            val malformed = Downloader.download(rawOk, listOf(cand("malformed")), File(dir, "malformed.part"), timeoutMs = 2000)
+            eq("dl040.malformed.ok", false, malformed.ok)
+            val partial = Downloader.download(rawOk, listOf(cand("partialrange")), File(dir, "partial.part"), timeoutMs = 2000)
+            eq("dl040.partial.ok", false, partial.ok)
+            check("dl040.partial.reason", partial.errors.any { it.contains("partial_content_range") }, partial.errors.toString())
+            val unknown = Downloader.download(rawOk, listOf(cand("unknownrange")), File(dir, "unknown.part"), timeoutMs = 2000)
+            eq("dl040.unknownrange.ok", false, unknown.ok)
+
+            // 测速样本校验：206+Content-Range+非 HTML 才计速
+            val probeBase = "http://127.0.0.1:$port"
+            val okProbe = kotlinx.coroutines.runBlocking {
+                Prober.probeAll(
+                    listOf(Candidate("ok", "$probeBase/ok", "$probeBase/ok/{path}")),
+                    timeoutMs = 1000, measureSpeed = true, speedBytes = 1024,
+                )
+            }.single()
+            check("probe040.ok", okProbe.ok && okProbe.speedError == null && okProbe.speedSampleBytes == 1024L, okProbe.toString())
+            val htmlProbe = kotlinx.coroutines.runBlocking {
+                Prober.probeAll(
+                    listOf(Candidate("htmlspeed", "$probeBase/htmlspeed", "$probeBase/htmlspeed/{path}")),
+                    timeoutMs = 1000, measureSpeed = true, speedBytes = 1024,
+                )
+            }.single()
+            eq("probe040.html", "content_mismatch", htmlProbe.speedError)
+            val statusProbe = kotlinx.coroutines.runBlocking {
+                Prober.probeAll(
+                    listOf(Candidate("statusspeed", "$probeBase/statusspeed", "$probeBase/statusspeed/{path}")),
+                    timeoutMs = 1000, measureSpeed = true, speedBytes = 1024,
+                )
+            }.single()
+            eq("probe040.status", "speed_bad_status", statusProbe.speedError)
+
+            // 预分配多连接 .part：空间预检应看分段 done 之和，不是文件长度
+            val prealloc = File(dir, "prealloc.part")
+            RandomAccessFile(prealloc, "rw").use { it.setLength(1000) }
+            DownloadFiles.writeMeta(
+                prealloc,
+                PartMeta(totalBytes = 1000, chunks = listOf(PartChunk(0, 499, 10), PartChunk(500, 999, 20))),
+            )
+            eq("files040.resumable", 30L, DownloadFiles.resumableBytes(prealloc))
+            check("files040.savechunks.fail", !DownloadFiles.saveChunks(File(dir, "missing.part"), listOf(PartChunk())))
+            val blocker = File(dir, "blocker").apply { writeText("x") }
+            check("files040.writemeta.fail", !DownloadFiles.writeMeta(File(blocker, "x.part"), PartMeta()))
+            val replacePart = File(dir, "replace.part").apply { writeText("x") }
+            DownloadFiles.writeMeta(replacePart, PartMeta(url = "u", totalBytes = 99L, etag = "\"old\""))
+            check("files040.replace", DownloadFiles.recordResponse(replacePart, null, null, replace = true))
+            val replaced = DownloadFiles.readMeta(replacePart)
+            check("files040.replace.cleared", replaced?.totalBytes == null && replaced?.etag == null, replaced.toString())
+        } finally {
+            server.stop(0)
+            pool.shutdownNow()
+            dir.deleteRecursively()
+        }
     }
 
     println("$passed passed, $failed failed")

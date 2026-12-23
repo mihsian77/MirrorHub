@@ -45,7 +45,17 @@ object DownloadFiles {
             .trim()
             .trimStart('.')
         val name = cleaned.ifBlank { "download" }
-        return if (name.length <= MAX_NAME) name else name.take(MAX_NAME)
+        if (name.length <= MAX_NAME) return name
+        // 截断时保住扩展名，否则系统安装器/打开方式会因后缀丢失拒绝文件
+        val dot = name.lastIndexOf('.')
+        if (dot > 0 && dot < name.length - 1) {
+            val ext = name.substring(dot)
+            if (ext.length <= 24) {
+                val keep = MAX_NAME - ext.length
+                if (keep > 0) return name.substring(0, keep).trimEnd() + ext
+            }
+        }
+        return name.take(MAX_NAME)
     }
 
     /** 正式文件名：目录里已经有同名文件就加 (1)、(2)，不覆盖旧下载；reserved 是队列里预留的名字 */
@@ -99,18 +109,18 @@ object DownloadFiles {
         metaJson.decodeFromString(PartMeta.serializer(), f.readText())
     }.getOrNull()
 
-    fun writeMeta(part: File, meta: PartMeta) {
-        runCatching {
-            val f = metaFile(part)
-            f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, "${f.name}.tmp")
-            tmp.writeText(metaJson.encodeToString(PartMeta.serializer(), meta))
-            if (!tmp.renameTo(f)) {
-                f.delete()
-                tmp.renameTo(f)
-            }
-        }
-    }
+    /** 写元数据；目录不可写、磁盘满或重命名失败都返回 false，调用方不能当成功。 */
+    fun writeMeta(part: File, meta: PartMeta): Boolean = runCatching {
+        val f = metaFile(part)
+        if (!f.parentFile.isDirectory && !f.parentFile.mkdirs() && !f.parentFile.isDirectory) return@runCatching false
+        val tmp = File(f.parentFile, "${f.name}.tmp")
+        if (tmp.exists()) tmp.delete()
+        tmp.writeText(metaJson.encodeToString(PartMeta.serializer(), meta))
+        if (f.exists()) f.delete()
+        val ok = tmp.renameTo(f)
+        if (!ok) tmp.delete()
+        ok
+    }.getOrDefault(false)
 
     /** 删掉半成品和它的元数据，校验不过、分块失败或用户移出暂停队列时用 */
     fun discardPart(part: File) {
@@ -153,8 +163,7 @@ object DownloadFiles {
     /** 保存多连接每段已写入字节数；元数据已被删除或还没建好时返回 false。 */
     fun saveChunks(part: File, chunks: List<PartChunk>): Boolean {
         val meta = readMeta(part) ?: return false
-        writeMeta(part, meta.copy(chunks = chunks))
-        return true
+        return writeMeta(part, meta.copy(chunks = chunks))
     }
 
     fun isCompatible(part: File, url: String, expectedSha256: String?): Boolean {
@@ -182,29 +191,30 @@ object DownloadFiles {
         return resume
     }
 
-    /** 响应头回来之后补全总大小和 ETag；元数据不存在时不做猜测 */
-    fun recordResponse(part: File, totalBytes: Long?, etag: String?) {
-        val meta = readMeta(part) ?: return
-        val nextTotal = totalBytes?.takeIf { it > 0 } ?: meta.totalBytes
-        val nextEtag = etag?.takeIf { it.isNotBlank() } ?: meta.etag
-        if (nextTotal == meta.totalBytes && nextEtag == meta.etag) return
-        writeMeta(part, meta.copy(totalBytes = nextTotal, etag = nextEtag))
+    /** 响应头回来之后补全总大小和 ETag；replace=true 用于 200/从 0 开始的新响应，清掉旧版本记录 */
+    fun recordResponse(part: File, totalBytes: Long?, etag: String?, replace: Boolean = false): Boolean {
+        val meta = readMeta(part) ?: return false
+        val nextTotal = if (replace) totalBytes?.takeIf { it > 0 } else totalBytes?.takeIf { it > 0 } ?: meta.totalBytes
+        val nextEtag = if (replace) etag?.takeIf { it.isNotBlank() } else etag?.takeIf { it.isNotBlank() } ?: meta.etag
+        if (!replace && nextTotal == meta.totalBytes && nextEtag == meta.etag) return true
+        return writeMeta(part, meta.copy(totalBytes = nextTotal, etag = nextEtag))
     }
 
     /** 追加续传前核对响应：总大小或 ETag 与 .part 记录不一致就不能拼 */
     fun canAppend(part: File, totalBytes: Long?, etag: String?): Boolean {
         if (!part.isFile) return false
         val meta = readMeta(part) ?: return false
+        val existing = part.length()
+        if (totalBytes != null && totalBytes > 0 && existing >= totalBytes) return false
         val oldTotal = meta.totalBytes
         if (oldTotal != null && oldTotal > 0 && totalBytes != null && totalBytes > 0 && oldTotal != totalBytes) return false
         val oldEtag = meta.etag?.takeIf { it.isNotBlank() }
         val newEtag = etag?.takeIf { it.isNotBlank() }
         if (oldEtag != null && newEtag != null && oldEtag != newEtag) return false
-        recordResponse(part, totalBytes, newEtag)
-        return true
+        return recordResponse(part, totalBytes, newEtag)
     }
 
-    /** 下完改名；renameTo 在同目录下是原子的，失败才退回复制；成功或收尾后删掉元数据 */
+    /** 下完改名；renameTo 在同目录下是原子的，失败才退回复制；复制失败清理目标，不留下半截正式文件 */
     fun finish(part: File, target: File): Boolean {
         if (!part.exists()) return false
         val ok = if (part.renameTo(target)) true else runCatching {
@@ -213,6 +223,7 @@ object DownloadFiles {
             target.exists()
         }.getOrDefault(false)
         if (ok) metaFile(part).delete()
+        else if (part.exists()) target.delete()
         return ok
     }
 }

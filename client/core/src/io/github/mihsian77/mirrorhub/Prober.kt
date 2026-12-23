@@ -137,19 +137,34 @@ object Prober {
         val link = runCatching { LinkBuilder.build(candidate.url, candidate.urlTemplate, target) }
             .getOrNull() ?: return base.copy(speedError = "build_failed")
         var conn: HttpURLConnection? = null
-        val start = System.nanoTime()
+        val startedAt = System.nanoTime()
         return try {
             conn = URL(link).openConnection() as HttpURLConnection
             conn.connectTimeout = timeoutMs
             conn.readTimeout = maxOf(timeoutMs * 3, 8_000)
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "MirrorHub-Client")
+            conn.setRequestProperty("Accept-Encoding", "identity")
             conn.setRequestProperty("Range", "bytes=0-${speedBytes - 1}")
             val code = conn.responseCode
-            if (code !in 200..299) {
-                return base.copy(speedError = "HTTP $code")
+            if (code != 206) {
+                return base.copy(speedError = "speed_bad_status")
+            }
+            val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+                .matchEntire(conn.getHeaderField("Content-Range").orEmpty().trim())
+                ?: return base.copy(speedError = "bad_content_range")
+            val rangeStart = range.groupValues[1].toLongOrNull()
+            val rangeEnd = range.groupValues[2].toLongOrNull()
+            val total = range.groupValues[3].toLongOrNull()
+            if (rangeStart != 0L || rangeEnd != speedBytes - 1L || total == null || total < speedBytes) {
+                return base.copy(speedError = "bad_content_range")
+            }
+            val contentType = conn.contentType.orEmpty().lowercase()
+            if ("text/html" in contentType || "application/xhtml" in contentType) {
+                return base.copy(speedError = "content_mismatch")
             }
             var read = 0L
+            val head = java.io.ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 val buf = ByteArray(32 * 1024)
                 while (read < speedBytes) {
@@ -157,13 +172,21 @@ object Prober {
                     val want = minOf(buf.size.toLong(), speedBytes - read).toInt()
                     val n = input.read(buf, 0, want)
                     if (n < 0) break
+                    if (head.size() < 512) head.write(buf, 0, minOf(n, 512 - head.size()))
                     read += n
                 }
             }
-            val elapsedNs = System.nanoTime() - start
+            val headText = head.toString("UTF-8").trimStart().lowercase()
+            val looksHtml = headText.startsWith("<!doctype") || headText.startsWith("<html") ||
+                headText.startsWith("<?xml") || headText.contains("<html") ||
+                headText.contains("<head") || headText.contains("<body")
+            if (looksHtml) {
+                return base.copy(speedError = "content_mismatch")
+            }
+            val elapsedNs = System.nanoTime() - startedAt
             if (read <= 0L || elapsedNs <= 0L) {
                 base.copy(speedError = "speed_sample_empty")
-            } else if (read < speedBytes / 4) {
+            } else if (read < speedBytes) {
                 base.copy(speedSampleBytes = read, speedError = "speed_sample_short")
             } else {
                 base.copy(

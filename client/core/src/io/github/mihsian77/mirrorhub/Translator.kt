@@ -112,7 +112,7 @@ object Translator {
             conn.setRequestProperty("User-Agent", "MirrorHub-Client")
             conn.setRequestProperty("Accept", "*/*")
             if (conn.responseCode !in 200..299) null
-            else conn.inputStream.bufferedReader().use { it.readText() }
+            else conn.inputStream.use { HttpLimits.readText(it, HttpLimits.MAX_TRANSLATION_BYTES) }
         } catch (_: Exception) {
             null
         } finally {

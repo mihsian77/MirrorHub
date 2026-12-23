@@ -54,9 +54,22 @@ object Downloader {
     const val DIRECT_ID = DownloadFailure.DIRECT_NODE_ID
 
     /** 节点看到的客户端标识，跟版本号走，避免一直报 0.1 */
-    const val USER_AGENT = "MirrorHub-Android/0.3.1"
+    const val USER_AGENT = "MirrorHub-Android/0.4.0"
 
     private data class RangeProbe(val total: Long?, val etag: String?)
+
+    private data class ContentRange(val start: Long, val end: Long, val total: Long?)
+
+    private fun parseContentRange(raw: String?): ContentRange? {
+        val match = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)").matchEntire(raw.orEmpty().trim()) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        if (end < start) return null
+        val totalText = match.groupValues[3]
+        val total = if (totalText == "*") null else (totalText.toLongOrNull() ?: return null)
+        if (total != null && (total <= 0 || end >= total)) return null
+        return ContentRange(start, end, total)
+    }
 
     /** 当前下载里所有活动连接，取消/分片失败时统一断开 */
     private class ActiveConnections(private val shouldCancel: (() -> Boolean)?) {
@@ -197,7 +210,10 @@ object Downloader {
                             if (probe != null) DownloadFiles.recordResponse(outFile, probe.total, probe.etag)
                             if (total != null && total >= MULTI_MIN_BYTES) {
                                 val chunks = buildChunks(total, parallel)
-                                DownloadFiles.saveChunks(outFile, chunks)
+                                if (!DownloadFiles.saveChunks(outFile, chunks)) {
+                                    DownloadFiles.discardPart(outFile)
+                                    throw IOException("meta_write_failed")
+                                }
                                 RandomAccessFile(outFile, "rw").use { it.setLength(total) }
                                 fetchMulti(
                                     link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
@@ -284,10 +300,12 @@ object Downloader {
             val code = conn.responseCode
             val etag = conn.getHeaderField("ETag")
             if (code == 206) {
-                val contentRange = conn.getHeaderField("Content-Range").orEmpty()
-                val total = Regex("bytes 0-0/(\\d+)").find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                val range = parseContentRange(conn.getHeaderField("Content-Range"))
                 conn.inputStream.use { it.read() }
-                return total?.takeIf { it > 0 }?.let { RangeProbe(it, etag) }
+                val total = range?.total
+                return if (range != null && range.start == 0L && range.end == 0L && total != null && total > 0) {
+                    RangeProbe(total, etag)
+                } else null
             }
             if (code in 200..299) return null
             if (code == 416) return null
@@ -337,9 +355,10 @@ object Downloader {
             synchronized(persistLock) {
                 if (!force && now - lastPersist < 500L) return
                 lastPersist = now
-                DownloadFiles.saveChunks(out, initialChunks.mapIndexed { index, chunk ->
+                val ok = DownloadFiles.saveChunks(out, initialChunks.mapIndexed { index, chunk ->
                     chunk.copy(done = progress.get(index))
                 })
+                if (!ok) throw IOException("meta_write_failed")
             }
         }
         val failure = AtomicReference<Throwable?>(null)
@@ -390,7 +409,7 @@ object Downloader {
             val cancelled = active.isCancelled() || (error is IOException && error.message == "cancelled")
             // 不管是主动取消还是节点/分片中途中止，都先把各分片真实写入量落盘。
             // 保留已完成分片让同节点重试或换节点接着下；只有 RestartNeeded / 最终长度不符才整份丢弃。
-            persist(true)
+            runCatching { persist(true) }
             if (cancelled) {
                 if (written.get() <= 0L) DownloadFiles.discardPart(out)
                 throw IOException("cancelled")
@@ -483,7 +502,7 @@ object Downloader {
             if (existing > 0) conn.setRequestProperty("Range", "bytes=$existing-")
 
             val code = conn.responseCode
-            val etag = conn.getHeaderField("ETag")
+            val etag = conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
             when {
                 code == 416 -> {
                     DownloadFiles.discardPart(out)
@@ -491,21 +510,59 @@ object Downloader {
                 }
                 code !in 200..299 -> throw IOException("HTTP $code")
             }
-
-            val append = code == 206 && existing > 0
             val length = conn.contentLengthLong
-            val total = if (length > 0) (if (append) existing + length else length) else null
-            if (append) {
-                // 续传前核对 .part 记录的来源大小/ETag；变了就整段重下，不能把两个版本拼在一起
-                if (!DownloadFiles.canAppend(out, total, etag)) {
+            val append: Boolean
+            val total: Long?
+            val expectedBytes: Long?
+            if (code == 206) {
+                val range = parseContentRange(conn.getHeaderField("Content-Range"))
+                if (range == null) {
+                    DownloadFiles.discardPart(out)
+                    throw IOException("bad_content_range")
+                }
+                if (range.start != existing) {
                     DownloadFiles.discardPart(out)
                     throw RestartNeeded()
                 }
+                val rangeTotal = range.total
+                if (rangeTotal == null) {
+                    // 不知道文件总大小就无法确认收到的这段是不是完整文件，宁可判失败重试
+                    DownloadFiles.discardPart(out)
+                    throw IOException("bad_content_range")
+                }
+                val rangeLength = range.end - range.start + 1
+                if (length >= 0 && length != rangeLength) {
+                    DownloadFiles.discardPart(out)
+                    throw IOException("bad_content_range")
+                }
+                if (range.end != rangeTotal - 1) {
+                    // 服务端只给了一段而非到文件末尾，保留已写部分，下一次从新偏移续传
+                    throw IOException("partial_content_range")
+                }
+                if (existing > 0) {
+                    // 续传前核对 .part 记录的来源大小/ETag；变了就整段重下，不能把两个版本拼在一起
+                    if (!DownloadFiles.canAppend(out, rangeTotal, etag)) {
+                        DownloadFiles.discardPart(out)
+                        throw RestartNeeded()
+                    }
+                    append = true
+                } else {
+                    out.delete()
+                    DownloadFiles.recordResponse(out, rangeTotal, etag, replace = true)
+                    append = false
+                }
+                total = rangeTotal
+                expectedBytes = rangeLength
             } else {
+                // 200 等完整响应：服务端忽略了 Range，必须丢掉旧片段从头写
                 out.delete()
-                DownloadFiles.recordResponse(out, total, etag)
+                total = length.takeIf { it >= 0 }
+                expectedBytes = total
+                DownloadFiles.recordResponse(out, total, etag, replace = true)
+                append = false
             }
-            var written = if (append) existing else 0L
+            val startOffset = if (append) existing else 0L
+            var received = 0L
 
             conn.inputStream.use { input ->
                 FileOutputStream(out, append).use { output ->
@@ -514,11 +571,15 @@ object Downloader {
                         val n = input.read(buf)
                         if (n < 0) break
                         output.write(buf, 0, n)
-                        written += n
-                        onProgress?.invoke(written, total)
+                        received += n
+                        onProgress?.invoke(startOffset + received, total)
                     }
                 }
             }
+            val finalLength = out.length()
+            if (expectedBytes != null && received != expectedBytes) throw IOException("short_read")
+            val expectedFinal = total ?: (startOffset + (expectedBytes ?: received))
+            if (finalLength != expectedFinal) throw IOException("size_mismatch")
         } finally {
             if (conn != null) active.detach(conn)
         }

@@ -18,6 +18,8 @@ object ProbeFailure {
         error == "ProtocolException" -> "节点不支持这个请求方式"
         error == "speed_sample_short" -> "测速样本不足，速度未计入"
         error == "speed_sample_empty" -> "测速样本为空，速度未计入"
+        error == "speed_bad_status" -> "测速响应不是 206，速度未计入"
+        error == "bad_content_range" -> "测速响应范围不对，速度未计入"
         error == "build_failed" -> "节点模板拼不出测速地址"
         error.startsWith("HTTP 401") || error.startsWith("HTTP 403") ->
             "$error：节点拒绝访问，多半不代理这个地址"

@@ -210,7 +210,9 @@ object GitHubApi {
             val limit = conn.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()
             val remaining = conn.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()
             if (code !in 200..299) return Raw(code, null, limit, remaining)
-            Raw(code, conn.inputStream.bufferedReader().use { it.readText() }, limit, remaining)
+            Raw(code, conn.inputStream.use { HttpLimits.readText(it, HttpLimits.MAX_API_BYTES) }, limit, remaining)
+        } catch (e: HttpLimits.TooLargeException) {
+            Raw(413, null)
         } catch (e: Exception) {
             Raw(0, null)
         } finally {
@@ -773,39 +775,52 @@ object GitHubApi {
     ): String? = releases(owner, repo, endpoints, token, perPage = 1, maxPages = 1)
         .items.firstOrNull()?.tagName
 
-    /** 按关键词搜仓库（名称、描述等），返回默认相关度排序的一页。 */
+    /** 按关键词搜仓库（名称、描述等），默认按相关度排序。 */
     fun searchRepos(
         query: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
         perPage: Int = 20,
+        page: Int = 1,
     ): Paged<RepoItem>? {
         val q = query.trim()
         if (q.isEmpty()) return null
-        val el = fetch("search/repositories?q=${enc(q)}&per_page=$perPage", endpoints, token) ?: return null
-        return parseSearchRepos(el)
+        val el = fetch("search/repositories?q=${enc(q)}&per_page=$perPage&page=${page.coerceAtLeast(1)}", endpoints, token) ?: return null
+        return parseSearchRepos(el, page, perPage)
     }
 
-    /** 按关键词搜作者，返回默认相关度排序的一页。 */
+    /** 按关键词搜作者，默认按相关度排序。 */
     fun searchUsers(
         query: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
         perPage: Int = 20,
+        page: Int = 1,
     ): Paged<UserProfile>? {
         val q = query.trim()
         if (q.isEmpty()) return null
-        val el = fetch("search/users?q=${enc(q)}&per_page=$perPage", endpoints, token) ?: return null
-        return parseSearchUsers(el)
+        val el = fetch("search/users?q=${enc(q)}&per_page=$perPage&page=${page.coerceAtLeast(1)}", endpoints, token) ?: return null
+        return parseSearchUsers(el, page, perPage)
     }
 
-    fun parseSearchRepos(el: JsonElement): Paged<RepoItem>? {
-        val items = runCatching { el.jsonObject["items"]?.jsonArray }.getOrNull() ?: return null
-        return Paged(items.mapNotNull { parseRepoItem(it) }, false)
+    private fun hasMoreSearch(root: JsonObject, itemCount: Int, page: Int, perPage: Int): Boolean {
+        val total = root["total_count"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+        if (total != null) {
+            val maxReachable = 1000L // GitHub Search API 只允许翻到前 1000 条
+            return page.toLong() * perPage < minOf(total, maxReachable)
+        }
+        return itemCount >= perPage
     }
 
-    fun parseSearchUsers(el: JsonElement): Paged<UserProfile>? {
-        val items = runCatching { el.jsonObject["items"]?.jsonArray }.getOrNull() ?: return null
+    fun parseSearchRepos(el: JsonElement, page: Int = 1, perPage: Int = 20): Paged<RepoItem>? {
+        val root = runCatching { el.jsonObject }.getOrNull() ?: return null
+        val items = runCatching { root["items"]?.jsonArray }.getOrNull() ?: return null
+        return Paged(items.mapNotNull { parseRepoItem(it) }, hasMoreSearch(root, items.size, page, perPage))
+    }
+
+    fun parseSearchUsers(el: JsonElement, page: Int = 1, perPage: Int = 20): Paged<UserProfile>? {
+        val root = runCatching { el.jsonObject }.getOrNull() ?: return null
+        val items = runCatching { root["items"]?.jsonArray }.getOrNull() ?: return null
         val users = items.mapNotNull { item ->
             val o = runCatching { item.jsonObject }.getOrNull() ?: return@mapNotNull null
             val login = o["login"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -815,7 +830,7 @@ object GitHubApi {
                 htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull,
             )
         }
-        return Paged(users, false)
+        return Paged(users, hasMoreSearch(root, items.size, page, perPage))
     }
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
