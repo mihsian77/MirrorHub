@@ -135,6 +135,27 @@ object GitHubApi {
         val releaseUrl: String? = null,
     )
 
+    /** Token 在线校验结果：只用于设置页展示登录名和当前额度，不落盘。 */
+    data class TokenCheck(
+        val ok: Boolean,
+        val login: String? = null,
+        val limit: Int? = null,
+        val remaining: Int? = null,
+        val message: String? = null,
+    )
+
+    /** 应用内更新检查用的最新 Release 摘要。 */
+    data class AppUpdate(
+        val tagName: String,
+        val version: String,
+        val notes: String?,
+        val assetName: String,
+        val assetSize: Long,
+        val downloadUrl: String,
+        val digest: String?,
+        val htmlUrl: String?,
+    )
+
     /** 从 mirrors.json 里挑出 capabilities 含 api 的节点，按延迟从快到慢。 */
     fun apiEndpoints(mirrors: Mirrors?): List<ApiEndpoint> {
         if (mirrors == null) return emptyList()
@@ -162,7 +183,12 @@ object GitHubApi {
     }
 
     /** 一次请求的结果：code 0 表示连不上，此时 text 为空 */
-    private class Raw(val code: Int, val text: String?)
+    private class Raw(
+        val code: Int,
+        val text: String?,
+        val limit: Int? = null,
+        val remaining: Int? = null,
+    )
 
     private fun getRaw(
         url: String,
@@ -181,8 +207,10 @@ object GitHubApi {
                 conn.setRequestProperty("Authorization", "Bearer $token")
             }
             val code = conn.responseCode
-            if (code !in 200..299) return Raw(code, null)
-            Raw(code, conn.inputStream.bufferedReader().use { it.readText() })
+            val limit = conn.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()
+            val remaining = conn.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()
+            if (code !in 200..299) return Raw(code, null, limit, remaining)
+            Raw(code, conn.inputStream.bufferedReader().use { it.readText() }, limit, remaining)
         } catch (e: Exception) {
             Raw(0, null)
         } finally {
@@ -413,6 +441,125 @@ object GitHubApi {
     ): RepoInfo? {
         val el = fetch("repos/${enc(owner)}/${enc(repo)}", endpoints, token) ?: return null
         return parseRepoInfo(el, "$owner/$repo")
+    }
+
+    /** 仓库 README 原文（GitHub API 返回 base64 content），截到 maxChars 减少页面负担。 */
+    fun readme(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        maxChars: Int = 6000,
+    ): String? {
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/readme", endpoints, token) ?: return null
+        return parseReadme(el, maxChars)
+    }
+
+    fun parseReadme(el: JsonElement, maxChars: Int = 6000): String? {
+        val o = runCatching { el.jsonObject }.getOrNull() ?: return null
+        if (o["encoding"]?.jsonPrimitive?.contentOrNull != "base64") return null
+        val raw = o["content"]?.jsonPrimitive?.contentOrNull ?: return null
+        val text = runCatching {
+            String(java.util.Base64.getMimeDecoder().decode(raw), Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        val clean = text.replace("\r\n", "\n").replace("\r", "\n").trim()
+        if (clean.isEmpty()) return null
+        val limit = maxChars.coerceAtLeast(200)
+        return if (clean.length <= limit) clean else clean.take(limit).trimEnd() + "\n\n…（README 较长，只显示前面部分）"
+    }
+
+    /** 用已保存/刚输入的 token 直连校验 /user，不经过任何第三方节点。 */
+    fun checkToken(token: String): TokenCheck {
+        val t = token.trim()
+        if (t.isEmpty()) return TokenCheck(false, message = "先输入或保存 token")
+        if (t.any { it.isWhitespace() }) return TokenCheck(false, message = "token 里不能有空格或换行")
+        val raw = getRaw("$API/user", t)
+        return parseTokenResult(raw.code, raw.text, raw.limit, raw.remaining)
+    }
+
+    fun parseTokenResult(code: Int, body: String?, limit: Int?, remaining: Int?): TokenCheck {
+        if (code !in 200..299) {
+            val message = when (code) {
+                401 -> "token 无效或已过期（401）"
+                403 -> "token 被拒绝（403）"
+                0 -> "直连 api.github.com 失败，检查网络后重试"
+                else -> "接口返回 HTTP $code"
+            }
+            return TokenCheck(false, message = message)
+        }
+        val login = runCatching {
+            json.parseToJsonElement(body.orEmpty()).jsonObject["login"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        return TokenCheck(true, login = login, limit = limit, remaining = remaining)
+    }
+
+    /** 应用内更新检查：取仓库最新正式 Release，优先匹配 mirrorhub-<version>.apk。 */
+    fun latestAppRelease(
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+    ): AppUpdate? = parseAppUpdate(fetch("repos/mihsian77/MirrorHub/releases/latest", endpoints, token))
+
+    fun parseAppUpdate(el: JsonElement?): AppUpdate? {
+        val o = runCatching { el?.jsonObject }.getOrNull() ?: return null
+        if (o["draft"]?.jsonPrimitive?.booleanOrNull == true) return null
+        val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
+        val version = normalizeVersion(tag)
+        val notes = o["body"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull
+        val assets = runCatching { o["assets"]?.jsonArray }.getOrNull().orEmpty()
+        val parsed = assets.mapNotNull { a ->
+            runCatching {
+                val ao = a.jsonObject
+                val name = ao["name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val url = ao["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                Triple(
+                    name,
+                    ao["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
+                    url,
+                ) to ao["digest"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }
+        val picked = parsed.firstOrNull { it.first.first == "mirrorhub-$version.apk" }
+            ?: parsed.firstOrNull { it.first.first.startsWith("mirrorhub-") && it.first.first.endsWith(".apk") }
+            ?: return null
+        return AppUpdate(
+            tagName = tag,
+            version = version,
+            notes = notes,
+            assetName = picked.first.first,
+            assetSize = picked.first.second,
+            downloadUrl = picked.first.third,
+            digest = picked.second,
+            htmlUrl = htmlUrl,
+        )
+    }
+
+    fun normalizeVersion(v: String): String = v.trim().removePrefix("v").removePrefix("V")
+
+    /** 比较语义化版本；数字段逐段比较，同数字时正式版高于带后缀的预发布版。 */
+    fun compareVersions(a: String, b: String): Int {
+        fun parts(v: String): Pair<List<Long>, String> {
+            val core = normalizeVersion(v).substringBefore('-').substringBefore('+')
+            val nums = core.split('.').map { it.toLongOrNull() ?: 0L }
+            val suffix = normalizeVersion(v).substringAfter('-', "").substringBefore('+')
+            return nums to suffix
+        }
+        val (an, asuf) = parts(a)
+        val (bn, bsuf) = parts(b)
+        for (i in 0 until maxOf(an.size, bn.size)) {
+            val x = an.getOrElse(i) { 0L }
+            val y = bn.getOrElse(i) { 0L }
+            if (x != y) return if (x > y) 1 else -1
+        }
+        if (asuf == bsuf) return 0
+        if (asuf.isEmpty()) return 1
+        if (bsuf.isEmpty()) return -1
+        return asuf.compareTo(bsuf)
+    }
+
+    fun isNewerVersion(latest: String?, current: String?): Boolean {
+        if (latest.isNullOrBlank() || current.isNullOrBlank()) return false
+        return compareVersions(latest, current) > 0
     }
 
     /** tag 的源码包地址，Release 没挂文件时的兜底下载。 */

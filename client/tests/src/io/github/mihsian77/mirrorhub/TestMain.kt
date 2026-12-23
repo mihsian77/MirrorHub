@@ -678,6 +678,26 @@ fun main() {
                         ex.sendResponseHeaders(200, b.size.toLong())
                         ex.responseBody.use { it.write(b) }
                     }
+                    path.contains("/halfbroken/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
+                        if (range != null && m != null) {
+                            val s = m.groupValues[1].toLong()
+                            val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
+                            val e = minOf(requestedEnd, big.size - 1L)
+                            if (s == 0L && s <= e) {
+                                val len = (e - s + 1).toInt()
+                                ex.responseHeaders.add("Content-Range", "bytes $s-$e/${big.size}")
+                                ex.sendResponseHeaders(206, len.toLong())
+                                ex.responseBody.use { it.write(big, 0, len) }
+                            } else {
+                                Thread.sleep(300)
+                                ex.sendResponseHeaders(500, -1)
+                            }
+                        } else {
+                            ex.sendResponseHeaders(500, -1)
+                        }
+                    }
                     path.contains("/rangedfail/") -> {
                         val range = ex.requestHeaders.getFirst("Range")
                         if (range == "bytes=0-0") {
@@ -931,6 +951,29 @@ fun main() {
                 failMulti.errors.toString(),
             )
             check("dl.multi.fallback.content", File(dir, "failmulti.bin").readBytes().contentEquals(big))
+
+            // 分块中途失败：保留已写入分片的 .part.meta，换节点后从断点续传完成
+            val halfPart = File(dir, "half.bin.part")
+            val halfFail = Downloader.download(
+                rawBig, listOf(cand("halfbroken")), halfPart,
+                timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
+            )
+            eq("dl.multi.keep.failed", false, halfFail.ok)
+            val keptBytes = DownloadFiles.resumableBytes(halfPart)
+            check("dl.multi.keep.bytes", keptBytes > 0L, "kept=$keptBytes")
+            check("dl.multi.keep.meta", DownloadFiles.readMeta(halfPart)?.chunks?.any { it.done > 0 } == true, "meta missing")
+            val halfResume = Downloader.download(
+                rawBig, listOf(cand("ranged")), halfPart,
+                timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
+            )
+            eq("dl.multi.keep.resume.ok", true, halfResume.ok)
+            check("dl.multi.keep.resume.content", halfPart.readBytes().contentEquals(big))
+            val halfMeta = DownloadFiles.readMeta(halfPart)
+            check(
+                "dl.multi.keep.resume.meta",
+                halfMeta?.chunks?.sumOf { it.done } == big.size.toLong(),
+                halfMeta?.chunks?.toString() ?: "null",
+            )
 
             // 直连兜底：镜像失败后从源站直连成功
             val directUrl = "http://127.0.0.1:$port/direct/ok.txt"
@@ -1225,6 +1268,46 @@ fun main() {
         eq("diag.progress.kb", "1 KB", Diagnostics.formatProgressBytes(1024))
         eq("diag.progress.kb2", "735 KB", Diagnostics.formatProgressBytes(752_207))
         eq("diag.progress.b", "500 B", Diagnostics.formatProgressBytes(500))
+    }
+
+    // GitHubApi：README、Token 校验、版本比较、应用更新解析
+    run {
+        fun b64(text: String) = java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(text.toByteArray())
+        val readmeEl = Json.parseToJsonElement("""{"encoding":"base64","content":"${b64("  # Hello\r\nMirrorHub\r\n")}"}""")
+        eq("api.readme.text", "# Hello\nMirrorHub", GitHubApi.parseReadme(readmeEl))
+        eq("api.readme.nonbase64", null, GitHubApi.parseReadme(Json.parseToJsonElement("""{"encoding":"none","content":"abc"}""")))
+        val longReadme = GitHubApi.parseReadme(Json.parseToJsonElement("""{"encoding":"base64","content":"${b64("x".repeat(400))}"}"""), maxChars = 200)
+        check("api.readme.trim", longReadme != null && longReadme.endsWith("…（README 较长，只显示前面部分）") && longReadme.length < 230, longReadme?.takeLast(30) ?: "null")
+
+        val tok = GitHubApi.parseTokenResult(200, """{"login":"octocat"}""", 5000, 4999)
+        check("api.token.ok", tok.ok && tok.login == "octocat" && tok.limit == 5000 && tok.remaining == 4999, tok.toString())
+        check("api.token.401", !GitHubApi.parseTokenResult(401, "{}", null, null).ok && GitHubApi.parseTokenResult(401, "{}", null, null).message!!.contains("401"))
+        check("api.token.0", GitHubApi.parseTokenResult(0, null, null, null).message!!.contains("网络"))
+        check("api.token.403", !GitHubApi.parseTokenResult(403, "{}", null, null).ok)
+
+        check("api.ver.patch", GitHubApi.compareVersions("0.3.1", "0.3.0") > 0)
+        check("api.ver.multi", GitHubApi.compareVersions("0.3.10", "0.3.9") > 0)
+        check("api.ver.minor", GitHubApi.compareVersions("v0.4.0", "0.3.99") > 0)
+        check("api.ver.same", GitHubApi.compareVersions("0.3.1", "0.3.1") == 0)
+        check("api.ver.pre", GitHubApi.compareVersions("0.4.0-beta", "0.4.0") < 0)
+        check("api.ver.newer", GitHubApi.isNewerVersion("v0.3.2", "0.3.1"))
+        check("api.ver.notnewer", !GitHubApi.isNewerVersion("v0.3.1", "0.3.1"))
+        check("api.ver.blank", !GitHubApi.isNewerVersion(null, "0.3.1"))
+
+        val relEl = Json.parseToJsonElement(
+            """{"draft":false,"tag_name":"v0.3.2","body":"更新说明","html_url":"https://github.com/mihsian77/MirrorHub/releases/tag/v0.3.2","assets":[{"name":"other.zip","size":10,"browser_download_url":"https://x/other.zip"},{"name":"mirrorhub-0.3.2.apk","size":123456,"browser_download_url":"https://x/m.apk","digest":"sha256:abcd"}]}"""
+        )
+        val upd = GitHubApi.parseAppUpdate(relEl)
+        check(
+            "api.update.parse",
+            upd != null && upd.version == "0.3.2" && upd.assetName == "mirrorhub-0.3.2.apk" && upd.assetSize == 123456L &&
+                upd.digest == "sha256:abcd" && upd.notes == "更新说明" && upd.htmlUrl!!.endsWith("v0.3.2"),
+            upd.toString(),
+        )
+        val draftEl = Json.parseToJsonElement("""{"draft":true,"tag_name":"v0.3.2","assets":[{"name":"mirrorhub-0.3.2.apk","size":1,"browser_download_url":"https://x/m.apk"}]}""")
+        eq("api.update.draft", null, GitHubApi.parseAppUpdate(draftEl))
+        val noApk = Json.parseToJsonElement("""{"draft":false,"tag_name":"v0.3.2","assets":[{"name":"src.tar.gz","size":1,"browser_download_url":"https://x/s"}]}""")
+        eq("api.update.noapk", null, GitHubApi.parseAppUpdate(noApk))
     }
 
     println("$passed passed, $failed failed")

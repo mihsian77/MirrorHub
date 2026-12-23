@@ -53,6 +53,9 @@ object Downloader {
     /** 所有镜像节点都失败后直连 GitHub 源站时使用的节点 id，下载路线里据此显示「直连 GitHub」 */
     const val DIRECT_ID = DownloadFailure.DIRECT_NODE_ID
 
+    /** 节点看到的客户端标识，跟版本号走，避免一直报 0.1 */
+    const val USER_AGENT = "MirrorHub-Android/0.3.1"
+
     private data class RangeProbe(val total: Long?, val etag: String?)
 
     /** 当前下载里所有活动连接，取消/分片失败时统一断开 */
@@ -275,7 +278,7 @@ object Downloader {
             conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = readTimeoutMs
             conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
+            conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept-Encoding", "identity")
             conn.setRequestProperty("Range", "bytes=0-0")
             val code = conn.responseCode
@@ -385,12 +388,13 @@ object Downloader {
                 throw error
             }
             val cancelled = active.isCancelled() || (error is IOException && error.message == "cancelled")
+            // 不管是主动取消还是节点/分片中途中止，都先把各分片真实写入量落盘。
+            // 保留已完成分片让同节点重试或换节点接着下；只有 RestartNeeded / 最终长度不符才整份丢弃。
+            persist(true)
             if (cancelled) {
-                persist(true)
                 if (written.get() <= 0L) DownloadFiles.discardPart(out)
                 throw IOException("cancelled")
             }
-            DownloadFiles.discardPart(out)
             throw if (error is IOException) error else IOException("${error.javaClass.simpleName} ${error.message.orEmpty()}".trim())
         }
         persist(true)
@@ -420,7 +424,7 @@ object Downloader {
             conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = readTimeoutMs
             conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
+            conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept-Encoding", "identity")
             conn.setRequestProperty("Range", "bytes=$start-$end")
             val code = conn.responseCode
@@ -475,7 +479,7 @@ object Downloader {
             conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = readTimeoutMs
             conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", "MirrorHub-Android/0.1")
+            conn.setRequestProperty("User-Agent", USER_AGENT)
             if (existing > 0) conn.setRequestProperty("Range", "bytes=$existing-")
 
             val code = conn.responseCode
