@@ -64,7 +64,7 @@ GitHub 新建 Issue 必须带认证。把带 `issues: write` 权限的 token 放
    ```
 
    有国内可直连的反向代理或自建服务时，按返回顺序填多个地址即可，客户端会依次重试。地址只允许 https，最多 5 个。
-7. 把同一份 `feedback.json` 复制到 `client/app/src/main/assets/feedback.json`（两份保持一致，`validate.py` 会校验），提交并推送；健康检查工作流会签名并提交 `feedback.sig`。客户端下次打开反馈页会通过镜像候选成对拉取配置与签名，验签通过后不用重新发版；本地可执行 `python3 scripts/validate.py` 校验配置格式，已有 `feedback.sig` 时会顺带验签。
+7. 提交并推送根目录 `feedback.json`；健康检查工作流会自动把它和签名同步到 `client/app/src/main/assets/` 并提交 `feedback.sig`。本地改完配置先执行 `python3 scripts/sync_client_assets.py`，再跑 `python3 scripts/validate.py` 校验配置格式、assets 副本与已有签名。客户端下次打开反馈页会通过镜像候选成对拉取配置与签名，验签通过后不用重新发版。
 
 ## 接口契约
 

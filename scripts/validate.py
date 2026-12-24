@@ -27,6 +27,7 @@ BOOTSTRAP_FILE = data_path("bootstrap.json")
 FEEDBACK_FILE = legacy_path("feedback.json")
 FEEDBACK_SIG_FILE = legacy_path("feedback.sig")
 FEEDBACK_ASSET_FILE = os.path.join(HERE, "..", "client", "app", "src", "main", "assets", "feedback.json")
+FEEDBACK_ASSET_SIG_FILE = os.path.join(HERE, "..", "client", "app", "src", "main", "assets", "feedback.sig")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 # url_template 的占位符按类别限定：测试脚本对每类只喂其中一部分，多写一个就 KeyError。
@@ -179,8 +180,9 @@ def validate_feedback(errors, warnings):
 
     if os.path.exists(FEEDBACK_SIG_FILE):
         try:
-            with open(FEEDBACK_SIG_FILE, encoding="utf-8") as f:
-                sig = base64.b64decode(f.read().strip(), validate=True)
+            with open(FEEDBACK_SIG_FILE, "rb") as f:
+                sig_raw = f.read()
+            sig = base64.b64decode(sig_raw.decode("utf-8").strip(), validate=True)
             if len(sig) != 64:
                 errors.append("feedback.sig 长度应为 64 字节")
             else:
@@ -188,12 +190,21 @@ def validate_feedback(errors, warnings):
                 platform = load_platform("github")
                 pub = base64.b64decode((platform.get("data_signing") or {}).get("public_key") or "", validate=True)
                 Ed25519PublicKey.from_public_bytes(pub).verify(sig, raw)
+            try:
+                with open(FEEDBACK_ASSET_SIG_FILE, "rb") as f:
+                    asset_sig_raw = f.read()
+                if asset_sig_raw != sig_raw:
+                    errors.append("client/app/src/main/assets/feedback.sig 与根目录 feedback.sig 不一致")
+            except FileNotFoundError:
+                errors.append("客户端 assets/feedback.sig 不存在（执行 scripts/sync_client_assets.py 同步）")
         except ImportError:
             warnings.append("未安装 cryptography，跳过 feedback.sig 验签")
         except Exception as e:
             errors.append(f"feedback.sig 校验失败: {e}")
     else:
         warnings.append("feedback.sig 尚未生成（CI 巡检签名后会提交）；客户端缺签名时回退内置配置")
+        if os.path.exists(FEEDBACK_ASSET_SIG_FILE):
+            errors.append("客户端 assets/feedback.sig 存在但根目录 feedback.sig 缺失")
     print(f"  relay_urls: {len(urls)} 个，assets 副本: {asset_state}")
 
 

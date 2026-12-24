@@ -57,6 +57,9 @@ jobs:
           pip install -q cryptography
           python3 scripts/sign_manifests.py
 
+      - name: 4f. 同步客户端内置快照与反馈配置
+        run: python3 scripts/sync_client_assets.py
+
       - name: 5. 校验配置
         run: python3 scripts/validate.py
 
