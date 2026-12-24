@@ -12,6 +12,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname !== "/v1/feedback") return json({ ok: false, error: "not_found" }, 404);
     if (request.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405, { Allow: "POST" });
+    if (await rateLimited(request, env)) return json({ ok: false, error: "rate_limited" }, 429);
     const contentType = (request.headers.get("content-type") || "").toLowerCase();
     if (!contentType.startsWith("application/json")) return json({ ok: false, error: "json_required" }, 400);
 
@@ -47,6 +48,16 @@ export default {
     };
     if (labels.length) payload.labels = labels;
 
+    // 可选 KV 去重：客户端超时后换下一个中继重试时会带同一个 request_id，避免重复建 Issue
+    const kv = env.FEEDBACK_KV;
+    const cacheKey = checked.request_id ? `feedback:${checked.request_id}` : "";
+    if (kv && cacheKey) {
+      try {
+        const existing = await kv.get(cacheKey);
+        if (existing) return json({ ok: true, issue_url: existing === "ok" ? null : existing }, 200);
+      } catch {}
+    }
+
     let upstream;
     try {
       upstream = await fetch(`https://api.github.com/repos/${repo}/issues`, {
@@ -75,6 +86,9 @@ export default {
     const issueUrl = created && typeof created.html_url === "string" && created.html_url.startsWith("https://github.com/")
       ? created.html_url
       : null;
+    if (kv && cacheKey) {
+      try { await kv.put(cacheKey, issueUrl || "ok", { expirationTtl: 86400 }); } catch {}
+    }
     return json({ ok: true, issue_url: issueUrl }, 200);
   },
 };
@@ -83,6 +97,8 @@ function validate(data) {
   const kind = data.kind;
   if (kind !== "bug" && kind !== "node") return { ok: false, error: "invalid_kind" };
   if (typeof data.website === "string" && data.website.trim() !== "") return { ok: false, error: "rejected" };
+  const requestId = cleanLine(data.request_id, 80);
+  if (requestId && !/^[A-Za-z0-9._-]+$/.test(requestId)) return { ok: false, error: "invalid_request_id" };
   const title = cleanLine(data.title, MAX_TITLE);
   const body = typeof data.body === "string" ? data.body.trim() : "";
   if (!title) return { ok: false, error: "title_required" };
@@ -117,7 +133,7 @@ function validate(data) {
   );
   const issueBody = lines.join("\n");
   if (issueBody.length > MAX_ISSUE_BODY) return { ok: false, error: "body_too_long" };
-  return { ok: true, kind, title, body: issueBody };
+  return { ok: true, kind, title, body: issueBody, request_id: requestId };
 }
 
 function cleanLine(value, max) {
@@ -142,6 +158,21 @@ function normalizeNodeUrl(value) {
   if (u.protocol !== "https:" || !u.hostname || u.username || u.password || u.search || u.hash) return "";
   if (u.hostname.includes(" ") || u.hostname.startsWith(".") || u.hostname.endsWith(".")) return "";
   return s.replace(/\/+$/, "");
+}
+
+async function rateLimited(request, env) {
+  const limiter = env.FEEDBACK_RATE_LIMITER;
+  if (!limiter || typeof limiter.limit !== "function") return false;
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+    const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    const result = await limiter.limit({ key: `feedback:${hex}` });
+    return Boolean(result && result.success === false);
+  } catch {
+    // 限流绑定不可用时放行请求，由上游 GitHub 与部署侧规则兜底，避免误伤正常反馈
+    return false;
+  }
 }
 
 async function readLimitedText(request, limit) {

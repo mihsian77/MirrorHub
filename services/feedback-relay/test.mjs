@@ -55,6 +55,46 @@ assert.equal(data.ok, true);
 assert.equal(data.issue_url, "https://github.com/mihsian77/MirrorHub/issues/42");
 assert.equal(calls, 1);
 
+// 可选 KV 按 request_id 去重
+const kvStore = new Map();
+const kvEnv = { ...env, FEEDBACK_KV: {
+  get: async (key) => kvStore.get(key) ?? null,
+  put: async (key, value) => { kvStore.set(key, value); },
+} };
+calls = 0;
+const dedupePayload = {
+  kind: "bug", title: "重复提交", body: "超时重试不能建两条 Issue",
+  request_id: "req-12345",
+};
+res = await worker.fetch(req("POST", "/v1/feedback", dedupePayload), kvEnv);
+assert.equal(res.status, 200);
+assert.equal(calls, 1);
+res = await worker.fetch(req("POST", "/v1/feedback", dedupePayload), kvEnv);
+assert.equal(res.status, 200);
+assert.equal(calls, 1);
+assert.equal((await res.json()).issue_url, "https://github.com/mihsian77/MirrorHub/issues/42");
+assert.equal((await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "标题", body: "正文内容足够长", request_id: "../bad",
+}), kvEnv)).status, 400);
+
+// 可选 Workers Rate Limiting 绑定：超限直接 429，不调用 GitHub
+let limitedKey = "";
+const limitedEnv = { ...env, FEEDBACK_RATE_LIMITER: {
+  limit: async ({ key }) => { limitedKey = key; return { success: false }; },
+} };
+calls = 0;
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "限流测试", body: "正文内容足够长",
+}, { "CF-Connecting-IP": "203.0.113.5" }), limitedEnv);
+assert.equal(res.status, 429);
+assert.equal((await res.json()).error, "rate_limited");
+assert.match(limitedKey, /^feedback:[0-9a-f]{64}$/);
+assert.equal(calls, 0);
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "未绑定放行", body: "正文内容足够长",
+}), env);
+assert.equal(res.status, 200);
+
 // 未配置 token 不调用 GitHub
 calls = 0;
 res = await worker.fetch(req("POST", "/v1/feedback", {

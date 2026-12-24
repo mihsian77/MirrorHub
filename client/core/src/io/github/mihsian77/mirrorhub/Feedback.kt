@@ -12,12 +12,16 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
+import java.util.UUID
 
 /** 仓库根目录 feedback.json 的远端配置；发版后部署中继只需改这个文件。 */
 @Serializable
 data class FeedbackConfig(
     @SerialName("relay_urls") val relayUrls: List<String> = emptyList(),
 )
+
+/** 同一来源的反馈配置与其 Ed25519 分离签名地址，必须成对拉取和校验。 */
+data class FeedbackConfigSource(val configUrl: String, val sigUrl: String)
 
 @Serializable
 data class FeedbackPayload(
@@ -30,6 +34,8 @@ data class FeedbackPayload(
     @SerialName("app_version_code") val appVersionCode: Long = 0L,
     @SerialName("android_api") val androidApi: Int = 0,
     val abis: String = "",
+    /** 一次提交的重试共用同一个请求号，中继配置 KV 时可按它去重。 */
+    @SerialName("request_id") val requestId: String = "",
     /** 蜜罐字段，正常客户端始终为空；Worker 收到非空值直接丢弃。 */
     val website: String = "",
 )
@@ -54,6 +60,10 @@ object Feedback {
     const val MAX_CONTENT = 4000
     const val MAX_NODE_URL = 300
     const val MAX_CONTACT = 120
+    const val MAX_GITHUB_ISSUE_URL = 7000
+    const val CONFIG_URL = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/feedback.json"
+    const val CONFIG_SIG_URL = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/feedback.sig"
+    private const val URL_TRUNCATED_SUFFIX = "\n\n…（内容较长，链接已截断；完整内容请用复制内容或系统分享）"
 
     fun normalizeVersionTag(version: String): String = version.trim().removePrefix("v").removePrefix("V")
 
@@ -146,11 +156,56 @@ object Feedback {
         )
     }
 
-    fun githubIssueUrl(draft: FeedbackDraft): String {
+    private fun encodeQuery(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private fun issueUrl(base: String, encodedTitle: String, body: String): String =
+        "$base?title=$encodedTitle&body=${encodeQuery(body)}"
+
+    /**
+     * GitHub 预填 Issue 链接放在 URL 查询串里，中文编码后会膨胀到 9 倍。
+     * 超长时只截断正文并附提示，避免生成几十 KB 的链接被浏览器或系统截掉。
+     */
+    fun githubIssueUrl(draft: FeedbackDraft, maxLength: Int = MAX_GITHUB_ISSUE_URL): String {
         val base = "https://github.com/$REPO/issues/new"
-        val title = URLEncoder.encode(effectiveTitle(draft), "UTF-8").replace("+", "%20")
-        val body = URLEncoder.encode(buildBody(draft), "UTF-8").replace("+", "%20")
-        return "$base?title=$title&body=$body"
+        val title = encodeQuery(effectiveTitle(draft))
+        val body = buildBody(draft)
+        val full = issueUrl(base, title, body)
+        if (full.length <= maxLength) return full
+        var low = 0
+        var high = body.length
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            val candidate = issueUrl(base, title, body.take(mid) + URL_TRUNCATED_SUFFIX)
+            if (candidate.length <= maxLength) low = mid else high = mid - 1
+        }
+        return issueUrl(base, title, body.take(low) + URL_TRUNCATED_SUFFIX)
+    }
+
+    /** 远端 feedback.json 必须通过内置数据公钥验签；缺签名、非法 Base64 或内容被改都拒绝。 */
+    fun verifyConfigSignature(text: String?, signatureBase64: String?): Boolean {
+        if (text.isNullOrBlank() || signatureBase64.isNullOrBlank()) return false
+        return NodeSignature.verify(text, signatureBase64)
+    }
+
+    /** 从远端 feedback.json 与其签名地址里挑出支持 raw 的镜像，直连地址始终排第一且成对返回。 */
+    fun configSources(candidates: List<Candidate>, stamp: Long, limit: Int = 10): List<FeedbackConfigSource> {
+        val configTarget = GitHubUrl.parse(CONFIG_URL)
+        val sigTarget = GitHubUrl.parse(CONFIG_SIG_URL)
+        fun stamped(url: String): String = "$url${if ('?' in url) '&' else '?'}x=$stamp"
+        return buildList {
+            add(FeedbackConfigSource(stamped(CONFIG_URL), stamped(CONFIG_SIG_URL)))
+            candidates.asSequence()
+                .filter { it.capabilities.contains("raw") }
+                .sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+                .take(limit)
+                .forEach { c ->
+                    val config = runCatching { LinkBuilder.build(c.url, c.urlTemplate, configTarget) }.getOrNull()
+                    val sig = runCatching { LinkBuilder.build(c.url, c.urlTemplate, sigTarget) }.getOrNull()
+                    if (!config.isNullOrBlank() && !sig.isNullOrBlank()) {
+                        add(FeedbackConfigSource(stamped(config), stamped(sig)))
+                    }
+                }
+        }.distinct()
     }
 
     fun parseConfig(text: String?): FeedbackConfig? {
@@ -178,6 +233,33 @@ object Feedback {
 
     data class SubmitResult(val ok: Boolean, val issueUrl: String? = null, val error: String? = null)
 
+    fun failureMessage(code: Int, serverError: String?): String {
+        val error = serverError?.trim().orEmpty()
+        val mapped = when (error) {
+            "invalid_kind" -> "请选择反馈类型"
+            "title_required" -> "请填写标题"
+            "body_too_short" -> "正文至少写 5 个字，方便定位问题"
+            "body_too_long", "payload_too_large" -> "内容太长，请缩短后再提交"
+            "invalid_node_url" -> "请填写有效的 https 节点地址"
+            "rejected", "invalid_json", "invalid_payload" -> "提交内容未通过校验"
+            "json_required" -> "提交内容格式有误，请重试"
+            "relay_not_configured" -> "匿名提交通道尚未配置，可复制内容或改用系统分享"
+            "upstream_unreachable", "upstream_error" -> "匿名提交通道暂时不可用，请稍后再试"
+            "upstream_rate_limited", "rate_limited" -> "提交过于频繁，请稍后再试"
+            else -> null
+        }
+        if (mapped != null) return mapped
+        val hasChinese = error.any { it in '\u4e00'..'\u9fff' }
+        return when {
+            code == 429 -> "提交过于频繁，请稍后再试"
+            code == 413 -> "内容太长，请缩短后再提交"
+            code == 400 && error.isNotEmpty() && error.length <= 80 && hasChinese -> error
+            code == 400 -> "提交内容未通过校验"
+            code == 503 -> "匿名提交通道暂时不可用，请稍后再试"
+            else -> "匿名提交失败（HTTP $code）"
+        }
+    }
+
     /**
      * 向中继提交一条反馈。只用 HTTPS，响应体最多读 64 KB，不跟随重定向（避免 POST 被带到未知地址）。
      */
@@ -190,7 +272,17 @@ object Feedback {
         val endpoint = endpointFor(relayBase) ?: return SubmitResult(false, error = "中继地址不是有效的 https 地址")
         val invalid = validate(draft)
         if (invalid != null) return SubmitResult(false, error = invalid)
-        val payload = toPayload(draft)
+        val payload = toPayload(draft).copy(requestId = UUID.randomUUID().toString())
+        return postFeedback(endpoint, payload, connectTimeoutMs, readTimeoutMs)
+    }
+
+    /** 实际 POST 实现；单独拆出来让单测能对本地 HTTP 服务验证响应码、重定向和错误映射。 */
+    internal fun postFeedback(
+        endpoint: String,
+        payload: FeedbackPayload,
+        connectTimeoutMs: Int = 8_000,
+        readTimeoutMs: Int = 12_000,
+    ): SubmitResult {
         val bodyBytes = json.encodeToString(payload).toByteArray(Charsets.UTF_8)
         if (bodyBytes.size > 64 * 1024) return SubmitResult(false, error = "内容太长，请缩短后再提交")
         val conn = runCatching { URL(endpoint).openConnection() as HttpURLConnection }.getOrNull()
@@ -203,7 +295,7 @@ object Feedback {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", "MirrorHub-Client/${draft.appVersion.ifBlank { "0" }}")
+            conn.setRequestProperty("User-Agent", "MirrorHub-Client/${payload.appVersion.ifBlank { "0" }}")
             conn.setFixedLengthStreamingMode(bodyBytes.size)
             conn.outputStream.use { it.write(bodyBytes) }
             val code = conn.responseCode
@@ -217,15 +309,8 @@ object Feedback {
                 val issueUrl = obj?.get("issue_url")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") }
                 SubmitResult(true, issueUrl = issueUrl)
             } else {
-                val serverError = obj?.get("error")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                val message = when {
-                    code == 429 -> "提交过于频繁，请稍后再试"
-                    code == 400 && serverError.isNotEmpty() && serverError.length <= 80 -> serverError
-                    code == 400 -> "提交内容未通过校验"
-                    code == 503 -> "匿名提交通道暂时不可用，请稍后再试"
-                    else -> "匿名提交失败（HTTP $code）"
-                }
-                SubmitResult(false, error = message)
+                val serverError = obj?.get("error")?.jsonPrimitive?.contentOrNull
+                SubmitResult(false, error = failureMessage(code, serverError))
             }
         } catch (e: Exception) {
             SubmitResult(false, error = "连不上匿名提交通道，可复制内容或改用系统分享")
