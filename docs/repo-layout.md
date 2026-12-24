@@ -1,13 +1,11 @@
 # 仓库结构
 
-## 本阶段
-
 ```
 platforms/<id>/platform.json   # 平台定义：域名、下载类型、URL 模板、搜索能力
 data/<id>/                     # 该平台的正式数据文件
 schemas/                       # 数据格式说明和 JSON Schema
 scripts/                       # 同步、巡检、状态更新、生成脚本
-client/                        # Android / CLI 客户端（本阶段不动）
+client/                        # Android / CLI 客户端
 docs/                          # 接入和格式文档
 ```
 
@@ -23,4 +21,4 @@ docs/                          # 接入和格式文档
 
 写入规则：脚本读写 `data/github/`；发布类文件由生成脚本同步一份到根目录。`test-results.json` 是巡检中间文件，放在 `data/github/` 并忽略提交。
 
-后续新增平台时，先在 `platforms/<id>/platform.json` 登记平台定义，再增加对应 `data/<id>/` 和适配脚本；没有兼容层需求的新平台只写 `data/<id>/`。
+新增平台时，在 `platforms/<id>/platform.json` 登记平台定义，并增加对应 `data/<id>/` 和适配脚本；没有兼容层需求的新平台只写 `data/<id>/`。
