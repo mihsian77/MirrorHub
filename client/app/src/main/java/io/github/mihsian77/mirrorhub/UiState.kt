@@ -169,6 +169,9 @@ data class AuthorView(
     val repos: List<GitHubApi.RepoItem> = emptyList(),
     val error: String? = null,
     val truncated: Boolean = false,
+    val loadingMore: Boolean = false,
+    val nextPage: Int = 1,
+    val loadMoreError: String? = null,
 )
 
 /** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */
@@ -183,6 +186,13 @@ data class RepoView(
     val privateBlocked: Boolean = false,
     /** README 摘要，按需在仓库页显示；null 表示没有或没拉到 */
     val readme: String? = null,
+    val loadingMore: Boolean = false,
+    val releaseNextPage: Int = 1,
+    val releaseHasMore: Boolean = false,
+    val tagNextPage: Int = 1,
+    val tagHasMore: Boolean = false,
+    val tagRefs: List<GitHubApi.TagRef> = emptyList(),
+    val loadMoreError: String? = null,
 )
 
 data class UiState(

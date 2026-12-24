@@ -158,7 +158,7 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
                                 shown.size != repo.versions.size ->
                                     "筛出 ${shown.size} / 共 ${repo.versions.size} 个版本"
                                 repo.versionsTruncated ->
-                                    "版本 ${repo.versions.size} 个 · 后面可能还有，完整列表去浏览器看"
+                                    "版本 ${repo.versions.size} 个 · 后面还有更多，可在底部继续加载"
                                 else ->
                                     "版本 ${repo.versions.size} 个 · 点开展开资产，只有 tag 的版本只提供源码包"
                             },
@@ -181,6 +181,32 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
                                 isLatest = index == 0,
                                 showDivider = index < shown.lastIndex,
                             )
+                        }
+                    }
+                    if (repo.versionsTruncated) {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (repo.loadMoreError != null) {
+                                    Text(
+                                        repo.loadMoreError,
+                                        color = p.red,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(bottom = 4.dp),
+                                    )
+                                }
+                                LedgerLink(
+                                    when {
+                                        repo.loadingMore -> "正在加载更多版本…"
+                                        repo.loadMoreError != null -> "重试加载更多"
+                                        else -> "加载更多版本"
+                                    },
+                                    enabled = !repo.loadingMore,
+                                    onClick = vm::loadMoreVersions,
+                                )
+                            }
                         }
                     }
                 }

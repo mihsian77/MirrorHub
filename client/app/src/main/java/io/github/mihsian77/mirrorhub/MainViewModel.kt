@@ -55,6 +55,10 @@ internal data class LoadedRepo(
     val truncated: Boolean,
     val tagRefs: List<GitHubApi.TagRef>,
     val readme: String? = null,
+    val releaseNextPage: Int = 1,
+    val releaseHasMore: Boolean = false,
+    val tagNextPage: Int = 1,
+    val tagHasMore: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {

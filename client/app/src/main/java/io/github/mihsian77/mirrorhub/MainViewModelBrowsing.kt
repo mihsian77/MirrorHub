@@ -39,28 +39,74 @@ internal fun MainViewModel.openAuthor(name: String) {
         )
     }
     viewModelScope.launch {
-        val (profile, page) = withContext(Dispatchers.IO) {
+        val (profile, batch) = withContext(Dispatchers.IO) {
             coroutineScope {
                 val profileD = async { GitHubApi.userProfile(name, endpoints, token()) }
-                val reposD = async { GitHubApi.ownerReposPaged(name, endpoints, token()) }
+                val reposD = async {
+                    GitHubApi.ownerReposBatch(
+                        name, endpoints, token(),
+                        startPage = 1, maxPages = GitHubApi.MAX_AUTHOR_PAGES,
+                    )
+                }
                 profileD.await() to reposD.await()
             }
         }
+        val page = batch.takeIf { it.items.isNotEmpty() || !it.failed }
         val error = if (page == null) {
             "没拉到仓库列表；如果设置了 token，请求只直连 api.github.com，直连失败可到「收藏」页清除 token 改走镜像节点"
         } else null
         _state.update { s ->
             val current = s.authorView
-            if (current == null || current.name != name) s else s.copy(
+            if (current == null || current.name != name || current.loading.not()) s else s.copy(
                 authorView = AuthorView(
                     name = name,
                     loading = false,
                     profile = profile,
                     repos = (page?.items ?: emptyList()).filter { it.isPublic },
                     error = error,
-                    truncated = page?.truncated ?: false,
+                    truncated = page?.hasMore ?: false,
+                    nextPage = page?.nextPage ?: 1,
+                    loadMoreError = if (page != null && batch.failed) "加载更多仓库失败，可重试" else null,
                 )
             )
+        }
+    }
+}
+
+/** 作者仓库列表按需续翻：每次追加一批，翻到不满一页或用户停手为止。 */
+internal fun MainViewModel.loadMoreAuthorRepos() {
+    val current = _state.value.authorView ?: return
+    if (current.loading || current.loadingMore || !current.truncated) return
+    _state.update { s ->
+        val v = s.authorView
+        if (v == null || v.name != current.name || v.loadingMore) s else s.copy(
+            authorView = v.copy(loadingMore = true, loadMoreError = null)
+        )
+    }
+    viewModelScope.launch {
+        val batch = withContext(Dispatchers.IO) {
+            runCatching {
+                GitHubApi.ownerReposBatch(
+                    current.name, endpoints, token(),
+                    startPage = current.nextPage, maxPages = GitHubApi.MAX_AUTHOR_PAGES,
+                )
+            }.getOrNull()
+        }
+        _state.update { s ->
+            val v = s.authorView
+            if (v == null || v.name != current.name || v.loading) return@update s
+            if (batch == null) {
+                s.copy(authorView = v.copy(loadingMore = false, loadMoreError = "加载更多仓库失败，点此重试"))
+            } else {
+                val merged = (v.repos + batch.items.filter { it.isPublic }).distinctBy { it.fullName }
+                s.copy(authorView = v.copy(
+                    repos = merged,
+                    loadingMore = false,
+                    truncated = batch.hasMore,
+                    nextPage = batch.nextPage,
+                    loadMoreError = if (batch.failed) "加载更多仓库失败，点此重试" else null,
+                ))
+            }
         }
     }
 }
@@ -107,29 +153,122 @@ internal fun MainViewModel.openRepo(fullName: String) {
             return@launch
         }
         val data = withContext(Dispatchers.IO) {
-            // 公开仓库：Release 和 tag 两路并发，省一次往返
+            // 公开仓库：Release 和 tag 两路并发，省一次往返；首批仍取满原有页数
             coroutineScope {
-                val relD = async { GitHubApi.releases(owner, repo, endpoints, token()) }
-                val tagD = async { GitHubApi.tagsDetailed(owner, repo, endpoints, token()) }
+                val relD = async {
+                    GitHubApi.releasesBatch(
+                        owner, repo, endpoints, token(),
+                        startPage = 1, maxPages = GitHubApi.MAX_VERSION_PAGES,
+                    )
+                }
+                val tagD = async {
+                    GitHubApi.tagsDetailedBatch(
+                        owner, repo, endpoints, token(),
+                        startPage = 1, maxPages = GitHubApi.MAX_VERSION_PAGES,
+                    )
+                }
                 val readmeD = async { runCatching { GitHubApi.readme(owner, repo, endpoints, token()) }.getOrNull() }
                 val rels = relD.await()
                 val tgs = tagD.await()
                 val readme = readmeD.await()
                 val versions = GitHubApi.versionEntries(owner, repo, rels.items, tgs.items.map { it.name })
-                LoadedRepo(info, versions, rels.truncated || tgs.truncated, tgs.items, readme)
+                LoadedRepo(
+                    info, versions, rels.hasMore || tgs.hasMore, tgs.items, readme,
+                    releaseNextPage = rels.nextPage, releaseHasMore = rels.hasMore,
+                    tagNextPage = tgs.nextPage, tagHasMore = tgs.hasMore,
+                )
             }
         }
         val versions = data.versions
-        val truncated = data.truncated
         val err = if (versions.isEmpty()) {
             "没拉到 Release 和 tag。可能项目没发布过，也可能接口请求失败；如果设置了 token，请求只直连 api.github.com，直连失败可到「收藏」页清除 token 改走镜像节点"
         } else null
         _state.update { s ->
-            if (s.repoView?.fullName != fullName) s else s.copy(
-                repoView = RepoView(fullName, false, info, versions, truncated, err, readme = data.readme)
+            val v = s.repoView
+            if (v == null || v.fullName != fullName) s else s.copy(
+                repoView = RepoView(
+                    fullName, false, info, versions, data.truncated, err, readme = data.readme,
+                    releaseNextPage = data.releaseNextPage, releaseHasMore = data.releaseHasMore,
+                    tagNextPage = data.tagNextPage, tagHasMore = data.tagHasMore,
+                    tagRefs = data.tagRefs,
+                )
             )
         }
         fillTagDates(fullName, owner, repo, data.tagRefs)
+    }
+}
+
+/** 版本表按需续翻：Release 和 tag 各自从上次中断页继续，合并去重后按时间重排。 */
+internal fun MainViewModel.loadMoreVersions() {
+    val current = _state.value.repoView ?: return
+    if (current.loading || current.loadingMore || !current.versionsTruncated) return
+    if (!current.releaseHasMore && !current.tagHasMore) return
+    val parts = current.fullName.split('/', limit = 2)
+    if (parts.size < 2) return
+    val (owner, repo) = parts
+    _state.update { s ->
+        val v = s.repoView
+        if (v == null || v.fullName != current.fullName || v.loadingMore) s else s.copy(
+            repoView = v.copy(loadingMore = true, loadMoreError = null)
+        )
+    }
+    viewModelScope.launch {
+        val data = withContext(Dispatchers.IO) {
+            coroutineScope {
+                val relD = async {
+                    if (!current.releaseHasMore) null else runCatching {
+                        GitHubApi.releasesBatch(
+                            owner, repo, endpoints, token(),
+                            startPage = current.releaseNextPage, maxPages = GitHubApi.MAX_VERSION_PAGES,
+                        )
+                    }.getOrNull()
+                }
+                val tagD = async {
+                    if (!current.tagHasMore) null else runCatching {
+                        GitHubApi.tagsDetailedBatch(
+                            owner, repo, endpoints, token(),
+                            startPage = current.tagNextPage, maxPages = GitHubApi.MAX_VERSION_PAGES,
+                        )
+                    }.getOrNull()
+                }
+                relD.await() to tagD.await()
+            }
+        }
+        val rel = data.first
+        val tag = data.second
+        val relFailed = current.releaseHasMore && (rel == null || rel.failed)
+        val tagFailed = current.tagHasMore && (tag == null || tag.failed)
+        val anyFailed = relFailed || tagFailed
+        val relItems = rel?.items ?: emptyList()
+        val tagItems = tag?.items ?: emptyList()
+        val fresh = GitHubApi.versionEntries(owner, repo, relItems, tagItems.map { it.name })
+        var refs = emptyList<GitHubApi.TagRef>()
+        _state.update { s ->
+            val v = s.repoView
+            if (v == null || v.fullName != current.fullName || v.loading) return@update s
+            val byTag = LinkedHashMap<String, GitHubApi.VersionEntry>()
+            for (old in v.versions) byTag[old.tag] = old
+            for (item in fresh) {
+                val old = byTag[item.tag]
+                if (old == null || (!old.fromRelease && item.fromRelease)) byTag[item.tag] = item
+            }
+            val merged = GitHubApi.sortVersions(byTag.values.toList())
+            refs = (v.tagRefs + tagItems).distinctBy { it.name }
+            val releaseHasMore = if (current.releaseHasMore) (rel?.hasMore ?: true) else false
+            val tagHasMore = if (current.tagHasMore) (tag?.hasMore ?: true) else false
+            s.copy(repoView = v.copy(
+                versions = merged,
+                versionsTruncated = releaseHasMore || tagHasMore,
+                loadingMore = false,
+                releaseNextPage = rel?.nextPage ?: v.releaseNextPage,
+                releaseHasMore = releaseHasMore,
+                tagNextPage = tag?.nextPage ?: v.tagNextPage,
+                tagHasMore = tagHasMore,
+                tagRefs = refs,
+                loadMoreError = if (anyFailed) "加载更多版本失败，点此重试" else null,
+            ))
+        }
+        if (tagItems.isNotEmpty() && refs.isNotEmpty()) fillTagDates(current.fullName, owner, repo, refs)
     }
 }
 
@@ -160,8 +299,11 @@ internal suspend fun MainViewModel.fillTagDates(
         return
     }
 
+    val commitPages = ((refs.size + 99) / 100).coerceIn(GitHubApi.MAX_VERSION_PAGES, 20)
     val commits = withContext(Dispatchers.IO) {
-        runCatching { GitHubApi.recentCommitDates(owner, repo, endpoints, token()) }.getOrNull() ?: emptyMap()
+        runCatching {
+            GitHubApi.recentCommitDates(owner, repo, endpoints, token(), maxPages = commitPages)
+        }.getOrNull() ?: emptyMap()
     }
     val matched = GitHubApi.matchTagDates(refs, commits)
     for (v in unresolved) {

@@ -88,6 +88,17 @@ object GitHubApi {
     /** 一页一页取回来的结果；truncated 表示后面可能还有没取到的 */
     data class Paged<T>(val items: List<T>, val truncated: Boolean)
 
+    /**
+     * 从指定页开始的一批结果。nextPage 是下一批要请求的页号；
+     * failed 表示这批中途请求失败，调用方保留已有条目并允许重试当前页。
+     */
+    data class PageBatch<T>(
+        val items: List<T>,
+        val nextPage: Int,
+        val hasMore: Boolean,
+        val failed: Boolean = false,
+    )
+
     /** 公开的作者资料，只取页面展示需要的字段，不抓邮箱、公司、位置这些。 */
     data class UserProfile(
         val login: String,
@@ -324,6 +335,21 @@ object GitHubApi {
             }
         }
         return if (firstFailed) null else paged
+    }
+
+    /** 从 startPage 开始拉一批作者仓库，供「加载更多」按需续翻，不设全局总条数上限。 */
+    fun ownerReposBatch(
+        owner: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        startPage: Int = 1,
+        maxPages: Int = MAX_AUTHOR_PAGES,
+        perPage: Int = 100,
+    ): PageBatch<RepoItem> = collectPageBatch(startPage, maxPages, perPage) { page ->
+        fetch(
+            "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
+            endpoints, token,
+        )?.let { el -> runCatching { el.jsonArray.mapNotNull { parseRepoItem(it) } }.getOrNull() }
     }
 
     /** 解析一个仓库条目，字段对齐 GitHub /users/{owner}/repos 的返回，抽出来便于单测。 */
@@ -689,6 +715,37 @@ object GitHubApi {
         return Paged(items, true)
     }
 
+    /**
+     * 从 startPage 开始连续翻最多 maxPages 页。中途失败时保留已取到的条目，
+     * nextPage 指向失败的那一页，hasMore 保持 true，用户重试不会跳页。
+     */
+    fun <T> collectPageBatch(
+        startPage: Int,
+        maxPages: Int,
+        perPage: Int,
+        load: (Int) -> List<T>?,
+    ): PageBatch<T> {
+        val items = mutableListOf<T>()
+        var page = startPage.coerceAtLeast(1)
+        var failed = false
+        var hasMore = false
+        repeat(maxPages) {
+            val got = load(page)
+            if (got == null) {
+                failed = true
+                hasMore = true
+                return PageBatch(items, page, hasMore, failed)
+            }
+            items += got
+            page++
+            if (got.size < perPage) {
+                return PageBatch(items, page, false, false)
+            }
+            hasMore = true
+        }
+        return PageBatch(items, page, hasMore, failed)
+    }
+
     /** 项目的 Release 列表，最新的在前；一页 100 条，最多翻 MAX_VERSION_PAGES 页 */
     fun releases(
         owner: String,
@@ -702,6 +759,20 @@ object GitHubApi {
         el?.let { parseReleases(it) }
     }
 
+    /** 从 startPage 开始拉一批 Release，供版本表按需加载更多。 */
+    fun releasesBatch(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        startPage: Int = 1,
+        maxPages: Int = MAX_VERSION_PAGES,
+        perPage: Int = 100,
+    ): PageBatch<ReleaseItem> = collectPageBatch(startPage, maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/releases?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseReleases(it) }
+    }
+
     /** 项目的 tag 名与指向的 commit sha，最新的在前 */
     fun tagsDetailed(
         owner: String,
@@ -711,6 +782,20 @@ object GitHubApi {
         perPage: Int = 100,
         maxPages: Int = MAX_VERSION_PAGES,
     ): Paged<TagRef> = collectPages(maxPages, perPage) { page ->
+        val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage&page=$page", endpoints, token)
+        el?.let { parseTagRefs(it) }
+    }
+
+    /** 从 startPage 开始拉一批 tag，供版本表按需加载更多。 */
+    fun tagsDetailedBatch(
+        owner: String,
+        repo: String,
+        endpoints: List<ApiEndpoint> = emptyList(),
+        token: String? = null,
+        startPage: Int = 1,
+        maxPages: Int = MAX_VERSION_PAGES,
+        perPage: Int = 100,
+    ): PageBatch<TagRef> = collectPageBatch(startPage, maxPages, perPage) { page ->
         val el = fetch("repos/${enc(owner)}/${enc(repo)}/tags?per_page=$perPage&page=$page", endpoints, token)
         el?.let { parseTagRefs(it) }
     }

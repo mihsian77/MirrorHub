@@ -380,6 +380,32 @@ fun main() {
     eq("page.fail.mayHaveMore", true, pFail.truncated)
     eq("page.empty", 0, GitHubApi.collectPages(5, 100) { emptyList<String>() }.items.size)
 
+    // 按需续翻批次：下一批从 nextPage 接着翻，失败停在原页不跳页
+    val b500 = GitHubApi.collectPageBatch(startPage = 1, maxPages = 5, perPage = 100) { List(100) { "x" } }
+    eq("batch.capped.size", 500, b500.items.size)
+    eq("batch.capped.next", 6, b500.nextPage)
+    eq("batch.capped.hasMore", true, b500.hasMore)
+    eq("batch.capped.failed", false, b500.failed)
+    val bNext = GitHubApi.collectPageBatch(startPage = 6, maxPages = 5, perPage = 100) { page ->
+        when (page) { 6 -> List(100) { "a$it" }; 7 -> List(13) { "b$it" }; else -> null }
+    }
+    eq("batch.next.size", 113, bNext.items.size)
+    eq("batch.next.page", 8, bNext.nextPage)
+    eq("batch.next.hasMore", false, bNext.hasMore)
+    eq("batch.next.failed", false, bNext.failed)
+    val bFailMid = GitHubApi.collectPageBatch(startPage = 11, maxPages = 5, perPage = 100) { page ->
+        if (page == 11) List(100) { "y" } else null
+    }
+    eq("batch.mid.keep", 100, bFailMid.items.size)
+    eq("batch.mid.next", 12, bFailMid.nextPage)
+    eq("batch.mid.hasMore", true, bFailMid.hasMore)
+    eq("batch.mid.failed", true, bFailMid.failed)
+    val bFailFirst = GitHubApi.collectPageBatch<String>(startPage = 11, maxPages = 5, perPage = 100) { null }
+    eq("batch.first.empty", 0, bFailFirst.items.size)
+    eq("batch.first.next", 11, bFailFirst.nextPage)
+    eq("batch.first.hasMore", true, bFailFirst.hasMore)
+    eq("batch.first.failed", true, bFailFirst.failed)
+
     // Release 带页面地址，版本表从这里取浏览器入口
     val relWithUrl = GitHubApi.parseReleases(
         json.parseToJsonElement("""[{"tag_name":"v1","html_url":"https://github.com/a/b/releases/tag/v1","assets":[]}]""")

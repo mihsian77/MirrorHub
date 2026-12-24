@@ -158,6 +158,32 @@ internal fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel
                         onClick = { vm.openRepo(repo.fullName) },
                     )
                 }
+                if (author.truncated) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (author.loadMoreError != null) {
+                                Text(
+                                    author.loadMoreError,
+                                    color = p.red,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
+                            LedgerLink(
+                                when {
+                                    author.loadingMore -> "正在加载更多仓库…"
+                                    author.loadMoreError != null -> "重试加载更多"
+                                    else -> "加载更多仓库"
+                                },
+                                enabled = !author.loadingMore,
+                                onClick = vm::loadMoreAuthorRepos,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
