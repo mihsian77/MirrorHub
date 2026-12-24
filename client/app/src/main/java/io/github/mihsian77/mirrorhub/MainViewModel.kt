@@ -126,6 +126,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             @Suppress("DEPRECATION")
             (packageInfo?.versionCode ?: 0).toLong()
         }
+        val updateStatus = AppUpdateCenter.status(app)
         _state.update {
             it.copy(
                 refreshStatus = PoolRefreshScheduler.status(getApplication()),
@@ -133,7 +134,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appVersion = packageInfo?.versionName.orEmpty(),
                 appVersionCode = versionCode,
                 androidApi = Build.VERSION.SDK_INT,
-                updateLastCheckedAt = AppUpdateCenter.lastCheckedAt(app).takeIf { it > 0 },
+                updateLastCheckedAt = updateStatus.checkedAt,
+                updateLastAttemptAt = updateStatus.attemptedAt,
+                updateLastResult = updateStatus.result,
+                updateLastError = updateStatus.error,
             )
         }
         runCatching {
@@ -1397,12 +1401,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maybeAutoExport(finalFile)
                         val update = _state.value.updateInfo
                         if (update != null && update.downloadUrl == task.url) {
-                            val opened = FileOpener.installApk(app, finalFile)
-                            emit(
-                                if (opened) "更新包已校验，已交给系统安装器"
-                                else "更新包已下载并校验，可在「文件」页点系统安装器打开",
-                                !opened,
-                            )
+                            if (task.expectedSha256 == null) {
+                                emit(
+                                    "更新包已下载，但缺少 SHA-256 摘要，未拉起安装器；请在「文件」页核对后手动安装",
+                                    true,
+                                )
+                            } else {
+                                val opened = FileOpener.installApk(app, finalFile)
+                                emit(
+                                    if (opened) "更新包已校验，已交给系统安装器"
+                                    else "更新包已下载并校验，可在「文件」页点系统安装器打开",
+                                    !opened,
+                                )
+                            }
                         }
                     }
                     result.ok -> {
@@ -1567,12 +1578,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openSettings() {
         _state.update { it.copy(settingsOpen = true, settingsTab = "about", lastMessage = null, error = null) }
+        refreshUpdateStatus()
         refreshDataStats()
     }
 
     fun openSettingsAbout() {
         _state.update { it.copy(settingsOpen = true, settingsTab = "about", lastMessage = null, error = null) }
+        refreshUpdateStatus()
         refreshDataStats()
+    }
+
+    private fun refreshUpdateStatus() {
+        val status = AppUpdateCenter.status(getApplication())
+        _state.update {
+            it.copy(
+                updateLastCheckedAt = status.checkedAt,
+                updateLastAttemptAt = status.attemptedAt,
+                updateLastResult = status.result,
+                updateLastError = status.error,
+            )
+        }
     }
 
     fun openFeedback() {
@@ -1581,7 +1606,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeSettings() {
-        _state.update { it.copy(settingsOpen = false) }
+        _state.update { it.copy(settingsOpen = false, feedbackPendingSubmit = false) }
     }
 
     fun setSettingsTab(tab: String) {
@@ -1592,6 +1617,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(settingsTab = normalized) }
         if (normalized == "feedback") loadFeedbackConfig()
+        if (normalized == "about") refreshUpdateStatus()
     }
 
     /** 远端 feedback.json 决定匿名中继地址；先尝试镜像并发拉取，失败就退回安装包内占位配置。 */
@@ -1609,12 +1635,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Feedback.parseConfig(text)
             }
             val urls = remote?.relayUrls ?: local?.relayUrls ?: emptyList()
+            val pending = _state.value.feedbackPendingSubmit
             _state.update {
                 it.copy(
                     feedbackRelayUrls = urls,
                     feedbackConfigLoaded = true,
                     feedbackConfigLoading = false,
+                    feedbackPendingSubmit = false,
                 )
+            }
+            if (pending) {
+                val draft = feedbackDraft()
+                val invalid = Feedback.validate(draft)
+                if (invalid != null) {
+                    _state.update { it.copy(feedbackError = invalid, feedbackSubmitted = false) }
+                } else if (urls.isNotEmpty()) {
+                    submitFeedbackToRelays(draft, urls)
+                } else {
+                    _state.update {
+                        it.copy(
+                            feedbackError = "匿名提交通道尚未配置；可以复制内容、用系统分享，或打开 GitHub 提交",
+                            feedbackSubmitted = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1652,25 +1696,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun feedbackIssueUrl(): String = Feedback.githubIssueUrl(feedbackDraft())
 
     fun submitFeedback() {
-        if (_state.value.feedbackSending) return
+        val s = _state.value
+        if (s.feedbackSending) return
         val draft = feedbackDraft()
         val invalid = Feedback.validate(draft)
         if (invalid != null) {
             _state.update { it.copy(feedbackError = invalid, feedbackSubmitted = false) }
             return
         }
-        val urls = _state.value.feedbackRelayUrls
-        if (urls.isEmpty()) {
-            loadFeedbackConfig(force = true)
-            _state.update {
-                it.copy(
-                    feedbackError = "匿名提交通道尚未配置；可以复制内容、用系统分享，或打开 GitHub 提交",
-                    feedbackSubmitted = false,
-                )
-            }
+        if (s.feedbackRelayUrls.isNotEmpty()) {
+            submitFeedbackToRelays(draft, s.feedbackRelayUrls)
             return
         }
-        _state.update { it.copy(feedbackSending = true, feedbackError = null, feedbackSubmitted = false, feedbackResultUrl = null) }
+        // 配置还在加载就等它完成再续交；已加载但为空时只强制刷新一次，不立刻误报未配置
+        _state.update { it.copy(feedbackPendingSubmit = true, feedbackError = null, feedbackSubmitted = false) }
+        if (!s.feedbackConfigLoading) loadFeedbackConfig(force = true)
+    }
+
+    private fun submitFeedbackToRelays(draft: FeedbackDraft, urls: List<String>) {
+        _state.update {
+            it.copy(
+                feedbackSending = true,
+                feedbackPendingSubmit = false,
+                feedbackError = null,
+                feedbackSubmitted = false,
+                feedbackResultUrl = null,
+            )
+        }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 var last = Feedback.SubmitResult(false, error = "匿名提交失败，请稍后再试")
@@ -1711,6 +1763,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 feedbackContent = "",
                 feedbackNodeUrl = "",
                 feedbackContact = "",
+                feedbackPendingSubmit = false,
                 feedbackError = null,
                 feedbackSubmitted = false,
                 feedbackResultUrl = null,
@@ -2502,23 +2555,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(updateChecking = true, updateError = null) }
         viewModelScope.launch {
             val release = withContext(Dispatchers.IO) {
-                runCatching { GitHubApi.latestAppRelease(endpoints, token()) }.getOrNull()
+                // 检查公开仓库的正式 Release 不需要用户凭据，始终走镜像候选，避免保存过 Token 后只能直连
+                runCatching { GitHubApi.latestAppRelease(endpoints, null) }.getOrNull()
             }
             if (release == null) {
                 val wantedDownload = downloadIfNewer || updateDownloadRequested
                 updateDownloadRequested = false
+                val now = System.currentTimeMillis()
+                val app = getApplication<Application>()
+                val message = AppUpdateCenter.CHECK_FAILED_MESSAGE
+                AppUpdateCenter.recordFailure(app, now, message)
                 _state.update {
                     it.copy(
                         updateChecking = false,
-                        updateError = if (silent && !wantedDownload) null else "没拉到最新 Release；检查网络或稍后重试",
+                        updateError = if (silent && !wantedDownload) null else message,
+                        updateLastAttemptAt = now,
+                        updateLastResult = "检查失败",
+                        updateLastError = message,
                     )
                 }
                 if (!silent || wantedDownload) emit("检查更新失败：没拉到最新 Release", true)
                 return@launch
             }
             val now = System.currentTimeMillis()
-            AppUpdateCenter.recordChecked(getApplication(), now)
             val newer = GitHubApi.isNewerVersion(release.version, _state.value.appVersion)
+            val result = if (newer) "发现新版本 v${GitHubApi.normalizeVersion(release.version)}" else "已是最新版本"
+            AppUpdateCenter.recordSuccess(getApplication(), now, result)
             _state.update {
                 it.copy(
                     updateChecking = false,
@@ -2526,6 +2588,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     updateAvailable = newer,
                     updateError = null,
                     updateLastCheckedAt = now,
+                    updateLastAttemptAt = now,
+                    updateLastResult = result,
+                    updateLastError = null,
                 )
             }
             if (newer) {
@@ -2587,7 +2652,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadAppUpdate() {
         val u = _state.value.updateInfo ?: return
         if (!GitHubApi.isNewerVersion(u.version, _state.value.appVersion)) return
-        downloadAsset(u.downloadUrl, u.assetName, u.digest, u.assetSize)
+        val digest = FileHash.normalizeSha256(u.digest)
+        if (digest == null) {
+            emit("发布页缺少 SHA-256 摘要，已停用应用内自动更新；请到 GitHub 版本页手动下载", true)
+            return
+        }
+        downloadAsset(u.downloadUrl, u.assetName, digest, u.assetSize)
         emit("开始下载更新 ${u.tagName}；完成后核对摘要并交给系统安装器")
     }
 

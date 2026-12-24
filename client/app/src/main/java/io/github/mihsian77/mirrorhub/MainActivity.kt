@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.activity.viewModels
 import java.io.File
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
             }
 
             // Android 13+ 下载进度与更新通知需要通知权限；拒绝也不影响下载本身
-            var notifyAsked by remember { mutableStateOf(false) }
+            var notifyAsked by rememberSaveable { mutableStateOf(false) }
             val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) vm.onUpdateNotificationPermissionGranted()
             }
@@ -106,6 +107,8 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.action == AppUpdateCenter.ACTION_UPDATE) {
             val download = intent.getBooleanExtra(AppUpdateCenter.EXTRA_DOWNLOAD, false)
+            // 清掉 action 与 extra，屏幕旋转/字体变化重建 Activity 时不会再次触发下载
+            intent.action = null
             intent.removeExtra(AppUpdateCenter.EXTRA_DOWNLOAD)
             if (download) mainViewModel.onUpdateNotificationDownload() else mainViewModel.openSettingsAbout()
             return

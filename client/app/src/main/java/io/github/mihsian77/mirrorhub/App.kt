@@ -217,6 +217,7 @@ private fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 private fun UpdateBannerCard(update: GitHubApi.AppUpdate, state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     val version = GitHubApi.normalizeVersion(update.version)
+    val digestReady = UpdatePolicy.canAutoInstall(update)
     val downloading = state.downloading && state.downloadQueue.any { it.url == update.downloadUrl && it.status == "running" }
     LedgerCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +226,7 @@ private fun UpdateBannerCard(update: GitHubApi.AppUpdate, state: UiState, vm: Ma
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "${update.assetName} · ${fmtBytes(update.assetSize)}" +
-                        if (!update.digest.isNullOrBlank()) " · 带 SHA-256 摘要" else " · 无发布摘要",
+                        if (digestReady) " · 带 SHA-256 摘要" else " · 无发布摘要",
                     color = p.muted,
                     fontFamily = LedgerMono,
                     fontSize = 9.sp,
@@ -236,13 +237,18 @@ private fun UpdateBannerCard(update: GitHubApi.AppUpdate, state: UiState, vm: Ma
         }
         Spacer(Modifier.height(6.dp))
         LedgerButton(
-            text = if (downloading) "更新包下载中…" else "加速下载并安装",
+            text = when {
+                !digestReady -> "发布页缺少 SHA-256 摘要"
+                downloading -> "更新包下载中…"
+                else -> "加速下载并安装"
+            },
             onClick = vm::downloadAppUpdate,
-            enabled = !downloading,
+            enabled = digestReady && !downloading,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            "走当前镜像节点和下载队列，完成后核对 SHA-256 并拉起系统安装器。",
+            if (digestReady) "走当前镜像节点和下载队列，完成后核对 SHA-256 并拉起系统安装器。"
+            else "缺少发布摘要时不自动下载安装；请到 GitHub 版本页手动下载并核对。",
             color = p.muted,
             fontSize = 10.sp,
             lineHeight = 14.sp,
@@ -2049,12 +2055,13 @@ private fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
                 Spacer(Modifier.height(6.dp))
                 LedgerButton(
                     text = when {
+                        state.feedbackConfigLoading -> "读取通道配置中…"
                         state.feedbackSending -> "提交中…"
                         isNode -> if (relayReady) "匿名提交新节点" else "提交新节点"
                         else -> if (relayReady) "匿名提交反馈" else "提交反馈"
                     },
                     onClick = vm::submitFeedback,
-                    enabled = !state.feedbackSending,
+                    enabled = !state.feedbackSending && !state.feedbackConfigLoading,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -2074,6 +2081,7 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     val update = state.updateInfo
     val newer = update != null && GitHubApi.isNewerVersion(update.version, state.appVersion)
+    val digestReady = update != null && UpdatePolicy.canAutoInstall(update)
     LedgerCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -2095,9 +2103,9 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                 )
-                state.updateLastCheckedAt?.let {
+                state.updateLastAttemptAt?.let {
                     Text(
-                        "上次检查：${fmtTime(it)} · 发现新版本会发通知，点击进入加速下载",
+                        "上次检查：${fmtTime(it)} · ${state.updateLastResult ?: "已完成"}",
                         color = p.muted,
                         fontSize = 9.sp,
                         lineHeight = 13.sp,
@@ -2110,7 +2118,7 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
                 onClick = vm::checkAppUpdate,
             )
         }
-        state.updateError?.let {
+        (state.updateError ?: state.updateLastError)?.let {
             Spacer(Modifier.height(4.dp))
             Text(it, color = p.red, fontSize = 10.sp, lineHeight = 14.sp)
         }
@@ -2118,7 +2126,7 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "${update.assetName} · ${fmtBytes(update.assetSize)}" +
-                    if (!update.digest.isNullOrBlank()) " · 带 SHA-256 发布摘要" else " · 无发布摘要",
+                    if (digestReady) " · 带 SHA-256 发布摘要" else " · 无发布摘要",
                 color = p.muted,
                 fontFamily = LedgerMono,
                 fontSize = 9.sp,
@@ -2141,8 +2149,12 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
             val downloading = state.downloading && state.downloadQueue.any { it.url == update.downloadUrl && it.status == "running" }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LedgerLink(
-                    if (downloading) "下载中…" else "下载更新并打开系统安装器",
-                    enabled = !downloading,
+                    when {
+                        !digestReady -> "缺少 SHA-256 摘要"
+                        downloading -> "下载中…"
+                        else -> "下载更新并打开系统安装器"
+                    },
+                    enabled = digestReady && !downloading,
                     onClick = vm::downloadAppUpdate,
                 )
                 update.htmlUrl?.takeIf { it.isNotBlank() }?.let { url ->
@@ -2150,7 +2162,8 @@ private fun AppUpdateSection(state: UiState, vm: MainViewModel) {
                 }
             }
             Text(
-                "更新包走同一套节点选路与下载队列，完成后实算 SHA-256 并对照发布摘要，再交给系统安装器确认。",
+                if (digestReady) "更新包走同一套节点选路与下载队列，完成后实算 SHA-256 并对照发布摘要，再交给系统安装器确认。"
+                else "GitHub Release 未提供 SHA-256 摘要，已停用应用内自动更新；请到 GitHub 版本页手动下载并核对。",
                 color = p.muted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp,

@@ -11,7 +11,8 @@ object UpdatePolicy {
         if (intervalMs <= 0) return true
         val last = lastCheckedAt ?: 0L
         if (last <= 0L) return true
-        if (now < last) return false
+        // 用户把系统时间调早时，按已到期处理，避免自动检查被旧时间戳长期卡住
+        if (now < last) return true
         return now - last >= intervalMs
     }
 
@@ -22,4 +23,8 @@ object UpdatePolicy {
         val notified = GitHubApi.normalizeVersion(lastNotifiedVersion.orEmpty())
         return remote.isNotEmpty() && remote != notified
     }
+
+    /** 更新包必须有可用的 SHA-256 摘要才允许应用内一键下载安装；缺摘要时只提示去 GitHub 手动下载。 */
+    fun canAutoInstall(update: GitHubApi.AppUpdate): Boolean =
+        FileHash.normalizeSha256(update.digest) != null
 }

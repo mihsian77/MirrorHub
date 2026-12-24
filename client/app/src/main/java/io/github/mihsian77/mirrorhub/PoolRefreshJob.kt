@@ -11,7 +11,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -144,23 +146,24 @@ class PoolRefreshJobService : JobService() {
         jobScope.launch {
             var retry = false
             var result = "完成"
-            try {
-                result = refreshIfStale(applicationContext)
-            } catch (e: CancellationException) {
-                return@launch
-            } catch (e: Exception) {
-                retry = true
-                result = "失败：${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim()
-                Log.w("MirrorHubJob", "refresh job failed", e)
-            }
-            // 更新检查独立于快照任务：快照失败也继续查一次，查更新失败不影响快照结果
-            val updateNotified = try {
-                AppUpdateCenter.checkInBackground(applicationContext)
-            } catch (e: CancellationException) {
-                return@launch
-            } catch (e: Exception) {
-                Log.w("MirrorHubJob", "update check failed", e)
-                false
+            var updateNotified = false
+            coroutineScope {
+                // 快照刷新与更新检查并行：慢节点或验签失败不再拖住更新通知
+                val refresh = async { refreshSafely(applicationContext) }
+                val update = async {
+                    try {
+                        AppUpdateCenter.checkInBackground(applicationContext)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("MirrorHubJob", "update check failed", e)
+                        false
+                    }
+                }
+                val (refreshResult, shouldRetry) = refresh.await()
+                result = refreshResult
+                retry = shouldRetry
+                updateNotified = update.await()
             }
             if (updateNotified) result = "$result；已通知新版本"
             val next = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(PoolRefreshScheduler.INTERVAL_HOURS)
@@ -168,6 +171,15 @@ class PoolRefreshJobService : JobService() {
             jobFinished(params, retry)
         }
         return true
+    }
+
+    private suspend fun refreshSafely(ctx: Context): Pair<String, Boolean> = try {
+        refreshIfStale(ctx) to false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("MirrorHubJob", "refresh job failed", e)
+        "失败：${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim() to true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {

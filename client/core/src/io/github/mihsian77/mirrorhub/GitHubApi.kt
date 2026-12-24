@@ -504,8 +504,10 @@ object GitHubApi {
     fun parseAppUpdate(el: JsonElement?): AppUpdate? {
         val o = runCatching { el?.jsonObject }.getOrNull() ?: return null
         if (o["draft"]?.jsonPrimitive?.booleanOrNull == true) return null
+        if (o["prerelease"]?.jsonPrimitive?.booleanOrNull == true) return null
         val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
         val version = normalizeVersion(tag)
+        if (version.isEmpty()) return null
         val notes = o["body"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull
         val assets = runCatching { o["assets"]?.jsonArray }.getOrNull().orEmpty()
@@ -521,8 +523,12 @@ object GitHubApi {
                 ) to ao["digest"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             }.getOrNull()
         }
+        // 只接受与 Release 版本对得上的 APK，避免多资产时错拿旧版本包
         val picked = parsed.firstOrNull { it.first.first == "mirrorhub-$version.apk" }
-            ?: parsed.firstOrNull { it.first.first.startsWith("mirrorhub-") && it.first.first.endsWith(".apk") }
+            ?: parsed.firstOrNull {
+                val name = it.first.first
+                name.startsWith("mirrorhub-$version") && name.endsWith(".apk")
+            }
             ?: return null
         return AppUpdate(
             tagName = tag,

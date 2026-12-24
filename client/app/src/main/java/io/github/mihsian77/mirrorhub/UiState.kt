@@ -297,6 +297,9 @@ data class UiState(
     val updateError: String? = null,
     val updateAvailable: Boolean = false,
     val updateLastCheckedAt: Long? = null,
+    val updateLastAttemptAt: Long? = null,
+    val updateLastResult: String? = null,
+    val updateLastError: String? = null,
     /** 反馈与节点提交表单 */
     val feedbackRelayUrls: List<String> = emptyList(),
     val feedbackConfigLoaded: Boolean = false,
@@ -306,6 +309,7 @@ data class UiState(
     val feedbackContent: String = "",
     val feedbackNodeUrl: String = "",
     val feedbackContact: String = "",
+    val feedbackPendingSubmit: Boolean = false,
     val feedbackSending: Boolean = false,
     val feedbackSubmitted: Boolean = false,
     val feedbackResultUrl: String? = null,
