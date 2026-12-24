@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
-  "updated_at": "2026-12-24T03:15:10Z",
+  "updated_at": "2026-12-24T03:28:17Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -23,31 +23,31 @@
       "id": "cdn-gh-proxy-com",
       "url": "https://cdn.gh-proxy.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 131
-    },
-    {
-      "id": "gp-871201-xyz",
-      "url": "https://gp.871201.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 133
-    },
-    {
-      "id": "git-820828-xyz",
-      "url": "https://git.820828.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 134
+      "latency_ms": 132
     },
     {
       "id": "github-ihnic-com",
       "url": "https://github.ihnic.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 134
+      "latency_ms": 135
+    },
+    {
+      "id": "git-820828-xyz",
+      "url": "https://git.820828.xyz",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 136
+    },
+    {
+      "id": "gp-871201-xyz",
+      "url": "https://gp.871201.xyz",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 137
     },
     {
       "id": "github-boringhex-top",
       "url": "https://github.boringhex.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 142
+      "latency_ms": 139
     },
     {
       "id": "gh-404cafe-fun",
@@ -56,10 +56,10 @@
       "latency_ms": 147
     },
     {
-      "id": "github-mlmle-cn",
-      "url": "https://github.mlmle.cn",
+      "id": "gh-shiina-rimo-cafe",
+      "url": "https://gh.shiina-rimo.cafe",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 160
+      "latency_ms": 156
     }
   ]
 }
