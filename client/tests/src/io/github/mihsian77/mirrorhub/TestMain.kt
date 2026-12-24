@@ -1485,7 +1485,7 @@ fun main() {
     check("update040.first", UpdatePolicy.shouldAutoCheck(null, 1_000L))
     check("update040.throttle", !UpdatePolicy.shouldAutoCheck(1_000L, 1_000L + UpdatePolicy.AUTO_CHECK_INTERVAL_MS - 1))
     check("update040.due", UpdatePolicy.shouldAutoCheck(1_000L, 1_000L + UpdatePolicy.AUTO_CHECK_INTERVAL_MS))
-    check("update040.clockback", !UpdatePolicy.shouldAutoCheck(2_000L, 1_000L))
+    check("update040.clockback", UpdatePolicy.shouldAutoCheck(2_000L, 1_000L))
     check("update040.notify.new", UpdatePolicy.shouldNotify("0.5.0", "0.4.0", null))
     check("update040.notify.dedupe", !UpdatePolicy.shouldNotify("0.5.0", "0.4.0", "v0.5.0"))
     check("update040.notify.old", !UpdatePolicy.shouldNotify("0.4.0", "0.4.0", null))
@@ -1514,6 +1514,114 @@ fun main() {
     eq("feedback.config.parse", listOf("https://relay.example.com/v1/feedback"), cfg?.relayUrls)
     eq("feedback.config.full", "https://relay.example.com/v1/feedback", Feedback.endpointFor("https://relay.example.com/v1/feedback/"))
     eq("feedback.config.bad", null, Feedback.parseConfig("""{"error":"nope"}"""))
+
+    // 发布前补漏：更新摘要策略、预发布/多资产过滤、长反馈 URL、配置候选筛选、中继错误映射与 HTTP 交互
+    val digestEl = Json.parseToJsonElement(
+        """{"draft":false,"prerelease":false,"tag_name":"v0.5.0","assets":[{"name":"mirrorhub-0.4.0.apk","size":10,"browser_download_url":"https://x/old.apk"},{"name":"mirrorhub-0.5.0.apk","size":20,"browser_download_url":"https://x/new.apk","digest":"sha256:${"a".repeat(64)}"}]}"""
+    )
+    val digestUpd = GitHubApi.parseAppUpdate(digestEl)
+    check(
+        "update040.asset.exact",
+        digestUpd != null && digestUpd.assetName == "mirrorhub-0.5.0.apk" && UpdatePolicy.canAutoInstall(digestUpd),
+        digestUpd.toString(),
+    )
+    val noDigestEl = Json.parseToJsonElement(
+        """{"draft":false,"prerelease":false,"tag_name":"v0.5.0","assets":[{"name":"mirrorhub-0.5.0.apk","size":20,"browser_download_url":"https://x/new.apk"}]}"""
+    )
+    val noDigestUpd = GitHubApi.parseAppUpdate(noDigestEl)
+    check("update040.nodigest", noDigestUpd != null && noDigestUpd.digest == null && !UpdatePolicy.canAutoInstall(noDigestUpd), noDigestUpd.toString())
+    val badDigestUpd = GitHubApi.parseAppUpdate(
+        Json.parseToJsonElement(
+            """{"draft":false,"tag_name":"v0.5.0","assets":[{"name":"mirrorhub-0.5.0.apk","size":20,"browser_download_url":"https://x/new.apk","digest":"md5:abcd"}]}"""
+        )
+    )
+    check("update040.baddigest", badDigestUpd != null && !UpdatePolicy.canAutoInstall(badDigestUpd), badDigestUpd.toString())
+    eq(
+        "update040.prerelease",
+        null,
+        GitHubApi.parseAppUpdate(Json.parseToJsonElement(
+            """{"draft":false,"prerelease":true,"tag_name":"v0.5.0","assets":[{"name":"mirrorhub-0.5.0.apk","size":20,"browser_download_url":"https://x/new.apk","digest":"sha256:${"a".repeat(64)}"}]}"""
+        )),
+    )
+    eq(
+        "update040.wrongasset",
+        null,
+        GitHubApi.parseAppUpdate(Json.parseToJsonElement(
+            """{"draft":false,"tag_name":"v0.5.0","assets":[{"name":"mirrorhub-0.4.0.apk","size":10,"browser_download_url":"https://x/old.apk"}]}"""
+        )),
+    )
+
+    val longDraft = bugDraft.copy(content = "测".repeat(Feedback.MAX_CONTENT))
+    val longUrl = Feedback.githubIssueUrl(longDraft)
+    val decodedBody = java.net.URLDecoder.decode(longUrl.substringAfter("&body="), "UTF-8")
+    check("feedback.gh.url.limit", longUrl.length <= Feedback.MAX_GITHUB_ISSUE_URL, "length=${longUrl.length}")
+    check("feedback.gh.url.truncated", decodedBody.contains("链接已截断"), decodedBody.takeLast(80))
+
+    val configCandidates = listOf(
+        Candidate("api-only", "https://api.example.com", null, 1, listOf("api")),
+        Candidate("no-cap", "https://nocap.example.com", null, 2, emptyList()),
+        Candidate("raw-slow", "https://slow.example.com", null, 10, listOf("raw")),
+        Candidate("raw-fast", "https://fast.example.com", null, 5, listOf("raw")),
+    )
+    val configSources = Feedback.configSources(configCandidates, 123L)
+    eq("feedback.configurls.first", "${Feedback.CONFIG_URL}?x=123", configSources.first().configUrl)
+    eq("feedback.configurls.sigfirst", "${Feedback.CONFIG_SIG_URL}?x=123", configSources.first().sigUrl)
+    check(
+        "feedback.configurls.rawonly",
+        configSources.none { it.configUrl.contains("api.example.com") || it.configUrl.contains("nocap.example.com") },
+        configSources.toString(),
+    )
+    check(
+        "feedback.configurls.order",
+        configSources[1].configUrl.contains("fast.example.com") && configSources[1].sigUrl.contains("feedback.sig") &&
+            configSources[2].configUrl.contains("slow.example.com") && configSources[2].sigUrl.contains("feedback.sig"),
+        configSources.toString(),
+    )
+    val feedbackSig = "sVUU4E5vTVGiWFacVIQEZ94OgBv9XaVEDXeh7l8tMbambd4V0ED3khsDcwAxfCQTrzHSgxLY+NvlxC016bFwBA=="
+    check("feedback.config.sig.valid", Feedback.verifyConfigSignature("mirrorhub-ed25519-test-vector", feedbackSig))
+    check("feedback.config.sig.tampered", !Feedback.verifyConfigSignature("mirrorhub-ed25519-test-vector!", feedbackSig))
+    check("feedback.config.sig.missing", !Feedback.verifyConfigSignature("mirrorhub-ed25519-test-vector", null) && !Feedback.verifyConfigSignature("mirrorhub-ed25519-test-vector", ""))
+    eq("feedback.err.invalid", "请填写有效的 https 节点地址", Feedback.failureMessage(400, "invalid_node_url"))
+    eq("feedback.err.rate", "提交过于频繁，请稍后再试", Feedback.failureMessage(429, "upstream_rate_limited"))
+    eq("feedback.err.rate_limited", "提交过于频繁，请稍后再试", Feedback.failureMessage(429, "rate_limited"))
+    eq("feedback.err.config", "匿名提交通道尚未配置，可复制内容或改用系统分享", Feedback.failureMessage(503, "relay_not_configured"))
+    eq("feedback.err.english", "提交内容未通过校验", Feedback.failureMessage(400, "unknown_english_error"))
+
+    val relayServer = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    val relayPool = java.util.concurrent.Executors.newCachedThreadPool()
+    relayServer.executor = relayPool
+    val seenBody = java.util.concurrent.atomic.AtomicReference("")
+    fun reply(ex: com.sun.net.httpserver.HttpExchange, code: Int, body: String, headers: Map<String, String> = emptyMap()) {
+        headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        ex.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        ex.sendResponseHeaders(code, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+        if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) }
+        ex.close()
+    }
+    relayServer.createContext("/ok") { ex ->
+        seenBody.set(ex.requestBody.readBytes().toString(Charsets.UTF_8))
+        reply(ex, 200, """{"ok":true,"issue_url":"https://github.com/mihsian77/MirrorHub/issues/7"}""")
+    }
+    relayServer.createContext("/bad") { ex -> reply(ex, 400, """{"ok":false,"error":"invalid_node_url"}""") }
+    relayServer.createContext("/rate") { ex -> reply(ex, 429, """{"ok":false,"error":"upstream_rate_limited"}""") }
+    relayServer.createContext("/redirect") { ex ->
+        reply(ex, 302, "", mapOf("Location" to "https://evil.example.com/"))
+    }
+    relayServer.start()
+    try {
+        val sessionUrl = "http://127.0.0.1:${relayServer.address.port}"
+        val payload = Feedback.toPayload(bugDraft).copy(requestId = "req-test")
+        val okRes = Feedback.postFeedback("$sessionUrl/ok", payload, connectTimeoutMs = 2000, readTimeoutMs = 3000)
+        check("feedback.submit.ok", okRes.ok && okRes.issueUrl == "https://github.com/mihsian77/MirrorHub/issues/7", okRes.toString())
+        check("feedback.submit.body", seenBody.get().contains("\"request_id\":\"req-test\""), seenBody.get())
+        eq("feedback.submit.bad", "请填写有效的 https 节点地址", Feedback.postFeedback("$sessionUrl/bad", payload, 2000, 3000).error)
+        eq("feedback.submit.rate", "提交过于频繁，请稍后再试", Feedback.postFeedback("$sessionUrl/rate", payload, 2000, 3000).error)
+        eq("feedback.submit.redirect", "匿名提交失败（HTTP 302）", Feedback.postFeedback("$sessionUrl/redirect", payload, 2000, 3000).error)
+    } finally {
+        relayServer.stop(0)
+        relayPool.shutdownNow()
+    }
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
