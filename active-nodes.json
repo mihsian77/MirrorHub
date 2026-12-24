@@ -6,7 +6,7 @@
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://github.com/mihsian77/MirrorHub",
   "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
-  "updated_at": "2026-12-24T13:18:47Z",
+  "updated_at": "2026-12-24T16:05:12Z",
   "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。",
   "selection_policy": "只收录通用前缀代理（域名 + 原始 GitHub URL 拼法），可用 contract 里的模板直接拼接；CDN 直连类节点（URL 形态不同）只在 mirrors.json 提供。按延迟排序后做注册域分散：第一轮每个注册域各取一条，所有注册域取过之后才回填第二条。目的是避免同一个可失效单元用多个域名占满前排——同注册域的子域（cdn./v6./edgeone. 这类）共用一套后端。",
   "schema_version": "1",
@@ -27,7 +27,7 @@
       "apex": "gh-proxy.org",
       "category": "universal_proxy",
       "latency_ms": 61,
-      "bandwidth_mbps": 5.28,
+      "bandwidth_mbps": 3.55,
       "capabilities": [
         "raw",
         "release",
@@ -35,40 +35,15 @@
         "api"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://hk.gh-proxy.org/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "url": "https://hk.gh-proxy.org/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "github-ihnic-com",
-      "name": "Github",
-      "domain": "github.ihnic.com",
-      "apex": "ihnic.com",
-      "category": "universal_proxy",
-      "latency_ms": 119,
-      "bandwidth_mbps": 1.99,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://github.ihnic.com/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -77,23 +52,23 @@
       "domain": "gp.871201.xyz",
       "apex": "871201.xyz",
       "category": "universal_proxy",
-      "latency_ms": 119,
-      "bandwidth_mbps": 2.68,
+      "latency_ms": 114,
+      "bandwidth_mbps": 1.97,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://gp.871201.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -102,99 +77,23 @@
       "domain": "github.880824.xyz",
       "apex": "880824.xyz",
       "category": "universal_proxy",
-      "latency_ms": 121,
-      "bandwidth_mbps": 2.88,
+      "latency_ms": 116,
+      "bandwidth_mbps": 1.42,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://github.880824.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "git-820828-xyz",
-      "name": "Git",
-      "domain": "git.820828.xyz",
-      "apex": "820828.xyz",
-      "category": "universal_proxy",
-      "latency_ms": 123,
-      "bandwidth_mbps": 3.6,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://git.820828.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "hub-ddayh-com",
-      "name": "Hub",
-      "domain": "hub.ddayh.com",
-      "apex": "ddayh.com",
-      "category": "universal_proxy",
-      "latency_ms": 123,
-      "bandwidth_mbps": 3.04,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://hub.ddayh.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "cdn-gh-proxy-com",
-      "name": "Cdn",
-      "domain": "cdn.gh-proxy.com",
-      "apex": "gh-proxy.com",
-      "category": "universal_proxy",
-      "latency_ms": 123,
-      "bandwidth_mbps": 2.1,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone",
-        "api"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://cdn.gh-proxy.com/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -203,48 +102,49 @@
       "domain": "gh.996986.xyz",
       "apex": "996986.xyz",
       "category": "universal_proxy",
-      "latency_ms": 124,
-      "bandwidth_mbps": 3.1,
+      "latency_ms": 120,
+      "bandwidth_mbps": 2.05,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://gh.996986.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
-      "id": "gh-198962-xyz",
-      "name": "Gh",
-      "domain": "gh.198962.xyz",
-      "apex": "198962.xyz",
+      "id": "cdn-gh-proxy-com",
+      "name": "Cdn",
+      "domain": "cdn.gh-proxy.com",
+      "apex": "gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 126,
-      "bandwidth_mbps": 3.15,
+      "latency_ms": 120,
+      "bandwidth_mbps": 2.65,
       "capabilities": [
         "raw",
         "release",
-        "clone"
+        "clone",
+        "api"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://gh.198962.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "url": "https://cdn.gh-proxy.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -253,23 +153,73 @@
       "domain": "proxy.baguoyuyan.com",
       "apex": "baguoyuyan.com",
       "category": "universal_proxy",
-      "latency_ms": 128,
-      "bandwidth_mbps": 3.85,
+      "latency_ms": 121,
+      "bandwidth_mbps": 1.08,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://proxy.baguoyuyan.com/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        "url": "https://proxy.baguoyuyan.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "hub-ddayh-com",
+      "name": "Hub",
+      "domain": "hub.ddayh.com",
+      "apex": "ddayh.com",
+      "category": "universal_proxy",
+      "latency_ms": 122,
+      "bandwidth_mbps": 0.94,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://hub.ddayh.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "github-ihnic-com",
+      "name": "Github",
+      "domain": "github.ihnic.com",
+      "apex": "ihnic.com",
+      "category": "universal_proxy",
+      "latency_ms": 123,
+      "bandwidth_mbps": 1.12,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://github.ihnic.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -278,73 +228,23 @@
       "domain": "git.951959483.xyz",
       "apex": "951959483.xyz",
       "category": "universal_proxy",
-      "latency_ms": 129,
-      "bandwidth_mbps": 3.61,
+      "latency_ms": 124,
+      "bandwidth_mbps": 1.12,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://git.951959483.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "github-boringhex-top",
-      "name": "Github",
-      "domain": "github.boringhex.top",
-      "apex": "boringhex.top",
-      "category": "universal_proxy",
-      "latency_ms": 130,
-      "bandwidth_mbps": 3.23,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://github.boringhex.top/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "gh-404cafe-fun",
-      "name": "Gh",
-      "domain": "gh.404cafe.fun",
-      "apex": "404cafe.fun",
-      "category": "universal_proxy",
-      "latency_ms": 132,
-      "bandwidth_mbps": 3.08,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://gh.404cafe.fun/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -353,23 +253,98 @@
       "domain": "github.788787.xyz",
       "apex": "788787.xyz",
       "category": "universal_proxy",
-      "latency_ms": 137,
-      "bandwidth_mbps": 2.7,
+      "latency_ms": 124,
+      "bandwidth_mbps": 1.03,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://github.788787.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "gh-198962-xyz",
+      "name": "Gh",
+      "domain": "gh.198962.xyz",
+      "apex": "198962.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 127,
+      "bandwidth_mbps": 1.17,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://gh.198962.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "gh-404cafe-fun",
+      "name": "Gh",
+      "domain": "gh.404cafe.fun",
+      "apex": "404cafe.fun",
+      "category": "universal_proxy",
+      "latency_ms": 135,
+      "bandwidth_mbps": 1.24,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://gh.404cafe.fun/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "git-820828-xyz",
+      "name": "Git",
+      "domain": "git.820828.xyz",
+      "apex": "820828.xyz",
+      "category": "universal_proxy",
+      "latency_ms": 138,
+      "bandwidth_mbps": 1.18,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://git.820828.xyz/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -378,23 +353,48 @@
       "domain": "gh.shiina-rimo.cafe",
       "apex": "shiina-rimo.cafe",
       "category": "universal_proxy",
-      "latency_ms": 147,
-      "bandwidth_mbps": 3.04,
+      "latency_ms": 142,
+      "bandwidth_mbps": 1.31,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://gh.shiina-rimo.cafe/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        "url": "https://gh.shiina-rimo.cafe/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "github-boringhex-top",
+      "name": "Github",
+      "domain": "github.boringhex.top",
+      "apex": "boringhex.top",
+      "category": "universal_proxy",
+      "latency_ms": 145,
+      "bandwidth_mbps": 1.09,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://github.boringhex.top/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -403,48 +403,23 @@
       "domain": "github.mlmle.cn",
       "apex": "mlmle.cn",
       "category": "universal_proxy",
-      "latency_ms": 148,
-      "bandwidth_mbps": 3.0,
+      "latency_ms": 156,
+      "bandwidth_mbps": 1.06,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://github.mlmle.cn/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "url": "https://github.mlmle.cn/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
-      "failure_reasons": {}
-    },
-    {
-      "id": "github-lsdfxdk-nyc-mn",
-      "name": "Github",
-      "domain": "github.lsdfxdk.nyc.mn",
-      "apex": "nyc.mn",
-      "category": "universal_proxy",
-      "latency_ms": 170,
-      "bandwidth_mbps": 2.71,
-      "capabilities": [
-        "raw",
-        "release",
-        "clone"
-      ],
-      "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
-      "verification_evidence": {
-        "url": "https://github.lsdfxdk.nyc.mn/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
-        "http_status": 200,
-        "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
-      },
-      "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -453,23 +428,48 @@
       "domain": "github.1ms.xx.kg",
       "apex": "xx.kg",
       "category": "universal_proxy",
-      "latency_ms": 193,
-      "bandwidth_mbps": 3.63,
+      "latency_ms": 179,
+      "bandwidth_mbps": 1.75,
       "capabilities": [
         "raw",
         "release",
         "clone"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
         "url": "https://github.1ms.xx.kg/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
+      "failure_reasons": {}
+    },
+    {
+      "id": "github-lsdfxdk-nyc-mn",
+      "name": "Github",
+      "domain": "github.lsdfxdk.nyc.mn",
+      "apex": "nyc.mn",
+      "category": "universal_proxy",
+      "latency_ms": 185,
+      "bandwidth_mbps": 1.21,
+      "capabilities": [
+        "raw",
+        "release",
+        "clone"
+      ],
+      "verified": true,
+      "last_verified_at": "2026-12-24T16:05:12Z",
+      "verification_evidence": {
+        "url": "https://github.lsdfxdk.nyc.mn/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        "http_status": 200,
+        "content_matched": true,
+        "checked_at": "2026-12-24T16:05:12Z"
+      },
+      "success_rate": 1.0,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -478,8 +478,8 @@
       "domain": "v6.gh-proxy.org",
       "apex": "gh-proxy.org",
       "category": "universal_proxy",
-      "latency_ms": 63,
-      "bandwidth_mbps": 3.74,
+      "latency_ms": 69,
+      "bandwidth_mbps": 0.8,
       "capabilities": [
         "raw",
         "release",
@@ -487,15 +487,15 @@
         "api"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://v6.gh-proxy.org/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
+        "url": "https://v6.gh-proxy.org/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     },
     {
@@ -504,8 +504,8 @@
       "domain": "edgeone.gh-proxy.com",
       "apex": "gh-proxy.com",
       "category": "universal_proxy",
-      "latency_ms": 132,
-      "bandwidth_mbps": 2.6,
+      "latency_ms": 125,
+      "bandwidth_mbps": 2.62,
       "capabilities": [
         "raw",
         "release",
@@ -513,15 +513,15 @@
         "api"
       ],
       "verified": true,
-      "last_verified_at": "2026-12-24T13:18:47Z",
+      "last_verified_at": "2026-12-24T16:05:12Z",
       "verification_evidence": {
-        "url": "https://edgeone.gh-proxy.com/https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt",
+        "url": "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
         "http_status": 200,
         "content_matched": true,
-        "checked_at": "2026-12-24T13:18:47Z"
+        "checked_at": "2026-12-24T16:05:12Z"
       },
       "success_rate": 1.0,
-      "checks_total": 12,
+      "checks_total": 13,
       "failure_reasons": {}
     }
   ]
