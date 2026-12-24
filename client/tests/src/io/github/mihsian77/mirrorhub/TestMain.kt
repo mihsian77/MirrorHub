@@ -784,6 +784,43 @@ fun main() {
                             ex.responseBody.use { it.write(big) }
                         }
                     }
+                    path.contains("/raceslow/") || path.contains("/racefast/") ||
+                        path.contains("/shard1/") || path.contains("/shard2/") ||
+                        path.contains("/shardweak/") -> {
+                        val etag = when {
+                            path.contains("/race") -> "\"race\""
+                            path.contains("/shardweak/") -> "W/\"shared\""
+                            else -> "\"shared\""
+                        }
+                        val range = ex.requestHeaders.getFirst("Range")
+                        if (range == "bytes=0-0" && path.contains("/raceslow/")) Thread.sleep(1200)
+                        val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
+                        if (range != null && m != null) {
+                            val s = m.groupValues[1].toLong()
+                            val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
+                            val e = minOf(requestedEnd, big.size - 1L)
+                            val len = (e - s + 1).toInt()
+                            ex.responseHeaders.add("Content-Range", "bytes $s-$e/${big.size}")
+                            ex.responseHeaders.add("ETag", etag)
+                            ex.sendResponseHeaders(206, len.toLong())
+                            ex.responseBody.use { it.write(big, s.toInt(), len) }
+                        } else {
+                            ex.responseHeaders.add("ETag", etag)
+                            ex.sendResponseHeaders(200, big.size.toLong())
+                            ex.responseBody.use { it.write(big) }
+                        }
+                    }
+                    path.contains("/shardbad/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        if (range == "bytes=0-0") {
+                            ex.responseHeaders.add("Content-Range", "bytes 0-0/${big.size}")
+                            ex.responseHeaders.add("ETag", "\"shared\"")
+                            ex.sendResponseHeaders(206, 1)
+                            ex.responseBody.use { it.write(big, 0, 1) }
+                        } else {
+                            ex.sendResponseHeaders(500, -1)
+                        }
+                    }
                     path.contains("/ranged/") || path.contains("/norange/") -> {
                         val range = ex.requestHeaders.getFirst("Range")
                         val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
@@ -949,6 +986,62 @@ fun main() {
                 "dl.multi.resume.meta",
                 resumedMeta?.chunks?.size == 4 && resumedMeta.chunks.sumOf { it.done } == big.size.toLong(),
                 resumedMeta?.chunks?.toString() ?: "null",
+            )
+
+            // 多节点竞速：首选节点探测慢时不等它，直接选先返回的可用节点
+            val raceStart = System.currentTimeMillis()
+            val raced = Downloader.download(
+                rawBig, listOf(cand("raceslow"), cand("racefast")), File(dir, "raced.bin"),
+                timeoutMs = 5000, connections = 4,
+            )
+            val raceElapsed = System.currentTimeMillis() - raceStart
+            eq("dl.race.ok", true, raced.ok)
+            eq("dl.race.node", "racefast", raced.nodeId)
+            check("dl.race.fast", raceElapsed < 1200, "elapsed=$raceElapsed")
+            check(
+                "dl.race.slow.only.probe",
+                (hits["/raceslow/big.bin"]?.get() ?: 0) <= 2,
+                "hits=${hits["/raceslow/big.bin"]?.get()}",
+            )
+            check("dl.race.content", File(dir, "raced.bin").readBytes().contentEquals(big))
+
+            // 同大小 + 强 ETag 一致时跨节点分片，两个节点都实际参与下载
+            val sharded = Downloader.download(
+                rawBig, listOf(cand("shard1"), cand("shard2")), File(dir, "sharded.bin"),
+                timeoutMs = 5000, connections = 4,
+            )
+            val shardHits1 = hits["/shard1/big.bin"]?.get() ?: 0
+            val shardHits2 = hits["/shard2/big.bin"]?.get() ?: 0
+            eq("dl.shard.ok", true, sharded.ok)
+            eq("dl.shard.sha", bigDigest, sharded.sha256)
+            check("dl.shard.content", File(dir, "sharded.bin").readBytes().contentEquals(big))
+            check("dl.shard.both", shardHits1 >= 2 && shardHits2 >= 2, "h1=$shardHits1 h2=$shardHits2")
+
+            // 弱 ETag 不能证明分片来自同一版本，只走单节点多连接
+            val weak = Downloader.download(
+                rawBig, listOf(cand("shard1"), cand("shardweak")), File(dir, "weak.bin"),
+                timeoutMs = 5000, connections = 4,
+            )
+            eq("dl.weak.ok", true, weak.ok)
+            check("dl.weak.content", File(dir, "weak.bin").readBytes().contentEquals(big))
+            check(
+                "dl.weak.single.node",
+                (hits["/shardweak/big.bin"]?.get() ?: 0) <= 1,
+                "hits=${hits["/shardweak/big.bin"]?.get()}",
+            )
+
+            // 分片节点中途失败：未完成分片从已写入位置换同 ETag 节点续传，不丢弃已完成分片
+            val shardFail = Downloader.download(
+                rawBig, listOf(cand("shardbad"), cand("shard1")), File(dir, "shardfail.bin"),
+                timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
+            )
+            eq("dl.shard.retry.ok", true, shardFail.ok)
+            eq("dl.shard.retry.node", "shardbad", shardFail.nodeId)
+            check("dl.shard.retry.content", File(dir, "shardfail.bin").readBytes().contentEquals(big))
+            check(
+                "dl.shard.retry.route",
+                shardFail.errors.any { it.startsWith("shardbad:") && it.contains("HTTP 500") },
+                shardFail.errors.toString(),
             )
 
             // 服务器不支持 Range：探测到 200 后回退单流，不重复下多份

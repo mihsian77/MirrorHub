@@ -7,7 +7,9 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.CompletionService
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,6 +51,8 @@ object Downloader {
     /** 低于这个大小不值得拆连接，探针和线程开销比省下的时间多 */
     private const val MULTI_MIN_BYTES = 1_000_000L
     private const val MAX_CONNECTIONS = 8
+    private const val RACE_FANOUT = 3
+    private const val RACE_GRACE_MS = 120L
 
     /** 所有镜像节点都失败后直连 GitHub 源站时使用的节点 id，下载路线里据此显示「直连 GitHub」 */
     const val DIRECT_ID = DownloadFailure.DIRECT_NODE_ID
@@ -57,6 +61,23 @@ object Downloader {
     const val USER_AGENT = "MirrorHub-Android/0.4.0"
 
     private data class RangeProbe(val total: Long?, val etag: String?)
+
+    private data class NodeLink(val candidate: Candidate, val link: String, val etag: String?)
+
+    private data class RaceProbeResult(
+        val index: Int,
+        val candidate: Candidate,
+        val link: String,
+        val probe: RangeProbe?,
+        val error: Exception? = null,
+    )
+
+    private data class RaceSelection(
+        val primary: NodeLink,
+        val primaryProbe: RangeProbe,
+        val peers: List<NodeLink>,
+        val failed: List<Pair<Candidate, String>>,
+    )
 
     private data class ContentRange(val start: Long, val end: Long, val total: Long?)
 
@@ -146,7 +167,6 @@ object Downloader {
         val parallel = connections.coerceIn(1, MAX_CONNECTIONS)
         DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
         val directCandidate = direct?.let { Candidate(DIRECT_ID, it) }
-        val queue = candidates + listOfNotNull(directCandidate)
 
         val errors = mutableListOf<String>()
         var tried = 0
@@ -154,6 +174,23 @@ object Downloader {
         var skipToDirect = false
         val lastProgressAt = AtomicLong(System.currentTimeMillis())
         val active = ActiveConnections(shouldCancel)
+        val race = if (parallel > 1 && candidates.size >= 2 && !outFile.exists()) {
+            racePrimary(target, candidates, connectTimeoutMs, timeoutMs, shouldCancel)
+        } else null
+        val skippedIds = mutableSetOf<String>()
+        if (race != null) {
+            race.failed.forEach { (candidate, message) ->
+                errors += message
+                tried++
+                skippedIds += candidate.id
+            }
+        }
+        val orderedMirrors = if (race != null) {
+            listOf(race.primary.candidate) + candidates.filter {
+                it.id != race.primary.candidate.id && it.id !in skippedIds
+            }
+        } else candidates
+        val queue = orderedMirrors + listOfNotNull(directCandidate)
 
         fun cancelled(nodeId: String?): DownloadResult {
             val kept = DownloadFiles.resumableBytes(outFile)
@@ -181,6 +218,9 @@ object Downloader {
                 var restarts = 0
                 var nodeError: String? = null
                 var nodeClientError = false
+                var preProbe: RangeProbe? = if (race != null && candidate.id == race.primary.candidate.id) {
+                    race.primaryProbe
+                } else null
                 while (attempts < attemptsPerNode) {
                     if (shouldCancel?.invoke() == true) return cancelled(candidate.id)
                     attempts++
@@ -203,10 +243,13 @@ object Downloader {
                             )
                         } else {
                             val existing = if (outFile.exists()) outFile.length() else 0L
-                            val probe = if (parallel > 1 && existing == 0L) {
+                            val reused = if (existing == 0L) preProbe else null
+                            preProbe = null
+                            val probe = reused ?: if (parallel > 1 && existing == 0L) {
                                 probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
                             } else null
                             val total = probe?.total
+                            val probeEtag = probe?.etag
                             if (probe != null) DownloadFiles.recordResponse(outFile, probe.total, probe.etag)
                             if (total != null && total >= MULTI_MIN_BYTES) {
                                 val chunks = buildChunks(total, parallel)
@@ -215,10 +258,29 @@ object Downloader {
                                     throw IOException("meta_write_failed")
                                 }
                                 RandomAccessFile(outFile, "rw").use { it.setLength(total) }
-                                fetchMulti(
-                                    link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
-                                    probe.etag, chunks, progressSink,
-                                )
+                                val strong = strongEtag(probeEtag)
+                                val peers = if (reused != null && race != null && strong != null) {
+                                    race.peers.filter { it.etag == strong }
+                                } else emptyList()
+                                if (peers.isEmpty()) {
+                                    fetchMulti(
+                                        link, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
+                                        probeEtag, chunks, progressSink,
+                                    )
+                                } else {
+                                    val sharedEtag = strong ?: throw IOException("missing_etag")
+                                    val nodes = listOf(NodeLink(candidate, link, sharedEtag)) + peers
+                                    fetchMultiAcrossNodes(
+                                        nodes, outFile, total, parallel, connectTimeoutMs, timeoutMs, active,
+                                        sharedEtag, chunks, progressSink,
+                                    ) { nodeId, error ->
+                                        synchronized(errors) {
+                                            if (errors.none { it.startsWith("$nodeId:") }) {
+                                                errors += formatNodeError(nodeId, error)
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
                                 fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active, progressSink)
                             }
@@ -243,7 +305,7 @@ object Downloader {
                     } catch (e: Exception) {
                         // 被取消线程断开连接时这里会抛 IOException，先认取消
                         if (shouldCancel?.invoke() == true) return cancelled(candidate.id)
-                        nodeError = "${candidate.id}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
+                        nodeError = formatNodeError(candidate.id, e)
                         nodeClientError = isClientError(e)
                         if (!retrySameNode(e)) break
                     }
@@ -266,6 +328,97 @@ object Downloader {
             false, outFile, DownloadFiles.resumableBytes(outFile), null,
             errors.lastOrNull() ?: "unknown", nodesTried = tried, errors = errors,
         )
+    }
+
+    private fun strongEtag(raw: String?): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (value.startsWith("W/", ignoreCase = true)) null else value
+    }
+
+    private fun formatNodeError(nodeId: String, error: Throwable): String =
+        "$nodeId: ${error.javaClass.simpleName} ${error.message.orEmpty()}".trim()
+
+    /**
+     * 并行探测前几个镜像节点（最多 3 个），优先选择最快可用的 Range 节点。
+     * 返回首选节点及总大小/强 ETag 一致的备用节点；没有可用 Range 节点时返回 null，
+     * 由原来的顺序回退逻辑继续处理（兼容不支持 Range 的节点与 4xx 早停）。
+     */
+    private fun racePrimary(
+        target: GitHubUrl,
+        candidates: List<Candidate>,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        shouldCancel: (() -> Boolean)?,
+    ): RaceSelection? {
+        val fanout = minOf(RACE_FANOUT, candidates.size)
+        if (fanout < 2) return null
+        val pool = Executors.newFixedThreadPool(fanout) { r ->
+            Thread(r, "mirrorhub-probe").apply { isDaemon = true }
+        }
+        val completion: CompletionService<RaceProbeResult> = ExecutorCompletionService(pool)
+        val activeSets = List(fanout) { ActiveConnections(shouldCancel) }
+        try {
+            for (index in 0 until fanout) {
+                val candidate = candidates[index]
+                val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
+                val probeActive = activeSets[index]
+                completion.submit {
+                    try {
+                        val probe = probeRangeTotal(link, connectTimeoutMs, readTimeoutMs, probeActive)
+                        RaceProbeResult(index, candidate, link, probe)
+                    } catch (e: Exception) {
+                        RaceProbeResult(index, candidate, link, null, e)
+                    } finally {
+                        probeActive.close()
+                    }
+                }
+            }
+            val results = mutableListOf<RaceProbeResult>()
+            var best: RaceProbeResult? = null
+            var deadline = 0L
+            var completed = 0
+            val waitCap = (connectTimeoutMs + readTimeoutMs + 1_000L).coerceAtLeast(1_000L)
+            while (completed < fanout) {
+                if (shouldCancel?.invoke() == true) break
+                val timeout = if (best != null) {
+                    val left = deadline - System.currentTimeMillis()
+                    if (left <= 0L) break
+                    left
+                } else waitCap
+                val future = completion.poll(timeout, TimeUnit.MILLISECONDS) ?: break
+                val result = future.get()
+                completed++
+                results += result
+                if (result.probe?.total != null) {
+                    if (best == null) {
+                        best = result
+                        deadline = System.currentTimeMillis() + RACE_GRACE_MS
+                    } else if (result.index < best.index) {
+                        best = result
+                    }
+                }
+            }
+            val primary = best ?: return null
+            val primaryProbe = primary.probe ?: return null
+            val total = primaryProbe.total ?: return null
+            val strong = strongEtag(primaryProbe.etag)
+            val peers = if (strong == null) emptyList() else results
+                .filter { it.index != primary.index && it.probe?.total == total && strongEtag(it.probe.etag) == strong }
+                .sortedBy { it.index }
+                .map { NodeLink(it.candidate, it.link, strong) }
+            val failed = results
+                .filter { it.probe == null && it.error != null }
+                .map { it.candidate to formatNodeError(it.candidate.id, it.error!!) }
+            return RaceSelection(
+                primary = NodeLink(primary.candidate, primary.link, primaryProbe.etag),
+                primaryProbe = primaryProbe,
+                peers = peers,
+                failed = failed,
+            )
+        } finally {
+            pool.shutdownNow()
+            activeSets.forEach { it.close() }
+        }
     }
 
     private fun buildChunks(total: Long, connections: Int): List<PartChunk> {
@@ -379,11 +532,13 @@ object Downloader {
                         fetchRange(
                             link, out, start, end, total, expectedEtag,
                             connectTimeoutMs, readTimeoutMs, active,
-                        ) { n ->
-                            progress.addAndGet(index, n)
-                            report(n)
-                            persist(false)
-                        }
+                            requireEtag = false,
+                            onData = { n ->
+                                progress.addAndGet(index, n)
+                                report(n)
+                                persist(false)
+                            },
+                        )
                     } catch (t: Throwable) {
                         if (failure.compareAndSet(null, t)) active.abortAll()
                     }
@@ -424,6 +579,150 @@ object Downloader {
         }
     }
 
+    /**
+     * 跨节点分片：仅用于总大小与强 ETag 都一致的节点集合。
+     * 分片初始按节点轮转分配，单个分片在节点上失败时从已写入位置换下一个节点续传；
+     * 所有分片仍共用同一份布局与元数据，最终由上层核对总长度和 SHA-256。
+     */
+    private fun fetchMultiAcrossNodes(
+        nodes: List<NodeLink>,
+        out: File,
+        total: Long,
+        connections: Int,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        active: ActiveConnections,
+        expectedEtag: String,
+        initialChunks: List<PartChunk>,
+        onProgress: ((written: Long, total: Long?) -> Unit)?,
+        onNodeError: (String, Throwable) -> Unit,
+    ) {
+        if (!out.exists() || out.length() != total) {
+            RandomAccessFile(out, "rw").use { it.setLength(total) }
+        }
+        val progress = java.util.concurrent.atomic.AtomicLongArray(initialChunks.size)
+        initialChunks.forEachIndexed { index, chunk -> progress.set(index, chunk.done) }
+        val startDone = initialChunks.sumOf { it.done }
+        val written = AtomicLong(startDone)
+        if (startDone > 0L) onProgress?.invoke(startDone, total)
+        val progressLock = Any()
+        var reported = startDone
+        fun report(delta: Long) {
+            val sum = written.addAndGet(delta)
+            synchronized(progressLock) {
+                if (sum == total || sum - reported >= 256 * 1024L) {
+                    reported = sum
+                    onProgress?.invoke(sum, total)
+                }
+            }
+        }
+        val persistLock = Any()
+        var lastPersist = 0L
+        fun persist(force: Boolean) {
+            val now = System.currentTimeMillis()
+            synchronized(persistLock) {
+                if (!force && now - lastPersist < 500L) return
+                lastPersist = now
+                val ok = DownloadFiles.saveChunks(out, initialChunks.mapIndexed { index, chunk ->
+                    chunk.copy(done = progress.get(index))
+                })
+                if (!ok) throw IOException("meta_write_failed")
+            }
+        }
+        val failure = AtomicReference<Throwable?>(null)
+        val pending = initialChunks.withIndex().filter { (_, chunk) ->
+            chunk.done < chunk.end - chunk.start + 1
+        }
+        val workerCount = minOf(pending.size, connections.coerceIn(1, MAX_CONNECTIONS)).coerceAtLeast(1)
+        val pool = if (pending.isEmpty()) null else Executors.newFixedThreadPool(workerCount) { r ->
+            Thread(r, "mirrorhub-part").apply { isDaemon = true }
+        }
+        val futures = mutableListOf<java.util.concurrent.Future<*>>()
+        try {
+            for ((index, chunk) in pending) {
+                futures += pool!!.submit {
+                    val nodeOrder = (0 until nodes.size).map { offset -> (index + offset) % nodes.size }
+                    var failedAny = false
+                    var allRestart = true
+                    var lastError: Throwable? = null
+                    for (nodeIndex in nodeOrder) {
+                        if (failure.get() != null) return@submit
+                        if (active.isCancelled()) {
+                            failure.compareAndSet(null, IOException("cancelled"))
+                            return@submit
+                        }
+                        val start = chunk.start + progress.get(index)
+                        if (start > chunk.end) {
+                            failedAny = false
+                            lastError = null
+                            break
+                        }
+                        val node = nodes[nodeIndex]
+                        try {
+                            fetchRange(
+                                node.link, out, start, chunk.end, total, expectedEtag,
+                                connectTimeoutMs, readTimeoutMs, active,
+                                requireEtag = true,
+                                onData = { n ->
+                                    progress.addAndGet(index, n)
+                                    report(n)
+                                    persist(false)
+                                },
+                            )
+                            failedAny = false
+                            lastError = null
+                            break
+                        } catch (t: Throwable) {
+                            if (failure.get() != null) return@submit
+                            if (active.isCancelled()) {
+                                failure.compareAndSet(null, IOException("cancelled"))
+                                return@submit
+                            }
+                            failedAny = true
+                            if (t !is RestartNeeded) allRestart = false
+                            lastError = t
+                            onNodeError(node.candidate.id, t)
+                        }
+                    }
+                    if (failedAny) {
+                        val error = if (allRestart) RestartNeeded() else lastError ?: IOException("chunk_failed")
+                        if (failure.compareAndSet(null, error)) active.abortAll()
+                    }
+                }
+            }
+            futures.forEach { future ->
+                try {
+                    future.get()
+                } catch (e: ExecutionException) {
+                    failure.compareAndSet(null, e.cause ?: e)
+                }
+            }
+        } finally {
+            pool?.shutdownNow()
+            pool?.awaitTermination(2, TimeUnit.SECONDS)
+        }
+        val error = failure.get()
+        if (error != null) {
+            if (error is RestartNeeded) {
+                DownloadFiles.discardPart(out)
+                throw error
+            }
+            val cancelled = active.isCancelled() || (error is IOException && error.message == "cancelled")
+            runCatching { persist(true) }
+            if (cancelled) {
+                if (written.get() <= 0L) DownloadFiles.discardPart(out)
+                throw IOException("cancelled")
+            }
+            throw if (error is IOException) error else IOException("${error.javaClass.simpleName} ${error.message.orEmpty()}".trim())
+        }
+        persist(true)
+        val done = (0 until initialChunks.size).sumOf { progress.get(it) }
+        if (done != total || out.length() != total) {
+            DownloadFiles.discardPart(out)
+            throw IOException("size_mismatch")
+        }
+    }
+
     private fun fetchRange(
         link: String,
         out: File,
@@ -434,6 +733,7 @@ object Downloader {
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
         active: ActiveConnections,
+        requireEtag: Boolean = false,
         onData: (Long) -> Unit,
     ) {
         var conn: HttpURLConnection? = null
@@ -450,7 +750,7 @@ object Downloader {
             if (code == 416) throw RestartNeeded()
             if (code != 206) throw IOException("HTTP $code")
             val responseEtag = conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
-            if (!expectedEtag.isNullOrBlank() && responseEtag != null && responseEtag != expectedEtag) {
+            if (!expectedEtag.isNullOrBlank() && (requireEtag || responseEtag != null) && responseEtag != expectedEtag) {
                 throw RestartNeeded()
             }
             val contentRange = conn.getHeaderField("Content-Range").orEmpty().trim()
