@@ -16,11 +16,11 @@
 
 > 🌐 网页版可以贴链接直接生成加速地址、看节点看板、按仓库拉近期产物：https://mihsian77.github.io/MirrorHub/
 
-> 📊 数据自动更新于 **2026-12-23T22:37:22Z**，定时刷新。当前公开榜单 ✅ **33** 个节点通过校验 / ⚠️ **2** 不稳定 / ⚰️ **5445** 已失效归档。页面会提示数据是否已经陈旧。
+> 📊 数据自动更新于 **2026-12-24T03:15:10Z**，定时刷新。当前公开榜单 ✅ **34** 个节点通过校验 / ⚠️ **0** 不稳定 / ⚰️ **5446** 已失效归档。页面会提示数据是否已经陈旧。
 
 ## 核心特性
 
-- **35 个白名单候选节点**，4 大分类；只有通过内容校验的节点进入公开榜单
+- **34 个白名单候选节点**，4 大分类；只有通过内容校验的节点进入公开榜单
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
@@ -35,61 +35,53 @@
 
 | # | 延迟 | 名称 | 带宽 | 地址 | 分类 |
 |---|------|------|------|------|
-| 1 | 56ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
-| 2 | 67ms | Hk | 2.93 MB/s | `https://hk.gh-proxy.org` | 通用代理 |
-| 3 | 76ms | V6 | 4.22 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
-| 4 | 91ms | Edgeone | 2.47 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
-| 5 | 92ms | Cdn | 2.64 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
-| 6 | 95ms | Axisnow | 3.27 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
-| 7 | 104ms | V4 | 3.1 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
-| 8 | 129ms | Cdn | 2.39 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
-| 9 | 130ms | Edgeone | 1.77 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
-| 10 | 132ms | Git | 2.8 MB/s | `https://git.820828.xyz` | 通用代理 |
-| 11 | 132ms | Gp | 2.41 MB/s | `https://gp.871201.xyz` | 通用代理 |
-| 12 | 133ms | Git | 1.21 MB/s | `https://git.951959483.xyz` | 通用代理 |
-| 13 | 133ms | Github | 2.88 MB/s | `https://github.ihnic.com` | 通用代理 |
-| 14 | 133ms | Hub | 2.77 MB/s | `https://hub.ddayh.com` | 通用代理 |
-| 15 | 134ms | Github | 2.54 MB/s | `https://github.880824.xyz` | 通用代理 |
-| 16 | 136ms | Gh | 0.82 MB/s | `https://gh.198962.xyz` | 通用代理 |
-| 17 | 141ms | Github | 2.8 MB/s | `https://github.boringhex.top` | 通用代理 |
-| 18 | 141ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
-| 19 | 143ms | Gh | 2.8 MB/s | `https://gh.404cafe.fun` | 通用代理 |
-| 20 | 147ms | Github | 2.05 MB/s | `https://github.788787.xyz` | 通用代理 |
-| 21 | 148ms | Gh | 2.61 MB/s | `https://gh.996986.xyz` | 通用代理 |
-| 22 | 150ms | Proxy | 3.63 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
-| 23 | 157ms | Github | 1.66 MB/s | `https://github.mlmle.cn` | 通用代理 |
-| 24 | 160ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
-| 25 | 163ms | Gh | 2.29 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
-| 26 | 180ms | Github | 2.37 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
-| 27 | 181ms | GH-Proxy | 2.22 MB/s | `https://gh-proxy.com` | 通用代理 |
-| 28 | 189ms | Hk | 1.5 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
-| 29 | 191ms | GH-Proxy Org | 2.15 MB/s | `https://gh-proxy.org` | 通用代理 |
-| 30 | 200ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
-| 31 | 235ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
-| 32 | 250ms | Github | 1.89 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
-| 33 | 253ms | V6 | 1.91 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
+| 1 | 60ms | jsDelivr CDN | - | `cdn.jsdelivr.net` | CDN Raw |
+| 2 | 68ms | Hk | 3.31 MB/s | `https://hk.gh-proxy.org` | 通用代理 |
+| 3 | 75ms | V6 | 3.21 MB/s | `https://v6.gh-proxy.org` | 通用代理 |
+| 4 | 92ms | Edgeone | 2.95 MB/s | `https://edgeone.gh-proxy.org` | 通用代理 |
+| 5 | 96ms | Cdn | 3.41 MB/s | `https://cdn.gh-proxy.org` | 通用代理 |
+| 6 | 99ms | Axisnow | 3.16 MB/s | `https://axisnow.gh-proxy.org` | 通用代理 |
+| 7 | 107ms | V4 | 2.66 MB/s | `https://v4.gh-proxy.org` | 通用代理 |
+| 8 | 131ms | Cdn | 2.16 MB/s | `https://cdn.gh-proxy.com` | 通用代理 |
+| 9 | 133ms | Edgeone | 2.0 MB/s | `https://edgeone.gh-proxy.com` | 通用代理 |
+| 10 | 133ms | Gp | 2.98 MB/s | `https://gp.871201.xyz` | 通用代理 |
+| 11 | 134ms | Git | 2.71 MB/s | `https://git.820828.xyz` | 通用代理 |
+| 12 | 134ms | Github | 2.13 MB/s | `https://github.ihnic.com` | 通用代理 |
+| 13 | 135ms | Gh | 2.64 MB/s | `https://gh.198962.xyz` | 通用代理 |
+| 14 | 136ms | Github | 2.16 MB/s | `https://github.880824.xyz` | 通用代理 |
+| 15 | 136ms | Hub | 2.27 MB/s | `https://hub.ddayh.com` | 通用代理 |
+| 16 | 139ms | Git | 2.55 MB/s | `https://git.951959483.xyz` | 通用代理 |
+| 17 | 142ms | Github | 1.9 MB/s | `https://github.boringhex.top` | 通用代理 |
+| 18 | 143ms | jsDelivr GCore | - | `gcore.jsdelivr.net` | CDN Raw |
+| 19 | 147ms | Gh | 2.75 MB/s | `https://gh.404cafe.fun` | 通用代理 |
+| 20 | 147ms | Gh | 2.8 MB/s | `https://gh.996986.xyz` | 通用代理 |
+| 21 | 148ms | Github | 2.75 MB/s | `https://github.788787.xyz` | 通用代理 |
+| 22 | 148ms | Proxy | 1.99 MB/s | `https://proxy.baguoyuyan.com` | 通用代理 |
+| 23 | 158ms | jsDelivr Fastly | - | `fastly.jsdelivr.net` | CDN Raw |
+| 24 | 160ms | Github | 2.74 MB/s | `https://github.mlmle.cn` | 通用代理 |
+| 25 | 169ms | Gh | 2.42 MB/s | `https://gh.shiina-rimo.cafe` | 通用代理 |
+| 26 | 178ms | GH-Proxy | 2.54 MB/s | `https://gh-proxy.com` | 通用代理 |
+| 27 | 186ms | GH-Proxy Org | 2.01 MB/s | `https://gh-proxy.org` | 通用代理 |
+| 28 | 188ms | Github | 2.22 MB/s | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
+| 29 | 193ms | Hk | 1.35 MB/s | `https://hk.gh-proxy.com` | 通用代理 |
+| 30 | 194ms | jsDelivr OriginFastly | - | `originfastly.jsdelivr.net` | CDN Raw |
+| 31 | 203ms | jsDelivr TestingCF | - | `testingcf.jsdelivr.net` | CDN Raw |
+| 32 | 222ms | Gh | 1.88 MB/s | `https://gh.idayer.com` | 通用代理 |
+| 33 | 232ms | Github | 2.33 MB/s | `https://github.1ms.xx.kg` | 通用代理 |
+| 34 | 256ms | V6 | 1.89 MB/s | `https://v6.gh-proxy.com` | 通用代理 |
 
-
-### ⚠️ 不稳定节点（2 个）
-
-最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
-
-| 节点 | 连续失败 |
-|------|---------|
-| GHFast (`ghfast-top`) | 27 次 |
-| Gh (`gh-idayer-com`) | 2 次 |
 
 ## 节点分类
 
 | 分类 | 数量 | 用途 |
 |------|------|------|
-| `universal_proxy` | 30 | 通用，支持 release/archive/blob/raw/clone |
+| `universal_proxy` | 29 | 通用，支持 release/archive/blob/raw/clone |
 | `web_mirror` | 0 | GitHub 网页完整镜像，可直接浏览 |
 | `clone_specialized` | 0 | 仅 git clone 加速 |
 | `cdn_raw` | 5 | CDN 加速，仅 raw/blob 小文件 |
-| **合计** | **35** | |
+| **合计** | **34** | |
 
-已失效节点历史档案见 [graveyard.json](graveyard.json)（5445 个）。
+已失效节点历史档案见 [graveyard.json](graveyard.json)（5446 个）。
 
 ## 快速接入
 
