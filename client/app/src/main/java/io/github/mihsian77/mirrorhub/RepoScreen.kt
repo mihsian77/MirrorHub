@@ -329,7 +329,7 @@ internal fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiSt
             }
         }
         LedgerLink(
-            "作者 $owner · 看他的其他仓库 ↗",
+            "作者 $owner · 查看其他仓库 ↗",
             onClick = { vm.openAuthor(owner) },
         )
         Spacer(Modifier.height(4.dp))

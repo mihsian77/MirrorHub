@@ -369,7 +369,7 @@ internal fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) 
             sorted.isEmpty() -> item {
                 LedgerEmpty(
                     "没读到内置节点清单",
-                    "重新装一次，或者检查 assets/bootstrap.json 有没有打进去",
+                    "请重新安装应用恢复内置清单；仍不行可在设置页反馈",
                 )
             }
             shown.isEmpty() -> item {

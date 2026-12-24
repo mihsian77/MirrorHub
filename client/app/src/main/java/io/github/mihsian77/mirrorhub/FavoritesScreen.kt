@@ -98,7 +98,7 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
             )
         }
         if (state.favorites.isEmpty()) {
-            item { LedgerEmpty("还没有收藏", "填个作者名试试，比如 mihsian77") }
+            item { LedgerEmpty("还没有收藏", "填个作者名或 owner/repo 试试") }
         } else {
             itemsIndexed(state.favorites) { index, fav ->
                 FavoriteRow(index, fav, vm)
@@ -232,7 +232,7 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
     val relayReady = state.feedbackRelayUrls.isNotEmpty()
     val statusText = when {
         state.feedbackConfigLoading -> "正在读取匿名提交通道配置…"
-        relayReady -> "匿名提交通道已就绪：不需要登录，不附带账号或设备标识"
+        relayReady -> "匿名提交通道已配置：不需要登录，不附带账号或设备标识"
         state.feedbackConfigLoaded -> "匿名中继尚未配置；可先用下面的复制、系统分享或 GitHub 提交"
         else -> "正在等待匿名提交通道配置，也可以直接使用下面的兜底方式"
     }
