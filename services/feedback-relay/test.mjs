@@ -10,10 +10,12 @@ function req(method, path, body, headers = {}) {
 }
 
 let calls = 0;
+let lastSent = null;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   calls++;
   const sent = JSON.parse(init.body);
+  lastSent = sent;
   assert.equal(url, "https://api.github.com/repos/mihsian77/MirrorHub/issues");
   assert.equal(init.headers.Authorization, "Bearer test-token");
   assert.ok(sent.title.startsWith("[新节点] ") || sent.title.startsWith("[反馈] "));
@@ -54,6 +56,23 @@ let data = await res.json();
 assert.equal(data.ok, true);
 assert.equal(data.issue_url, "https://github.com/mihsian77/MirrorHub/issues/42");
 assert.equal(calls, 1);
+assert.equal(
+  lastSent.body,
+  [
+    "### 来源",
+    "MirrorHub 应用内匿名提交",
+    "",
+    "### 描述",
+    "切换 Wi-Fi 后任务没有继续",
+    "",
+    "### 客户端信息",
+    "- MirrorHub v0.4.0 (build 6)",
+    "- Android API 34",
+    "- ABI arm64-v8a",
+  ].join("\n"),
+);
+assert.equal(lastSent.body.split("### 描述").length, 2);
+assert.equal(lastSent.body.includes("### 类型"), false);
 
 // 可选 KV 按 request_id 去重
 const kvStore = new Map();

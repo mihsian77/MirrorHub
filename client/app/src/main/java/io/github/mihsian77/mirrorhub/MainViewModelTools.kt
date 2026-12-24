@@ -29,6 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.Instant
+import java.util.UUID
 
 internal fun MainViewModel.openSettings() {
     _state.update { it.copy(settingsOpen = true, settingsTab = "about", lastMessage = null, error = null) }
@@ -179,9 +180,10 @@ internal fun MainViewModel.submitFeedbackToRelays(draft: FeedbackDraft, urls: Li
     }
     viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
+            val requestId = UUID.randomUUID().toString()
             var last = Feedback.SubmitResult(false, error = "匿名提交失败，请稍后再试")
             for (url in urls) {
-                val r = Feedback.submit(url, draft)
+                val r = Feedback.submit(url, draft, requestId = requestId)
                 if (r.ok) return@withContext r
                 last = r
             }

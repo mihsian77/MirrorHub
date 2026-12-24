@@ -27,6 +27,7 @@ data class FeedbackConfigSource(val configUrl: String, val sigUrl: String)
 data class FeedbackPayload(
     val kind: String,
     val title: String,
+    /** 用户填写的问题描述原文；Issue 的 Markdown 结构由中继统一组装。 */
     val body: String,
     @SerialName("node_url") val nodeUrl: String = "",
     val contact: String = "",
@@ -146,7 +147,7 @@ object Feedback {
         return FeedbackPayload(
             kind = draft.kind,
             title = effectiveTitle(draft),
-            body = buildBody(draft),
+            body = draft.content.trim(),
             nodeUrl = normalizedUrl,
             contact = draft.contact.trim(),
             appVersion = draft.appVersion.trim(),
@@ -262,19 +263,25 @@ object Feedback {
 
     /**
      * 向中继提交一条反馈。只用 HTTPS，响应体最多读 64 KB，不跟随重定向（避免 POST 被带到未知地址）。
+     * 同一次提交依次尝试多个中继时复用 requestId，配置了去重存储的中继可避免超时重试重复建 Issue。
      */
     fun submit(
         relayBase: String,
         draft: FeedbackDraft,
+        requestId: String = UUID.randomUUID().toString(),
         connectTimeoutMs: Int = 8_000,
         readTimeoutMs: Int = 12_000,
     ): SubmitResult {
         val endpoint = endpointFor(relayBase) ?: return SubmitResult(false, error = "中继地址不是有效的 https 地址")
         val invalid = validate(draft)
         if (invalid != null) return SubmitResult(false, error = invalid)
-        val payload = toPayload(draft).copy(requestId = UUID.randomUUID().toString())
+        val payload = payloadFor(draft, requestId)
         return postFeedback(endpoint, payload, connectTimeoutMs, readTimeoutMs)
     }
+
+    /** 组装匿名提交请求体；同一次提交尝试多个中继时传入同一个 requestId。 */
+    internal fun payloadFor(draft: FeedbackDraft, requestId: String): FeedbackPayload =
+        toPayload(draft).copy(requestId = requestId)
 
     /** 实际 POST 实现；单独拆出来让单测能对本地 HTTP 服务验证响应码、重定向和错误映射。 */
     internal fun postFeedback(

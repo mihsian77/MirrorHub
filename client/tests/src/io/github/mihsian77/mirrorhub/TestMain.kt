@@ -1625,7 +1625,16 @@ fun main() {
     eq("feedback.node.valid", null, Feedback.validate(nodeDraft))
     eq("feedback.node.title", "[新节点] https://cdn.example.com", Feedback.effectiveTitle(nodeDraft))
     eq("feedback.node.payloadUrl", "https://cdn.example.com", Feedback.toPayload(nodeDraft).nodeUrl)
+    eq("feedback.node.payloadBody", nodeDraft.content, Feedback.toPayload(nodeDraft).body)
     check("feedback.node.body", Feedback.buildBody(nodeDraft).contains("https://cdn.example.com"))
+    val bugPayload = Feedback.toPayload(bugDraft)
+    eq("feedback.bug.payloadBody", bugDraft.content, bugPayload.body)
+    check(
+        "feedback.bug.payloadNoWrap",
+        !bugPayload.body.contains("### 类型") && !bugPayload.body.contains("### 客户端信息"),
+        bugPayload.body,
+    )
+    eq("feedback.bug.payloadRequestId", "req-fixed", Feedback.payloadFor(bugDraft, "req-fixed").requestId)
     eq("feedback.short", "正文至少写 5 个字，方便定位问题", Feedback.validate(bugDraft.copy(content = "卡")))
     eq("feedback.badkind", "请选择反馈类型", Feedback.validate(bugDraft.copy(kind = "other")))
     check("feedback.gh.url", Feedback.githubIssueUrl(bugDraft).startsWith("https://github.com/mihsian77/MirrorHub/issues/new?title="))
@@ -1734,6 +1743,7 @@ fun main() {
         val okRes = Feedback.postFeedback("$sessionUrl/ok", payload, connectTimeoutMs = 2000, readTimeoutMs = 3000)
         check("feedback.submit.ok", okRes.ok && okRes.issueUrl == "https://github.com/mihsian77/MirrorHub/issues/7", okRes.toString())
         check("feedback.submit.body", seenBody.get().contains("\"request_id\":\"req-test\""), seenBody.get())
+        check("feedback.submit.rawbody", seenBody.get().contains("\"body\":\"切换 Wi-Fi 后任务没有继续\""), seenBody.get())
         eq("feedback.submit.bad", "请填写有效的 https 节点地址", Feedback.postFeedback("$sessionUrl/bad", payload, 2000, 3000).error)
         eq("feedback.submit.rate", "提交过于频繁，请稍后再试", Feedback.postFeedback("$sessionUrl/rate", payload, 2000, 3000).error)
         eq("feedback.submit.redirect", "匿名提交失败（HTTP 302）", Feedback.postFeedback("$sessionUrl/redirect", payload, 2000, 3000).error)
