@@ -141,6 +141,7 @@ jobs:
           test -f "$APK"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | grep '^package:'
+          python3 ../scripts/verify_apk_assets.py --apk "$APK"
 
       - uses: actions/upload-artifact@v4
         with:

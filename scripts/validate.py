@@ -24,6 +24,9 @@ INTEGRATION_DOC = os.path.join(HERE, "..", "docs", "integration.md")
 STATUS_FILE = data_path("status.json")
 GRAVEYARD_FILE = data_path("graveyard.json")
 BOOTSTRAP_FILE = data_path("bootstrap.json")
+FEEDBACK_FILE = legacy_path("feedback.json")
+FEEDBACK_SIG_FILE = legacy_path("feedback.sig")
+FEEDBACK_ASSET_FILE = os.path.join(HERE, "..", "client", "app", "src", "main", "assets", "feedback.json")
 
 REQUIRED_NODE_FIELDS = ["id", "name", "url", "supports"]
 # url_template 的占位符按类别限定：测试脚本对每类只喂其中一部分，多写一个就 KeyError。
@@ -125,6 +128,73 @@ def validate_layout(errors, warnings):
         except Exception:
             errors.append(f"签名校验失败: {sig_name} 与 {data_name} 不匹配")
     print(f"  平台: {platform.get('id')}，兼容文件: {len(legacy_files)} 个，签名目标: {len(sig_map)} 个")
+
+
+def validate_feedback(errors, warnings):
+    """校验反馈中继配置及其客户端 assets 副本；有签名文件时用平台公钥验证。"""
+    print("校验 feedback.json...")
+    from urllib.parse import urlsplit
+
+    try:
+        with open(FEEDBACK_FILE, "rb") as f:
+            raw = f.read()
+        doc = load_json_strict(FEEDBACK_FILE)
+    except FileNotFoundError:
+        errors.append("feedback.json 不存在")
+        return
+    except Exception as e:
+        errors.append(f"feedback.json 解析失败: {e}")
+        return
+    if not isinstance(doc, dict):
+        errors.append("feedback.json 顶层应为对象")
+        return
+    urls = doc.get("relay_urls")
+    if not isinstance(urls, list):
+        errors.append("feedback.json relay_urls 应为数组")
+        return
+    if len(urls) > 5:
+        errors.append(f"feedback.json relay_urls 最多 5 个，实际 {len(urls)} 个")
+    for i, url in enumerate(urls):
+        label = f"feedback.json relay_urls[{i}]"
+        if not isinstance(url, str) or not url.startswith("https://") or len(url) > 300:
+            errors.append(f"{label} 不是有效的 https 地址")
+            continue
+        try:
+            u = urlsplit(url)
+        except Exception:
+            errors.append(f"{label} 无法解析")
+            continue
+        if not u.hostname or u.username is not None or u.password is not None or u.query or u.fragment:
+            errors.append(f"{label} 不能包含账号、查询串或锚点")
+    asset_state = "未知"
+    try:
+        with open(FEEDBACK_ASSET_FILE, "rb") as f:
+            asset_raw = f.read()
+        asset_state = "一致" if asset_raw == raw else "不一致"
+        if asset_raw != raw:
+            errors.append("client/app/src/main/assets/feedback.json 与根目录 feedback.json 不一致")
+    except FileNotFoundError:
+        asset_state = "缺失"
+        errors.append("客户端 assets/feedback.json 不存在")
+
+    if os.path.exists(FEEDBACK_SIG_FILE):
+        try:
+            with open(FEEDBACK_SIG_FILE, encoding="utf-8") as f:
+                sig = base64.b64decode(f.read().strip(), validate=True)
+            if len(sig) != 64:
+                errors.append("feedback.sig 长度应为 64 字节")
+            else:
+                from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+                platform = load_platform("github")
+                pub = base64.b64decode((platform.get("data_signing") or {}).get("public_key") or "", validate=True)
+                Ed25519PublicKey.from_public_bytes(pub).verify(sig, raw)
+        except ImportError:
+            warnings.append("未安装 cryptography，跳过 feedback.sig 验签")
+        except Exception as e:
+            errors.append(f"feedback.sig 校验失败: {e}")
+    else:
+        warnings.append("feedback.sig 尚未生成（CI 巡检签名后会提交）；客户端缺签名时回退内置配置")
+    print(f"  relay_urls: {len(urls)} 个，assets 副本: {asset_state}")
 
 
 def main():
@@ -425,6 +495,9 @@ def main():
         warnings.append("docs/integration.md 不存在，跳过模板一致性校验")
     except Exception as e:
         errors.append(f"docs/integration.md 读取失败: {e}")
+
+    # 3g. 校验反馈中继配置与签名
+    validate_feedback(errors, warnings)
 
     # 4. 校验平台分层与 v1 兼容副本；测试注入临时文件路径时跳过仓库级检查
     if os.path.realpath(ACTIVE_FILE) == os.path.realpath(data_path("active-nodes.json")):

@@ -50,7 +50,7 @@ jobs:
       - name: 4d. 生成 bootstrap.json（客户端冷启动引导，几 KB）
         run: python3 scripts/generate_bootstrap.py
 
-      - name: 4e. 签名 active-nodes.json 与 mirrors.json（Ed25519，客户端内置公钥验签）
+      - name: 4e. 签名 active-nodes.json、mirrors.json 与 feedback.json（Ed25519，客户端内置公钥验签）
         env:
           DATA_SIGNING_KEY: ${{ secrets.DATA_SIGNING_KEY }}
         run: |
