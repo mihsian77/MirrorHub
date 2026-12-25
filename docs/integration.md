@@ -35,7 +35,7 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/bootstrap.json
 
 ### 推荐：active-nodes.json（一键接入）
 
-只包含通过内容校验的在线节点，按真实延迟排序，条数上限见返回体里的 `total_online`，每轮巡检自动更新。**只做下载、不区分能力的项目拉这一个就够了。**
+只包含通过内容校验的在线节点，按单轮输出上限截断并按注册域分散；分段校验通过的排前，伪 Range 节点不会进入此清单，同组内按真实延迟排序。实际条数见返回体里的 `total_online`，每轮巡检自动更新。**只做下载、不区分能力的项目拉这一个就够了。**
 
 这个列表只收**通用前缀代理**（`域名 + 原始 GitHub URL` 拼法），所以直接用 `contract` 里的模板拼就行。URL 形态不同的节点（jsDelivr 那类 CDN 直连）不在这里，见下面的 `mirrors.json`。
 
@@ -63,8 +63,9 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
   },
   "total_online": "<在线节点数>",
   "nodes": [
-    {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "category": "universal_proxy",
+    {"id": "gh-llkk-cc", "name": "Gh", "domain": "gh.llkk.cc", "apex": "gh.llkk.cc", "category": "universal_proxy",
      "latency_ms": 250, "bandwidth_mbps": null, "capabilities": ["raw", "release", "clone"], "verified": true,
+     "range_ok": true, "release_range_ok": true,
      "last_verified_at": "2026-12-21T11:40:00Z",
      "verification_evidence": {"url": "https://gh.llkk.cc/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
                                "http_status": 200, "content_matched": true, "checked_at": "2026-12-21T11:40:00Z"},
@@ -97,9 +98,9 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
   "count": "<节点总数>",
   "by_capability": {"raw": "<n>", "release": "<n>", "clone": "<n>", "api": "<n>"},
   "nodes": [
-    {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com",
+    {"id": "gh-proxy-com", "url": "https://gh-proxy.com", "domain": "gh-proxy.com", "apex": "gh-proxy.com",
      "category": "universal_proxy", "latency_ms": 900,
-     "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"],
+     "bandwidth_mbps": 0.19, "capabilities": ["clone", "raw", "release"], "range_ok": true, "release_range_ok": true,
      "url_template": "{node_url}/{github_url}",
      "last_verified_at": "2026-12-21T11:40:00Z",
      "verification_evidence": {"url": "https://gh-proxy.com/https://raw.githubusercontent.com/octocat/Hello-World/master/README",
@@ -172,19 +173,19 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/graveyard.json
 1. 拉取 active-nodes.json（只要下载）或 mirrors.json（要按能力区分）
 2. 检查 attribution_required，在 UI 中显示 attribution_text
 3. 节点带 url_template 的按它拼（`{node_url}` 是节点地址），不带的才套 contract 默认模板
-4. nodes 数组已按 latency_ms 升序排列，按需要取前若干个作为候选
-5. 需要特定能力时先按 capabilities 过滤，再排序取候选
-6. 下载时依次尝试，失败自动切换下一个
-7. 全部失败时回退到直连 GitHub
+4. 需要特定能力时先按 capabilities 过滤；需要分段下载时优先 range_ok=true，避开 range_ok=false
+5. nodes 数组先按分段结论（range_ok=true 优先、未测其次）与 latency_ms 排序，再按注册域（apex）分散；同域子域共享后端，取候选时不要只按数组前几条全压在一个域上
+6. 下载时让直连同场参与首连竞速，优先选响应快且 Range 总长与预期一致的线路；镜像并不天然优先于直连
+7. 候选失败自动切换；续传响应 Content-Range 总长与已知文件大小不符时只换节点，不要丢弃已有 `.part`
 ```
 
-失败切换的判定不要只看 HTTP 状态码：镜像站返回落地页、软 404 也是 200。至少要确认响应体是目标文件（大小合理、内容开头符合预期），否则换下一个。
+失败切换的判定不要只看 HTTP 状态码：镜像站返回落地页、软 404 也是 200；伪造 `Content-Range` 总长也会返回 206。至少核对响应体与分段区间/总长，否则换下一个。
 
 ### 数据契约版本
 
 当前 `schema_version` 为 `1`，`active-nodes.json`、`mirrors.json`、`bootstrap.json` 均带该字段。小版本内只做向后兼容的字段追加，不删除、不改名、不改已有字段语义；出现不兼容改动才升版本号。接入方解析时建议忽略未知字段、把缺失的可选字段当默认值处理，并在 `schema_version` 主版本不认识时回退到自身内置快照。
 
-`active-nodes.json` 与 `mirrors.json` 的节点还带体检字段：`last_verified_at`（最近一次内容校验通过时间）、`verification_evidence`（样本 URL、HTTP 状态、内容匹配结果与时间）、`success_rate`（从启用统计起的累计成功率）、`checks_total`（累计检查次数）、`failure_reasons`（失败原因计数）。字段是兼容追加，旧快照可能没有；详细口径见 [node-format.md](node-format.md)。
+`active-nodes.json` 与 `mirrors.json` 的节点还带体检字段：`last_verified_at`（最近一次内容校验通过时间）、`verification_evidence`（样本 URL、HTTP 状态、内容匹配结果与时间）、`success_rate`（从启用统计起的累计成功率）、`checks_total`（累计检查次数）、`failure_reasons`（失败原因计数），以及 `range_ok` / `range_error` / `release_range_ok` / `release_range_error`（固定样本的分段校验结论与原因）。字段是兼容追加，旧快照可能没有；详细口径见 [node-format.md](node-format.md)。
 
 ## 4. 拼接下载 URL 示例
 

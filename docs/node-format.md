@@ -23,7 +23,7 @@
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
-| `id` | ✅ | 唯一标识，域名替换 `.` 为 `-` |
+| `id` | ✅ | 唯一标识：先转义域名里的连字符，再把 `.`/`/` 替换为 `-`，避免 `a-b.com` 与 `a.b.com` 撞车 |
 | `name` | ✅ | 显示名称 |
 | `url` | ✅ | 节点域名或完整 URL |
 | `supports` | ✅ | 支持的流量类型：`release`/`archive`/`blob`/`raw`/`clone`/`web` |
@@ -45,7 +45,7 @@
 
 ## active-nodes.json 结构（一键接入）
 
-只收录通过内容校验的在线节点，按延迟排序。顶层为来源与策略元信息，`nodes` 为节点数组。
+只收录通过内容校验的在线节点，分段校验通过的优先、未测其次，同组按延迟排序，再按单轮输出上限与注册域分散截断；分段校验失败的节点不进入本文件。顶层为来源与策略元信息，`nodes` 为节点数组。
 
 ### 顶层字段
 
@@ -90,6 +90,10 @@
 | `success_rate` | 累计内容校验成功率（`checks_passed / checks_total`），保留四位小数；`checks_total` 为 0 时为 `null` |
 | `checks_total` | 启用统计后的累计检查次数 |
 | `failure_reasons` | 失败原因累计计数对象，常见键：`net_error`、`http_error`、`html_landing`、`content_mismatch`、`exception`、`no_result`、`content_unverified`；无失败为 `{}` |
+| `range_ok` | 最近一次固定 512KB Range 校验是否通过：`true` 分段响应与总长一致；`false` 不支持或响应异常；`null`/缺省为未测。`false` 的节点不进入 `active-nodes.json`，单流下载仍可用 |
+| `range_error` | `range_ok=false` 时的原因：`range_unsupported`（返回 200/405/416/501）、`bad_content_range`（206 但区间或总长不符）、`range_short`（实读不足）、`range_content_mismatch`（返回 HTML）、`range_http_*`、`range_timeout`、`range_net_error`、`build_failed` |
+| `release_range_ok` | 通用代理对已知 Release 资产请求 `bytes=0-0` 的分段校验结果，取值同上；非 release 形态为 `null` |
+| `release_range_error` | `release_range_ok=false` 时的原因，口径同 `range_error` |
 
 > 该文件节点不带 `url` / `url_template`，用 `domain` 套 `contract` 模板拼接；按能力区分形态的节点见 `mirrors.json`。
 
@@ -113,6 +117,7 @@
 | `consecutive_failures` | 连续失败次数 |
 | `content_failures` | 内容校验连续失败次数（落地页/软 404 计数，到阈值走快速退役） |
 | `capabilities` | 巡检实测支持的能力：`raw`/`release`/`clone`/`api` |
+| `range_ok` / `range_error` / `release_range_ok` / `release_range_error` | 最近一次 Range 校验结论与错误原因；在线但校验失败时写入 `false`，节点掉线或未测时为 `null` |
 | `verified_at` | 最近一次通过内容校验的时间；后续失败保留 |
 | `checks_total` / `checks_passed` | 启用体检统计后的累计检查次数 / 内容校验通过次数 |
 | `failure_reasons` | 失败原因累计计数对象 |
