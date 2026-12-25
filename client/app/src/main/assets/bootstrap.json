@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://mirrorhub-feedback.netlify.app",
-  "updated_at": "2026-12-25T03:33:00Z",
+  "updated_at": "2026-12-25T04:45:45Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://mirrorhub-feedback.netlify.app/v1/data/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -17,25 +17,19 @@
       "id": "hk-gh-proxy-org",
       "url": "https://hk.gh-proxy.org",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 59
+      "latency_ms": 58
     },
     {
       "id": "gp-871201-xyz",
       "url": "https://gp.871201.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 100
+      "latency_ms": 102
     },
     {
-      "id": "github-880824-xyz",
-      "url": "https://github.880824.xyz",
+      "id": "github-788787-xyz",
+      "url": "https://github.788787.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 107
-    },
-    {
-      "id": "hub-ddayh-com",
-      "url": "https://hub.ddayh.com",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 107
+      "latency_ms": 108
     },
     {
       "id": "proxy-baguoyuyan-com",
@@ -44,22 +38,28 @@
       "latency_ms": 108
     },
     {
+      "id": "hub-ddayh-com",
+      "url": "https://hub.ddayh.com",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 111
+    },
+    {
       "id": "gh-404cafe-fun",
       "url": "https://gh.404cafe.fun",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 124
+      "latency_ms": 127
     },
     {
       "id": "github-boringhex-top",
       "url": "https://github.boringhex.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 131
+      "latency_ms": 133
     },
     {
       "id": "gh-shiina-rimo-cafe",
       "url": "https://gh.shiina-rimo.cafe",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 136
+      "latency_ms": 149
     }
   ]
 }
