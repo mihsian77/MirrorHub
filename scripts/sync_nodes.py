@@ -194,8 +194,8 @@ def code_search_domains(sources_cfg: dict) -> set:
 
 
 def generate_node_id(domain: str) -> str:
-    """从域名生成节点 ID"""
-    return domain.replace(".", "-").replace("/", "-").strip("-")
+    """从域名生成节点 ID，转义连字符避免与点号分隔的域名碰撞。"""
+    return domain.replace("-", "--").replace(".", "-").replace("/", "-").strip("-")
 
 
 def recently_dead_domains(graveyard, since_str):
