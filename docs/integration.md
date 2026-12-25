@@ -47,11 +47,11 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json
 ```json
 {
   "source": "MirrorHub",
-  "source_url": "https://github.com/mihsian77/MirrorHub",
+  "source_url": "https://mirrorhub-feedback.netlify.app",
   "license": "MIT",
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
-  "attribution_url": "https://github.com/mihsian77/MirrorHub",
+  "attribution_url": "https://mirrorhub-feedback.netlify.app",
   "usage_policy": "...",
   "updated_at": "<本轮巡检时间>",
   "schema_version": "1",
@@ -87,7 +87,7 @@ https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json
   "updated_at": "...",
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
-  "attribution_url": "https://github.com/mihsian77/MirrorHub",
+  "attribution_url": "https://mirrorhub-feedback.netlify.app",
   "contract": {
     "raw": "{node}/https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
     "release": "{node}/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}",

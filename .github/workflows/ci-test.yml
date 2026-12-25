@@ -29,6 +29,9 @@ jobs:
       - name: 网页版安全回归（Node VM，无浏览器依赖）
         run: node tests/test_web.js
       - name: 反馈中继单测（Node，mock GitHub）
-        run: node services/feedback-relay/test.mjs
+        run: |
+          node services/feedback-relay/test.mjs
+          node services/feedback-relay/test-netlify.mjs
+          node services/feedback-relay/test-api.mjs
       - name: 配置与签名校验
         run: python3 scripts/validate.py

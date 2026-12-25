@@ -29,7 +29,7 @@ let res = await handler(new Request(endpoint, {
 assert.equal(res.status, 200);
 const data = await res.json();
 assert.equal(data.ok, true);
-assert.equal(data.issue_url, "https://github.com/mihsian77/MirrorHub/issues/43");
+assert.equal("issue_url" in data, false);
 assert.equal(calls, 1);
 assert.equal(lastSent.body.includes("### 类型"), false);
 assert.equal(lastSent.body.split("### 描述").length, 2);

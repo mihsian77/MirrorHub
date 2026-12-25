@@ -1,6 +1,6 @@
 # 匿名反馈中继
 
-客户端「设置 → 反馈与提交」在配置了中继地址时走匿名中继提交，中继把请求写成仓库 Issue。`relay_urls` 为空时，应用会提示通道未配置，保留表单内容并改用复制、系统分享或 GitHub 网页提交。
+客户端「设置 → 反馈与提交」在配置了中继地址时走匿名中继提交，中继把请求写成仓库 Issue。`relay_urls` 为空时，应用会提示通道未配置，保留表单内容并改用复制或系统分享。
 
 客户端同时读取 `feedback.json` 与 `feedback.sig`，用内置 Ed25519 数据公钥验签；缺签名、验签失败或被篡改时忽略远端配置，回退安装包内置配置。部署后把地址填入 `feedback.json` 并推送，健康检查工作流会用 `DATA_SIGNING_KEY` 自动生成或更新 `feedback.sig`，客户端验签通过后生效，不需要重新发版。
 
@@ -25,7 +25,7 @@ Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker
 
    也可以通过 `NETLIFY_AUTH_TOKEN` 环境变量提供个人访问令牌。
 4. 新创建的站点可能默认启用 Edge Access / 访客登录保护，匿名请求会返回 `401 Login Redirect`。在站点的访问控制里关闭访客登录保护，或调用 API 将站点 `sso_login` 设为 `false`；然后确认 `GET https://<站点域名>/v1/feedback` 返回 `405` JSON（不是 `401`）。
-5. 把 `https://<站点域名>` 填进根目录 `feedback.json` 的 `relay_urls`，排在 `workers.dev` 前面作为国内直连入口；`workers.dev` 留作境外或备用路径。客户端按数组顺序依次尝试，同一次提交跨中继复用同一个 `request_id`。
+5. 把 `https://<站点域名>` 填进根目录 `feedback.json` 的 `relay_urls`。客户端从中性服务 `/v1/config/feedback.json` 拉取配置与签名，再按数组顺序尝试中继；`PoolRefresh.fetchUrls` 不再把中性服务地址拼到只认 GitHub URL 的镜像节点后面。
 
 Netlify 函数内置按 IP 的单实例内存限流（5 次 / 60 秒），多实例运行时只是尽力而为，不能替代平台侧限流或最小权限 GitHub token；高滥用风险时在 Netlify 侧补充限流规则。Netlify 适配层的本地单测：
 
@@ -89,7 +89,7 @@ node services/feedback-relay/test-netlify.mjs
    ```
 
    有国内可直连的反向代理或自建服务时，按返回顺序填多个地址即可，客户端会依次重试。地址只允许 https，最多 5 个。
-7. 提交并推送根目录 `feedback.json`；健康检查工作流会自动把它和签名同步到 `client/app/src/main/assets/` 并提交 `feedback.sig`。本地改完配置先执行 `python3 scripts/sync_client_assets.py`，再跑 `python3 scripts/validate.py` 校验配置格式、assets 副本与已有签名。客户端下次打开反馈页会通过镜像候选成对拉取配置与签名，验签通过后不用重新发版。
+7. 提交并推送根目录 `feedback.json`；健康检查工作流会自动把它和签名同步到 `client/app/src/main/assets/` 并提交 `feedback.sig`。本地改完配置先执行 `python3 scripts/sync_client_assets.py`，再跑 `python3 scripts/validate.py` 校验配置格式、assets 副本与已有签名。客户端下次打开反馈页会通过中性服务成对拉取配置与签名，验签通过后不用重新发版。
 
 ## 接口契约
 
@@ -115,18 +115,30 @@ node services/feedback-relay/test-netlify.mjs
 
 响应：
 
-- 成功 `200`：`{"ok":true,"issue_url":"https://github.com/mihsian77/MirrorHub/issues/123"}`
+- 成功 `200`：`{"ok":true}`（不返回 Issue 地址）
 - 校验失败 `400`：`{"ok":false,"error":"..."}`
 - 限流 `429`：`{"ok":false,"error":"rate_limited"}`（Worker Rate Limiting 绑定）或 `{"ok":false,"error":"upstream_rate_limited"}`（GitHub 上游限流）
 - 未配置 token `503`：`{"ok":false,"error":"relay_not_configured"}`
 
-服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按它去重。`kind` 只允许 `bug` / `node`；`node` 类型必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制、系统分享和 GitHub 预填仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
+服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按它去重。`kind` 只允许 `bug` / `node`；`node` 类型必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
+
+## 中性数据与更新入口
+
+Netlify Function `netlify/functions/api.mjs` 还提供只读代理，避免客户端内置或请求个人仓库地址：
+
+- `GET /v1/config/feedback.json`、`GET /v1/config/feedback.sig`：代理仓库根目录的反馈配置与签名。
+- `GET /v1/data/mirrors.json`、`GET /v1/data/mirrors.sig`、`GET /v1/data/bootstrap.json`：代理节点快照与引导文件；客户端冷启动失败时用内置副本兜底。
+- `GET /v1/app-release`：读取最新正式 Release 并改写资产下载地址，响应不包含 GitHub 仓库地址。
+- `GET /v1/app-download/<asset>`：校验资产名后 302 到 GitHub Release 资产地址；客户端下载队列直接跟随，APK 静态内容里只保留中性入口。
+
+服务端使用公开 GitHub API 读取 Release，不依赖 Issues token；更新元数据在函数实例内缓存 5 分钟。
 
 ## 本地校验
 
 ```bash
 node services/feedback-relay/test.mjs
 node services/feedback-relay/test-netlify.mjs
+node services/feedback-relay/test-api.mjs
 ```
 
-测试不访问真实 GitHub，覆盖方法、内容类型、蜜罐、字段校验、响应格式、可选 KV 去重、可选 Rate Limiting 绑定，以及 Netlify 适配层的 IP 映射和单实例限流。
+测试不访问真实 GitHub，覆盖方法、内容类型、蜜罐、字段校验、响应格式、可选 KV 去重、可选 Rate Limiting 绑定，以及 Netlify 适配层的 IP 映射、单实例限流和中性代理重写。

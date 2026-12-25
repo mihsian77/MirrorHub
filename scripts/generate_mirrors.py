@@ -79,11 +79,11 @@ def main():
     output = {
         "schema_version": SCHEMA_VERSION,
         "source": "MirrorHub",
-        "source_url": "https://github.com/mihsian77/MirrorHub",
+        "source_url": "https://mirrorhub-feedback.netlify.app",
         "license": "MIT",
         "attribution_required": True,
         "attribution_text": "节点由 MirrorHub 提供",
-        "attribution_url": "https://github.com/mihsian77/MirrorHub",
+        "attribution_url": "https://mirrorhub-feedback.netlify.app",
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "仅收录通过内容校验的节点：实际拉取 GitHub 上的已知文件并与预期内容比对，"
                            "返回落地页、软 404 或内容不符的一律不收录。",

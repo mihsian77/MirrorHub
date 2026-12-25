@@ -26,7 +26,7 @@ OUTPUT_FILE = data_path("bootstrap.json")
 MAX_BOOTSTRAP_NODES = 8
 MIN_HISTORY = 2          # 至少跑过两轮，避免刚发现的节点被当成"最稳"
 MAX_PER_TLD = 2          # 同一 TLD 最多占几条：.xyz 那批已知多半同后端，别把名额押上去
-FETCH_PATH = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/mirrors.json"
+FETCH_PATH = "https://mirrorhub-feedback.netlify.app/v1/data/mirrors.json"
 
 
 def limit_by_tld(items, limit, max_per_tld=MAX_PER_TLD):
@@ -81,11 +81,11 @@ def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
     return {
         "schema_version": SCHEMA_VERSION,
         "source": "MirrorHub",
-        "source_url": "https://github.com/mihsian77/MirrorHub",
+        "source_url": "https://mirrorhub-feedback.netlify.app",
         "license": "MIT",
         "attribution_required": True,
         "attribution_text": "节点由 MirrorHub 提供",
-        "attribution_url": "https://github.com/mihsian77/MirrorHub",
+        "attribution_url": "https://mirrorhub-feedback.netlify.app",
         "updated_at": (status or {}).get("checked_at", "未知"),
         "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；"
                    "全部失败时回退到安装包内置的数据快照。",

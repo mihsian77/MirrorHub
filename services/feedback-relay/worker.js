@@ -54,7 +54,7 @@ export default {
     if (kv && cacheKey) {
       try {
         const existing = await kv.get(cacheKey);
-        if (existing) return json({ ok: true, issue_url: existing === "ok" ? null : existing }, 200);
+        if (existing) return json({ ok: true }, 200);
       } catch {}
     }
 
@@ -82,14 +82,10 @@ export default {
       // 只保留状态码，避免把上游响应细节或仓库信息透给客户端
       return json({ ok: false, error: "upstream_error" }, 502);
     }
-    const created = await upstream.json().catch(() => null);
-    const issueUrl = created && typeof created.html_url === "string" && created.html_url.startsWith("https://github.com/")
-      ? created.html_url
-      : null;
     if (kv && cacheKey) {
-      try { await kv.put(cacheKey, issueUrl || "ok", { expirationTtl: 86400 }); } catch {}
+      try { await kv.put(cacheKey, "ok", { expirationTtl: 86400 }); } catch {}
     }
-    return json({ ok: true, issue_url: issueUrl }, 200);
+    return json({ ok: true }, 200);
   },
 };
 

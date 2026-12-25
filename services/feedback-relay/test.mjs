@@ -54,7 +54,7 @@ res = await worker.fetch(req("POST", "/v1/feedback", {
 assert.equal(res.status, 200);
 let data = await res.json();
 assert.equal(data.ok, true);
-assert.equal(data.issue_url, "https://github.com/mihsian77/MirrorHub/issues/42");
+assert.equal("issue_url" in data, false);
 assert.equal(calls, 1);
 assert.equal(
   lastSent.body,
@@ -91,7 +91,9 @@ assert.equal(calls, 1);
 res = await worker.fetch(req("POST", "/v1/feedback", dedupePayload), kvEnv);
 assert.equal(res.status, 200);
 assert.equal(calls, 1);
-assert.equal((await res.json()).issue_url, "https://github.com/mihsian77/MirrorHub/issues/42");
+data = await res.json();
+assert.equal(data.ok, true);
+assert.equal("issue_url" in data, false);
 assert.equal((await worker.fetch(req("POST", "/v1/feedback", {
   kind: "bug", title: "标题", body: "正文内容足够长", request_id: "../bad",
 }), kvEnv)).status, 400);
