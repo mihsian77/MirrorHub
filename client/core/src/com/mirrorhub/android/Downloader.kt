@@ -148,6 +148,8 @@ object Downloader {
         stallBudgetMs: Long = DEFAULT_STALL_BUDGET_MS,
         /** GitHub Release 提供的资产摘要；给了就必须对上，否则删掉重下、换下一个节点 */
         expectedSha256: String? = null,
+        /** Release 资产列表给出的文件大小；用于拦截响应里伪造的 Range 总长，未知为 null */
+        expectedBytes: Long? = null,
         /** 单个节点内的 Range 连接数；1 表示保持单流，节点不支持 Range 时自动回退 */
         connections: Int = 1,
         /** 所有镜像都失败后直连 GitHub 源站试一次；null 表示不直连 */
@@ -174,23 +176,26 @@ object Downloader {
         var skipToDirect = false
         val lastProgressAt = AtomicLong(System.currentTimeMillis())
         val active = ActiveConnections(shouldCancel)
-        val race = if (parallel > 1 && candidates.size >= 2 && !outFile.exists()) {
-            racePrimary(target, candidates, connectTimeoutMs, timeoutMs, shouldCancel)
+        val race = if (parallel > 1 && !outFile.exists()) {
+            racePrimary(target, candidates, directCandidate, expectedBytes, connectTimeoutMs, timeoutMs, shouldCancel)
         } else null
         val skippedIds = mutableSetOf<String>()
         if (race != null) {
             race.failed.forEach { (candidate, message) ->
                 errors += message
                 tried++
-                skippedIds += candidate.id
+                // 直连探测失败仍保留为最后兜底，不因为一次 Range 探测异常就彻底放弃源站
+                if (candidate.id != DIRECT_ID) skippedIds += candidate.id
             }
         }
         val orderedMirrors = if (race != null) {
             listOf(race.primary.candidate) + candidates.filter {
-                it.id != race.primary.candidate.id && it.id !in skippedIds
+                it.id != race.primary.candidate.id && it.id !in skippedIds && it.id != DIRECT_ID
             }
         } else candidates
-        val queue = orderedMirrors + listOfNotNull(directCandidate)
+        val queue = orderedMirrors + listOfNotNull(
+            directCandidate?.takeIf { it.id !in skippedIds && orderedMirrors.none { c -> c.id == it.id } }
+        )
 
         fun cancelled(nodeId: String?): DownloadResult {
             val kept = DownloadFiles.resumableBytes(outFile)
@@ -207,8 +212,8 @@ object Downloader {
         }
 
         try {
-            for ((index, candidate) in queue.withIndex()) {
-                val isDirect = directCandidate != null && index == queue.lastIndex
+            for (candidate in queue) {
+                val isDirect = directCandidate != null && candidate.id == DIRECT_ID
                 if (shouldCancel?.invoke() == true) return cancelled(null)
                 if (skipToDirect && !isDirect) continue
                 if (System.currentTimeMillis() - lastProgressAt.get() > stallBudgetMs) break
@@ -233,7 +238,7 @@ object Downloader {
                             DownloadFiles.discardPart(outFile)
                             DownloadFiles.preparePart(outFile, bindingUrl, expectedDigest)
                         }
-                        val link = if (isDirect) candidate.url else LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
+                        val link = linkFor(candidate, target)
                         val chunkMeta = DownloadFiles.validChunkMeta(outFile)
                         if (chunkMeta != null) {
                             val total = chunkMeta.totalBytes!!
@@ -246,7 +251,9 @@ object Downloader {
                             val reused = if (existing == 0L) preProbe else null
                             preProbe = null
                             val probe = reused ?: if (parallel > 1 && existing == 0L) {
+                                // 服务端 Range 总长与 Release 资产大小对不上时不要分片，退回单流尝试
                                 probeRangeTotal(link, connectTimeoutMs, timeoutMs, active)
+                                    ?.takeIf { p -> expectedBytes == null || p.total == expectedBytes }
                             } else null
                             val total = probe?.total
                             val probeEtag = probe?.etag
@@ -282,7 +289,7 @@ object Downloader {
                                     }
                                 }
                             } else {
-                                fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active, progressSink)
+                                fetchOnce(link, outFile, connectTimeoutMs, timeoutMs, active, progressSink, expectedBytes)
                             }
                         }
                         val digest = FileHash.sha256(outFile)
@@ -338,33 +345,64 @@ object Downloader {
     private fun formatNodeError(nodeId: String, error: Throwable): String =
         "$nodeId: ${error.javaClass.simpleName} ${error.message.orEmpty()}".trim()
 
+    private fun linkFor(candidate: Candidate, target: GitHubUrl): String =
+        if (candidate.id == DIRECT_ID) candidate.url
+        else LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
+
+    private fun raceApex(candidate: Candidate): String {
+        val raw = candidate.apex.ifBlank {
+            candidate.url.substringAfter("://", candidate.url).substringBefore("/").substringBefore(":").lowercase()
+        }
+        return raw.trim().lowercase()
+    }
+
+    /** 首连竞速名额：直连固定占一个名额，其余镜像按注册域去重后取前几个。 */
+    private fun selectRaceCandidates(candidates: List<Candidate>, direct: Candidate?): List<Candidate> {
+        val picked = mutableListOf<Candidate>()
+        if (direct != null) picked += direct
+        val seenApex = mutableSetOf<String>()
+        for (c in candidates) {
+            if (picked.size >= RACE_FANOUT) break
+            if (c.id == DIRECT_ID) continue
+            val a = raceApex(c)
+            if (a.isNotEmpty() && !seenApex.add(a)) continue
+            picked += c
+        }
+        return picked
+    }
+
     /**
-     * 并行探测前几个镜像节点（最多 3 个），优先选择最快可用的 Range 节点。
-     * 返回首选节点及总大小/强 ETag 一致的备用节点；没有可用 Range 节点时返回 null，
-     * 由原来的顺序回退逻辑继续处理（兼容不支持 Range 的节点与 4xx 早停）。
+     * 并行探测前几个候选（含直连，最多 3 个），直连同场参与首连竞速，
+     * 第一个返回合法 Range 且总长与预期一致的候选胜出，慢节点不再靠下标抢回首选。
+     * 没有可用 Range 候选时返回 null，由顺序回退逻辑继续处理。
      */
     private fun racePrimary(
         target: GitHubUrl,
         candidates: List<Candidate>,
+        direct: Candidate?,
+        expectedBytes: Long?,
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
         shouldCancel: (() -> Boolean)?,
     ): RaceSelection? {
-        val fanout = minOf(RACE_FANOUT, candidates.size)
-        if (fanout < 2) return null
+        val raceList = selectRaceCandidates(candidates, direct)
+        if (raceList.size < 2) return null
+        val fanout = raceList.size
         val pool = Executors.newFixedThreadPool(fanout) { r ->
             Thread(r, "mirrorhub-probe").apply { isDaemon = true }
         }
         val completion: CompletionService<RaceProbeResult> = ExecutorCompletionService(pool)
         val activeSets = List(fanout) { ActiveConnections(shouldCancel) }
         try {
-            for (index in 0 until fanout) {
-                val candidate = candidates[index]
-                val link = LinkBuilder.build(candidate.url, candidate.urlTemplate, target)
+            for ((index, candidate) in raceList.withIndex()) {
                 val probeActive = activeSets[index]
                 completion.submit {
+                    var link = ""
                     try {
-                        val probe = probeRangeTotal(link, connectTimeoutMs, readTimeoutMs, probeActive)
+                        link = linkFor(candidate, target)
+                        val raw = probeRangeTotal(link, connectTimeoutMs, readTimeoutMs, probeActive)
+                        // 总长与 Release 资产大小不符：不参与竞速，留在队列后面按单流尝试
+                        val probe = raw?.takeIf { expectedBytes == null || it.total == expectedBytes }
                         RaceProbeResult(index, candidate, link, probe)
                     } catch (e: Exception) {
                         RaceProbeResult(index, candidate, link, null, e)
@@ -389,13 +427,10 @@ object Downloader {
                 val result = future.get()
                 completed++
                 results += result
-                if (result.probe?.total != null) {
-                    if (best == null) {
-                        best = result
-                        deadline = System.currentTimeMillis() + RACE_GRACE_MS
-                    } else if (result.index < best.index) {
-                        best = result
-                    }
+                // 先完成且总长合法的候选直接胜出，后来者只作为同 ETag 备用分片源
+                if (result.probe?.total != null && best == null) {
+                    best = result
+                    deadline = System.currentTimeMillis() + RACE_GRACE_MS
                 }
             }
             val primary = best ?: return null
@@ -759,7 +794,8 @@ object Downloader {
             val rangeStart = match.groupValues[1].toLong()
             val rangeEnd = match.groupValues[2].toLong()
             val rangeTotal = match.groupValues[3].toLong()
-            if (rangeStart != start || rangeTotal != expectedTotal) throw RestartNeeded()
+            // 服务端给错起始偏移或总长属于节点分段异常：只换节点，绝不能丢掉已有 .part 进度
+            if (rangeStart != start || rangeTotal != expectedTotal) throw IOException("bad_content_range")
             if (rangeEnd != end) throw IOException("bad_content_range")
             conn.inputStream.use { input ->
                 RandomAccessFile(out, "rw").use { raf ->
@@ -789,6 +825,7 @@ object Downloader {
         readTimeoutMs: Int,
         active: ActiveConnections,
         onProgress: ((written: Long, total: Long?) -> Unit)?,
+        expectedTotal: Long? = null,
     ) {
         var conn: HttpURLConnection? = null
         try {
@@ -816,31 +853,24 @@ object Downloader {
             val expectedBytes: Long?
             if (code == 206) {
                 val range = parseContentRange(conn.getHeaderField("Content-Range"))
-                if (range == null) {
-                    DownloadFiles.discardPart(out)
-                    throw IOException("bad_content_range")
-                }
-                if (range.start != existing) {
-                    DownloadFiles.discardPart(out)
-                    throw RestartNeeded()
-                }
-                val rangeTotal = range.total
-                if (rangeTotal == null) {
-                    // 不知道文件总大小就无法确认收到的这段是不是完整文件，宁可判失败重试
-                    DownloadFiles.discardPart(out)
-                    throw IOException("bad_content_range")
-                }
+                if (range == null) throw IOException("bad_content_range")
+                if (range.start != existing) throw IOException("bad_content_range")
+                val rangeTotal = range.total ?: throw IOException("bad_content_range")
+                if (expectedTotal != null && rangeTotal != expectedTotal) throw IOException("bad_content_range")
                 val rangeLength = range.end - range.start + 1
-                if (length >= 0 && length != rangeLength) {
-                    DownloadFiles.discardPart(out)
-                    throw IOException("bad_content_range")
-                }
+                if (length >= 0 && length != rangeLength) throw IOException("bad_content_range")
                 if (range.end != rangeTotal - 1) {
                     // 服务端只给了一段而非到文件末尾，保留已写部分，下一次从新偏移续传
                     throw IOException("partial_content_range")
                 }
                 if (existing > 0) {
-                    // 续传前核对 .part 记录的来源大小/ETag；变了就整段重下，不能把两个版本拼在一起
+                    // 伪 Range 与 .part 记录的总长对不上：只换节点，保留已有进度
+                    val saved = DownloadFiles.readMeta(out)
+                    val savedTotal = saved?.totalBytes
+                    if (savedTotal != null && savedTotal > 0 && savedTotal != rangeTotal) {
+                        throw IOException("bad_content_range")
+                    }
+                    // ETag 变了说明源文件换版本，不能把两个版本拼在一起；这种情况丢弃旧片段重下
                     if (!DownloadFiles.canAppend(out, rangeTotal, etag)) {
                         DownloadFiles.discardPart(out)
                         throw RestartNeeded()
@@ -855,8 +885,12 @@ object Downloader {
                 expectedBytes = rangeLength
             } else {
                 // 200 等完整响应：服务端忽略了 Range，必须丢掉旧片段从头写
+                val fullLength = length.takeIf { it >= 0 }
+                if (expectedTotal != null && fullLength != null && fullLength != expectedTotal) {
+                    throw IOException("bad_content_range")
+                }
                 out.delete()
-                total = length.takeIf { it >= 0 }
+                total = fullLength
                 expectedBytes = total
                 DownloadFiles.recordResponse(out, total, etag, replace = true)
                 append = false
@@ -897,10 +931,12 @@ object Downloader {
         return code in 400..499 && code != 408 && code != 429
     }
 
-    /** 同一节点要不要再试一次：4xx 和超时都别浪费时间，超时说明这个节点慢或不通 */
+    /** 同一节点要不要再试一次：4xx、超时和分段响应异常都别浪费时间 */
     private fun retrySameNode(e: Exception): Boolean {
         val code = httpCode(e)
         if (code != null) return code == 408 || code == 429 || code >= 500
+        val message = e.message.orEmpty()
+        if (message == "bad_content_range" || message == "partial_content_range") return false
         return e !is SocketTimeoutException
     }
 }

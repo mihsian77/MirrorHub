@@ -677,6 +677,41 @@ fun main() {
             ),
         ).map { it.id },
     )
+    // 分段异常与未测节点的分档：仅单流可用排在未测前，伪 Range 排在未测后，服务端 range_ok=false 靠后
+    val tierCands = listOf(
+        Candidate("normal", "n.example", rangeOk = true),
+        Candidate("badstatus", "b.example", rangeOk = true),
+        Candidate("unknown-ok", "u1.example", rangeOk = true),
+        Candidate("unknown-null", "u2.example"),
+        Candidate("fake", "f.example", rangeOk = true),
+        Candidate("serverbad", "s.example", rangeOk = false),
+        Candidate("local-ok-serverbad", "l.example", rangeOk = false),
+        Candidate("failed", "x.example", rangeOk = true),
+    )
+    eq(
+        "rank.tiers",
+        listOf("normal", "badstatus", "unknown-ok", "unknown-null", "fake", "local-ok-serverbad", "serverbad", "failed"),
+        rankCandidatesForDownload(
+            tierCands,
+            mapOf(
+                "normal" to ProbeRank(true, 200, 512 * 1024, null),
+                "badstatus" to ProbeRank(true, 10, null, "speed_bad_status"),
+                "fake" to ProbeRank(true, 10, null, "bad_content_range"),
+                "local-ok-serverbad" to ProbeRank(true, 5, 512 * 1024, null),
+                "failed" to ProbeRank(false, null),
+            ),
+        ).map { it.id },
+    )
+    val parsedMirrors = json.decodeFromString<Mirrors>(
+        """{"nodes":[{"id":"m1","url":"u","apex":"example.com","range_ok":true,"range_error":null,"release_range_ok":false,"release_range_error":"status_200"}]}"""
+    )
+    val mirrorCand = parsedMirrors.toCandidates().single()
+    check(
+        "mirrors.range.fields",
+        mirrorCand.apex == "example.com" && mirrorCand.rangeOk == true && mirrorCand.releaseRangeOk == false &&
+            mirrorCand.releaseRangeError == "status_200",
+        mirrorCand.toString(),
+    )
     val searchRepos = GitHubApi.parseSearchRepos(
         json.parseToJsonElement("""{"items":[{"full_name":"a/b","description":"demo"},{"x":1}]}""")
     )
@@ -826,9 +861,30 @@ fun main() {
                             ex.responseBody.use { it.write(big) }
                         }
                     }
+                    path.contains("/directbad/") -> {
+                        ex.sendResponseHeaders(503, -1)
+                    }
+                    path.contains("/directbig/") || path.contains("/directprobebad/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
+                        if (path.contains("/directprobebad/") && range == "bytes=0-0") {
+                            ex.sendResponseHeaders(503, -1)
+                        } else if (range != null && m != null) {
+                            val s = m.groupValues[1].toLong()
+                            val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
+                            val e = minOf(requestedEnd, big.size - 1L)
+                            val len = (e - s + 1).toInt()
+                            ex.responseHeaders.add("Content-Range", "bytes $s-$e/${big.size}")
+                            ex.sendResponseHeaders(206, len.toLong())
+                            ex.responseBody.use { it.write(big, s.toInt(), len) }
+                        } else {
+                            ex.sendResponseHeaders(200, big.size.toLong())
+                            ex.responseBody.use { it.write(big) }
+                        }
+                    }
                     path.contains("/raceslow/") || path.contains("/racefast/") ||
                         path.contains("/shard1/") || path.contains("/shard2/") ||
-                        path.contains("/shardweak/") -> {
+                        path.contains("/shardslowprobe/") || path.contains("/shardweak/") -> {
                         val etag = when {
                             path.contains("/race") -> "\"race\""
                             path.contains("/shardweak/") -> "W/\"shared\""
@@ -836,6 +892,7 @@ fun main() {
                         }
                         val range = ex.requestHeaders.getFirst("Range")
                         if (range == "bytes=0-0" && path.contains("/raceslow/")) Thread.sleep(1200)
+                        if (range == "bytes=0-0" && path.contains("/shardslowprobe/")) Thread.sleep(30)
                         val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
                         if (range != null && m != null) {
                             val s = m.groupValues[1].toLong()
@@ -863,10 +920,11 @@ fun main() {
                             ex.sendResponseHeaders(500, -1)
                         }
                     }
-                    path.contains("/ranged/") || path.contains("/norange/") -> {
+                    path.contains("/ranged/") || path.contains("/rangedslowprobe/") || path.contains("/norange/") -> {
                         val range = ex.requestHeaders.getFirst("Range")
+                        if (path.contains("/rangedslowprobe/") && range == "bytes=0-0") Thread.sleep(600)
                         val m = Regex("bytes=(\\d+)-(\\d*)").find(range.orEmpty())
-                        if (range != null && m != null && path.contains("/ranged/")) {
+                        if (range != null && m != null && (path.contains("/ranged/") || path.contains("/rangedslowprobe/"))) {
                             val s = m.groupValues[1].toLong()
                             val requestedEnd = m.groupValues[2].toLongOrNull() ?: (big.size - 1L)
                             val e = minOf(requestedEnd, big.size - 1L)
@@ -898,7 +956,7 @@ fun main() {
         val rawMissing = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/missing.txt")
         val rawSlow = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/slow.txt")
         val rawOk = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/ok.txt")
-        fun cand(id: String) = Candidate(id, "http://127.0.0.1:$port/$id", "http://127.0.0.1:$port/$id/{path}")
+        fun cand(id: String) = Candidate(id, "http://127.0.0.1:$port/$id", "http://127.0.0.1:$port/$id/{path}", apex = id)
         try {
             // 单节点 404：同一个节点不重试第二次
             val one = Downloader.download(rawMissing, listOf(cand("one")), File(dir, "one.part"), timeoutMs = 2000)
@@ -1047,6 +1105,72 @@ fun main() {
             )
             check("dl.race.content", File(dir, "raced.bin").readBytes().contentEquals(big))
 
+            // 同 apex 的镜像只占一个竞速名额：首个慢探针会阻塞，不会由第二个快节点抢走
+            val sameApexSlow = cand("raceslow").copy(apex = "same.example")
+            val sameApexFast = cand("racefast").copy(apex = "same.example")
+            val beforeSameFast = hits["/racefast/big.bin"]?.get() ?: 0
+            val sameApex = Downloader.download(
+                rawBig, listOf(sameApexSlow, sameApexFast), File(dir, "sameapex.bin"),
+                timeoutMs = 5000, connections = 4,
+            )
+            eq("dl.apex.same.node", "raceslow", sameApex.nodeId)
+            eq("dl.apex.same.content", true, File(dir, "sameapex.bin").readBytes().contentEquals(big))
+            eq("dl.apex.same.fast.hits", beforeSameFast, hits["/racefast/big.bin"]?.get() ?: 0)
+
+            // 只有一个镜像时直连也参与首连竞速：直连先返回合法 Range 就直接选直连
+            val directBigUrl = "http://127.0.0.1:$port/directbig/big.bin"
+            val directRaceStart = System.currentTimeMillis()
+            val beforeSlow = hits["/raceslow/big.bin"]?.get() ?: 0
+            val directRace = Downloader.download(
+                rawBig, listOf(cand("raceslow")), File(dir, "directrace.bin"),
+                timeoutMs = 5000, connections = 4, directUrl = directBigUrl,
+            )
+            val directRaceElapsed = System.currentTimeMillis() - directRaceStart
+            eq("dl.directrace.ok", true, directRace.ok)
+            eq("dl.directrace.node", Downloader.DIRECT_ID, directRace.nodeId)
+            check("dl.directrace.content", File(dir, "directrace.bin").readBytes().contentEquals(big))
+            check("dl.directrace.fast", directRaceElapsed < 1200, "elapsed=$directRaceElapsed")
+            check(
+                "dl.directrace.mirror.probe.only",
+                (hits["/raceslow/big.bin"]?.get() ?: 0) - beforeSlow <= 1,
+                "hits=${(hits["/raceslow/big.bin"]?.get() ?: 0) - beforeSlow}",
+            )
+
+            // 直连探测失败时记录原因并回退镜像
+            val directBadUrl = "http://127.0.0.1:$port/directbad/big.bin"
+            val directFallback = Downloader.download(
+                rawBig, listOf(cand("ranged")), File(dir, "directfallback.bin"),
+                timeoutMs = 5000, connections = 4, directUrl = directBadUrl,
+            )
+            eq("dl.directfallback.ok", true, directFallback.ok)
+            eq("dl.directfallback.node", "ranged", directFallback.nodeId)
+            check("dl.directfallback.content", File(dir, "directfallback.bin").readBytes().contentEquals(big))
+            check(
+                "dl.directfallback.route",
+                directFallback.errors.singleOrNull()?.startsWith("direct:") == true &&
+                    directFallback.errors.single().contains("HTTP 503"),
+                directFallback.errors.toString(),
+            )
+
+            // 直连探测失败不能把源站从兜底队列里删掉：镜像下载失败后仍应回退直连
+            val directProbeBadUrl = "http://127.0.0.1:$port/directprobebad/big.bin"
+            val directProbeFallback = Downloader.download(
+                rawBig, listOf(cand("rangedfail")), File(dir, "directprobefallback.bin"),
+                timeoutMs = 5000, connections = 4, directUrl = directProbeBadUrl, attemptsPerNode = 1,
+            )
+            eq("dl.directprobe.fallback.ok", true, directProbeFallback.ok)
+            eq("dl.directprobe.fallback.node", Downloader.DIRECT_ID, directProbeFallback.nodeId)
+            check(
+                "dl.directprobe.fallback.content",
+                File(dir, "directprobefallback.bin").readBytes().contentEquals(big),
+            )
+            check(
+                "dl.directprobe.fallback.errors",
+                directProbeFallback.errors.any { it.startsWith("direct:") && it.contains("HTTP 503") } &&
+                    directProbeFallback.errors.any { it.startsWith("rangedfail:") },
+                directProbeFallback.errors.toString(),
+            )
+
             // 同大小 + 强 ETag 一致时跨节点分片，两个节点都实际参与下载
             val sharded = Downloader.download(
                 rawBig, listOf(cand("shard1"), cand("shard2")), File(dir, "sharded.bin"),
@@ -1060,21 +1184,29 @@ fun main() {
             check("dl.shard.both", shardHits1 >= 2 && shardHits2 >= 2, "h1=$shardHits1 h2=$shardHits2")
 
             // 弱 ETag 不能证明分片来自同一版本，只走单节点多连接
+            val weakBefore1 = hits["/shard1/big.bin"]?.get() ?: 0
+            val weakBefore2 = hits["/shardweak/big.bin"]?.get() ?: 0
             val weak = Downloader.download(
                 rawBig, listOf(cand("shard1"), cand("shardweak")), File(dir, "weak.bin"),
                 timeoutMs = 5000, connections = 4,
             )
             eq("dl.weak.ok", true, weak.ok)
             check("dl.weak.content", File(dir, "weak.bin").readBytes().contentEquals(big))
+            val weakHits1 = (hits["/shard1/big.bin"]?.get() ?: 0) - weakBefore1
+            val weakHits2 = (hits["/shardweak/big.bin"]?.get() ?: 0) - weakBefore2
             check(
                 "dl.weak.single.node",
-                (hits["/shardweak/big.bin"]?.get() ?: 0) <= 1,
-                "hits=${hits["/shardweak/big.bin"]?.get()}",
+                weakHits1 >= 1 && weakHits2 >= 1 && minOf(weakHits1, weakHits2) <= 1,
+                "h1=$weakHits1 h2=$weakHits2",
             )
 
             // 分片节点中途失败：未完成分片从已写入位置换同 ETag 节点续传，不丢弃已完成分片
+            val slowProbeShard = Candidate(
+                "shard1", "http://127.0.0.1:$port/shardslowprobe",
+                "http://127.0.0.1:$port/shardslowprobe/{path}", apex = "shardslowprobe",
+            )
             val shardFail = Downloader.download(
-                rawBig, listOf(cand("shardbad"), cand("shard1")), File(dir, "shardfail.bin"),
+                rawBig, listOf(cand("shardbad"), slowProbeShard), File(dir, "shardfail.bin"),
                 timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
             )
             eq("dl.shard.retry.ok", true, shardFail.ok)
@@ -1096,8 +1228,12 @@ fun main() {
             eq("dl.norange.hits", 2, hits["/norange/big.bin"]?.get())
 
             // 分块中途失败：删掉半成品并换下一个节点成功
+            val slowProbeRanged = Candidate(
+                "ranged", "http://127.0.0.1:$port/rangedslowprobe",
+                "http://127.0.0.1:$port/rangedslowprobe/{path}", apex = "rangedslowprobe",
+            )
             val failMulti = Downloader.download(
-                rawBig, listOf(cand("rangedfail"), cand("ranged")), File(dir, "failmulti.bin"),
+                rawBig, listOf(cand("rangedfail"), slowProbeRanged), File(dir, "failmulti.bin"),
                 timeoutMs = 5000, connections = 4, attemptsPerNode = 1,
             )
             eq("dl.multi.fallback.ok", true, failMulti.ok)
@@ -1514,6 +1650,26 @@ fun main() {
                         ex.sendResponseHeaders(206, body.size.toLong())
                         ex.responseBody.use { it.write(body) }
                     }
+                    path.contains("/goodrange/") -> {
+                        val range = ex.requestHeaders.getFirst("Range")
+                        val m = Regex("bytes=(\\d+)-").find(range.orEmpty())
+                        val start = if (range != null && m != null) m.groupValues[1].toInt() else 0
+                        if (range != null && (m == null || start >= 5)) {
+                            ex.sendResponseHeaders(416, -1)
+                        } else {
+                            val body = "hello".toByteArray()
+                            if (range != null) {
+                                ex.responseHeaders.add("Content-Range", "bytes $start-4/5")
+                                ex.responseHeaders.add("ETag", "\"e1\"")
+                                ex.sendResponseHeaders(206, (5 - start).toLong())
+                                ex.responseBody.use { it.write(body, start, 5 - start) }
+                            } else {
+                                ex.responseHeaders.add("ETag", "\"e1\"")
+                                ex.sendResponseHeaders(200, body.size.toLong())
+                                ex.responseBody.use { it.write(body) }
+                            }
+                        }
+                    }
                     path.endsWith("/README") -> {
                         val body = "Hello World!".toByteArray()
                         ex.sendResponseHeaders(200, body.size.toLong())
@@ -1544,16 +1700,44 @@ fun main() {
         server.start()
         val port = server.address.port
         val rawOk = GitHubUrl.parse("https://raw.githubusercontent.com/octocat/Hello-World/master/ok.txt")
-        fun cand(id: String, mode: String = id) = Candidate(id, "http://127.0.0.1:$port/$mode", "http://127.0.0.1:$port/$mode/{path}")
+        fun cand(id: String, mode: String = id) = Candidate(id, "http://127.0.0.1:$port/$mode", "http://127.0.0.1:$port/$mode/{path}", apex = id)
         try {
-            // 206 起始偏移对不上：必须丢弃旧片段重下，不能把两个版本拼起来
+            // 伪 Content-Range 不重试同一节点，也不丢弃已有 .part；换节点后从原进度续传
             val wrongRange = File(dir, "wrongrange.part")
             wrongRange.writeText("he")
             DownloadFiles.writeMeta(wrongRange, PartMeta(url = rawOk.original, totalBytes = 5L, etag = "\"e1\""))
             val wrong = Downloader.download(rawOk, listOf(cand("wrongrange")), wrongRange, timeoutMs = 2000)
-            eq("dl040.wrongrange.ok", true, wrong.ok)
-            eq("dl040.wrongrange.content", "hello", wrongRange.readText())
-            check("dl040.wrongrange.hits", (hits["/wrongrange/ok.txt"]?.get() ?: 0) >= 2, "hits=${hits["/wrongrange/ok.txt"]?.get()}")
+            eq("dl040.wrongrange.ok", false, wrong.ok)
+            eq("dl040.wrongrange.content", "he", wrongRange.readText())
+            eq("dl040.wrongrange.hits", 1, hits["/wrongrange/ok.txt"]?.get())
+            check("dl040.wrongrange.meta", DownloadFiles.readMeta(wrongRange)?.totalBytes == 5L)
+            check("dl040.wrongrange.reason", wrong.errors.any { it.contains("bad_content_range") }, wrong.errors.toString())
+            val resumedRange = Downloader.download(
+                rawOk, listOf(cand("wrongrange"), cand("goodrange")), wrongRange, timeoutMs = 2000,
+            )
+            eq("dl040.wrongrange.resume.ok", true, resumedRange.ok)
+            eq("dl040.wrongrange.resume.node", "goodrange", resumedRange.nodeId)
+            eq("dl040.wrongrange.resume.content", "hello", wrongRange.readText())
+            eq("dl040.wrongrange.resume.hits", 2, hits["/wrongrange/ok.txt"]?.get())
+            eq("dl040.wrongrange.resume.goodhits", 1, hits["/goodrange/ok.txt"]?.get())
+
+            // Release 资产大小与响应总长不符：直接判分段异常，不按单流写出错文件
+            val expectedBad = Downloader.download(
+                rawOk, listOf(cand("wrongrange")), File(dir, "expected.part"), timeoutMs = 2000, expectedBytes = 4,
+            )
+            eq("dl040.expected.ok", false, expectedBad.ok)
+            check("dl040.expected.reason", expectedBad.errors.any { it.contains("bad_content_range") }, expectedBad.errors.toString())
+            check("dl040.expected.nofile", !File(dir, "expected.part").exists())
+            val expectedBadMulti = Downloader.download(
+                rawOk, listOf(cand("wrongrange")), File(dir, "expectedmulti.part"),
+                timeoutMs = 2000, connections = 4, expectedBytes = 4,
+            )
+            eq("dl040.expectedmulti.ok", false, expectedBadMulti.ok)
+            check(
+                "dl040.expectedmulti.reason",
+                expectedBadMulti.errors.any { it.contains("bad_content_range") },
+                expectedBadMulti.errors.toString(),
+            )
 
             // 短读/截断：不能没有摘要就判成功
             val shortDl = Downloader.download(rawOk, listOf(cand("short")), File(dir, "short.part"), timeoutMs = 2000)

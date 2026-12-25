@@ -42,6 +42,11 @@ data class MirrorNode(
     @SerialName("bandwidth_mbps") val bandwidthMbps: Double? = null,
     val capabilities: List<String> = emptyList(),
     @SerialName("url_template") val urlTemplate: String? = null,
+    val apex: String = "",
+    @SerialName("range_ok") val rangeOk: Boolean? = null,
+    @SerialName("range_error") val rangeError: String? = null,
+    @SerialName("release_range_ok") val releaseRangeOk: Boolean? = null,
+    @SerialName("release_range_error") val releaseRangeError: String? = null,
 )
 
 @Serializable
@@ -61,10 +66,21 @@ data class Candidate(
     val urlTemplate: String? = null,
     val latencyMs: Int? = null,
     val capabilities: List<String> = emptyList(),
+    val apex: String = "",
+    val rangeOk: Boolean? = null,
+    val rangeError: String? = null,
+    val releaseRangeOk: Boolean? = null,
+    val releaseRangeError: String? = null,
 )
 
 fun Bootstrap.toCandidates(): List<Candidate> =
     nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, listOf("raw")) }
 
 fun Mirrors.toCandidates(): List<Candidate> =
-    nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+    nodes.map {
+        Candidate(
+            it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities,
+            apex = it.apex, rangeOk = it.rangeOk, rangeError = it.rangeError,
+            releaseRangeOk = it.releaseRangeOk, releaseRangeError = it.releaseRangeError,
+        )
+    }

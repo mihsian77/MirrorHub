@@ -68,6 +68,8 @@ object DownloadFailure {
             rest.startsWith("HTTP 5") -> "节点或上游出错（${code(rest)}）"
             rest.startsWith("HTTP ") -> "节点返回 ${code(rest)}"
             rest == "range_not_satisfiable" -> "断点续传对不上，重下也没成"
+            rest == "bad_content_range" -> "节点返回的分段范围或文件大小不对"
+            rest == "partial_content_range" -> "节点只返回了部分分段内容"
             rest == "size_mismatch" -> "传输长度不完整，重试可续传"
             rest == "sha256_mismatch" -> "文件校验没过（SHA-256 与发布摘要不一致）"
             cls == "SocketTimeoutException" -> "超时，节点没响应"
