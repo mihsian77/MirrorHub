@@ -7,6 +7,24 @@ const MAX_ISSUE_BODY = 6000;
 const MAX_URL = 300;
 const MAX_CONTACT = 120;
 
+function relayConfig(env = {}) {
+  const appName = cleanLine(env.APP_NAME, 40) || "MirrorHub";
+  const sourceLabel = cleanLine(env.SOURCE_LABEL, 80) || `${appName} 应用内匿名提交`;
+  const kinds = {};
+  for (const item of String(env.FEEDBACK_KINDS || "").split(",")) {
+    const idx = item.indexOf(":");
+    if (idx <= 0) continue;
+    const key = item.slice(0, idx).trim().toLowerCase();
+    const prefix = cleanLine(item.slice(idx + 1), 40);
+    if (/^[a-z0-9_-]+$/.test(key) && prefix) kinds[key] = prefix;
+  }
+  if (!Object.keys(kinds).length) {
+    kinds.bug = "[反馈]";
+    kinds.node = "[新节点]";
+  }
+  return { appName, sourceLabel, kinds };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -26,7 +44,8 @@ export default {
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return json({ ok: false, error: "invalid_payload" }, 400);
 
-    const checked = validate(data);
+    const config = relayConfig(env);
+    const checked = validate(data, config);
     if (!checked.ok) return json({ ok: false, error: checked.error }, 400);
 
     const token = env.GITHUB_TOKEN;
@@ -40,8 +59,8 @@ export default {
       .filter(Boolean)
       .slice(0, 3);
 
-    const prefix = checked.kind === "node" ? "[新节点] " : "[反馈] ";
-    const issueTitle = checked.title.startsWith(prefix) ? checked.title : prefix + checked.title;
+    const prefix = config.kinds[checked.kind] || "";
+    const issueTitle = prefix && !checked.title.startsWith(prefix) ? `${prefix} ${checked.title}` : checked.title;
     const payload = {
       title: issueTitle.slice(0, 200),
       body: checked.body,
@@ -66,7 +85,7 @@ export default {
           Accept: "application/vnd.github+json",
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
-          "User-Agent": "MirrorHub-Feedback-Relay",
+          "User-Agent": "Feedback-Relay/1.0",
           "X-GitHub-Api-Version": "2022-11-28",
         },
         body: JSON.stringify(payload),
@@ -89,9 +108,11 @@ export default {
   },
 };
 
-function validate(data) {
+function validate(data, config = relayConfig({})) {
   const kind = data.kind;
-  if (kind !== "bug" && kind !== "node") return { ok: false, error: "invalid_kind" };
+  if (typeof kind !== "string" || !Object.prototype.hasOwnProperty.call(config.kinds, kind)) {
+    return { ok: false, error: "invalid_kind" };
+  }
   if (typeof data.website === "string" && data.website.trim() !== "") return { ok: false, error: "rejected" };
   const requestId = cleanLine(data.request_id, 80);
   if (requestId && !/^[A-Za-z0-9._-]+$/.test(requestId)) return { ok: false, error: "invalid_request_id" };
@@ -113,7 +134,7 @@ function validate(data) {
 
   const lines = [
     "### 来源",
-    "MirrorHub 应用内匿名提交",
+    config.sourceLabel,
     "",
     "### 描述",
     body,
@@ -123,7 +144,7 @@ function validate(data) {
   lines.push(
     "",
     "### 客户端信息",
-    `- MirrorHub v${appVersion} (build ${appVersionCode})`,
+    `- ${config.appName} v${appVersion} (build ${appVersionCode})`,
     `- Android API ${androidApi}`,
     `- ABI ${abis || "unknown"}`,
   );
@@ -208,4 +229,4 @@ function json(obj, status = 200, extraHeaders = {}) {
   });
 }
 
-export { validate, normalizeNodeUrl };
+export { validate, normalizeNodeUrl, relayConfig };

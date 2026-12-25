@@ -20,6 +20,9 @@ export default async function handler(request) {
     GITHUB_TOKEN: process.env.GITHUB_TOKEN || "",
     GITHUB_REPO: process.env.GITHUB_REPO || "mihsian77/MirrorHub",
     ISSUE_LABELS: process.env.ISSUE_LABELS || "",
+    APP_NAME: process.env.APP_NAME || "",
+    SOURCE_LABEL: process.env.SOURCE_LABEL || "",
+    FEEDBACK_KINDS: process.env.FEEDBACK_KINDS || "",
     FEEDBACK_RATE_LIMITER: localLimiter,
   };
   return worker.fetch(new Request(request, { headers }), env);

@@ -5,6 +5,10 @@ compatibility_date = "2026-01-01"
 [vars]
 GITHUB_REPO = "mihsian77/MirrorHub"
 ISSUE_LABELS = ""
+# 复用到其他项目时按需设置：
+# APP_NAME = "MyApp"
+# SOURCE_LABEL = "MyApp 应用内匿名提交"
+# FEEDBACK_KINDS = "bug:[反馈],suggestion:[建议]"
 
 # 按客户端 request_id 缓存 24 小时，避免超时换中继重试重复建 Issue
 [[kv_namespaces]]

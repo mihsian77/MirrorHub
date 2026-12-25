@@ -134,5 +134,33 @@ data = await res.json();
 assert.equal(data.error, "upstream_rate_limited");
 assert.notEqual(JSON.stringify(data).includes("secret"), true);
 
+// 通用模板：产品名、来源文案和反馈类型可由部署环境配置
+const customCalls = [];
+globalThis.fetch = async (url, init) => {
+  customCalls.push(url);
+  lastSent = JSON.parse(init.body);
+  return new Response(JSON.stringify({ html_url: "https://github.com/example/app/issues/1" }), { status: 201 });
+};
+const customEnv = {
+  GITHUB_TOKEN: "test-token",
+  GITHUB_REPO: "example/app",
+  APP_NAME: "Emubox",
+  SOURCE_LABEL: "Emubox 应用内反馈",
+  FEEDBACK_KINDS: "bug:[反馈],suggestion:[建议]",
+};
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "suggestion", title: "希望支持深色模式", body: "设置页跟随系统",
+  app_version: "1.2.3", app_version_code: 12, android_api: 34, abis: "arm64-v8a",
+}), customEnv);
+assert.equal(res.status, 200);
+assert.equal(customCalls[0], "https://api.github.com/repos/example/app/issues");
+assert.equal(lastSent.title, "[建议] 希望支持深色模式");
+assert.match(lastSent.body, /### 来源\nEmubox 应用内反馈/);
+assert.match(lastSent.body, /- Emubox v1\.2\.3 \(build 12\)/);
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "node", title: "标题", body: "正文内容足够长", node_url: "https://example.com",
+}), customEnv);
+assert.equal(res.status, 400);
+
 globalThis.fetch = originalFetch;
 console.log("feedback relay tests passed");

@@ -8,6 +8,26 @@
 
 GitHub 新建 Issue 必须带认证。把带 `issues: write` 权限的 token 放进 APK，任何人拆包都能拿到并滥用；纯静态仓库也没有可写入口。中继只在服务端保存 token，客户端只拿到中继地址。
 
+## 复用到其他项目
+
+中继代码不绑定 MirrorHub 的文案和仓库，复制到其他项目时只需要改部署环境变量，不需要改 `worker.js`：
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `GITHUB_REPO` | `mihsian77/MirrorHub` | 接收 Issue 的仓库，必须是 `owner/repo`；其他项目必须改成自己的仓库 |
+| `GITHUB_TOKEN` | 无 | 仅对目标仓库有 `Issues: Read and write` 权限的 fine-grained token，不能复用其他项目的 token |
+| `ISSUE_LABELS` | 空 | 可选，最多 3 个逗号分隔的标签 |
+| `APP_NAME` | `MirrorHub` | 写入 Issue 客户端信息行的产品名，也用于默认来源文案 |
+| `SOURCE_LABEL` | `<APP_NAME> 应用内匿名提交` | Issue 中「来源」一节的文字 |
+| `FEEDBACK_KINDS` | `bug:[反馈],node:[新节点]` | 逗号分隔的 `kind:标题前缀` 列表；请求里的 `kind` 必须命中已配置的 key；`node` key 额外要求合法 `node_url` |
+
+复用步骤：
+
+1. 在目标项目复制 `services/feedback-relay/worker.js`、`netlify/functions/feedback.mjs`、`netlify.toml` 与 `public/` 目录，创建独立 Netlify 站点。
+2. 为目标仓库创建自己的 fine-grained token，在站点环境变量配置 `GITHUB_TOKEN` 和 `GITHUB_REPO`；按产品改 `APP_NAME`、`SOURCE_LABEL`、`FEEDBACK_KINDS`。不要把任何 token 写进客户端或仓库。
+3. 客户端按下方「接口契约」提交 `kind`、`title`、`body` 和版本信息；如果目标项目需要额外字段，在 `validate` 中加白名单并在 Issue 正文模板中追加，不要把原始 JSON 直接拼进正文。
+4. 部署后先用空表单和真实测试各提交一次，确认返回 `{"ok":true}` 且 Issue 出现在目标仓库；不同项目不要共用同一个中继地址和仓库，避免反馈串仓。
+
 ## 部署 Netlify Function（国内直连）
 
 Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker.js` 的校验、蜜罐、去重和 GitHub 提交逻辑，不额外维护第二套业务代码。`netlify.toml` 已指定发布目录 `public` 与函数目录 `netlify/functions`。
@@ -120,7 +140,7 @@ node services/feedback-relay/test-netlify.mjs
 - 限流 `429`：`{"ok":false,"error":"rate_limited"}`（Worker Rate Limiting 绑定）或 `{"ok":false,"error":"upstream_rate_limited"}`（GitHub 上游限流）
 - 未配置 token `503`：`{"ok":false,"error":"relay_not_configured"}`
 
-服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按它去重。`kind` 只允许 `bug` / `node`；`node` 类型必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
+服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按它去重。`kind` 默认只允许 `bug` / `node`，部署时可通过 `FEEDBACK_KINDS` 配置允许的 key；`node` key 必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
 
 ## 中性数据与更新入口
 
