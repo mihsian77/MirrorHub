@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsonio import load_json
 from layout import data_path, save_published_json
 from contract import SCHEMA_VERSION, URL_CONTRACT, node_template
+from domain_utils import apex
 from allowlist import load_allowed_apex, load_blocked_domains, is_allowed_node, is_blocked_node
 from health import public_health_fields
 
@@ -53,6 +54,7 @@ def main():
             "id": nid,
             "url": n["url"].rstrip("/"),
             "domain": domain,
+            "apex": apex(domain),
             "category": cat,
             "latency_ms": e.get("avg_latency_ms") or e.get("latency_ms"),
             "bandwidth_mbps": e.get("bandwidth_mbps"),
@@ -68,7 +70,11 @@ def main():
             continue
         nodes.append(entry)
 
-    nodes.sort(key=lambda x: (x["latency_ms"] or 99999))
+    # 分段校验通过的排前面；Range 异常的沉到后面但不删，客户端仍可单流使用
+    nodes.sort(key=lambda x: (
+        0 if x.get("range_ok") is True else (2 if x.get("range_ok") is False else 1),
+        x["latency_ms"] or 99999,
+    ))
 
     by_cap = {cap: 0 for cap in URL_CONTRACT}
     for n in nodes:

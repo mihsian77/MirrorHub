@@ -2,9 +2,12 @@
 import generate_bootstrap as gb
 
 
-def _node(nid, url, domain, tpl="{node_url}/{github_url}", caps=("raw",), cat="universal_proxy", lat=50):
-    return {"id": nid, "url": url, "domain": domain, "category": cat,
-            "capabilities": list(caps), "url_template": tpl, "latency_ms": lat}
+def _node(nid, url, domain, tpl="{node_url}/{github_url}", caps=("raw",), cat="universal_proxy", lat=50, range_ok=None):
+    n = {"id": nid, "url": url, "domain": domain, "category": cat,
+         "capabilities": list(caps), "url_template": tpl, "latency_ms": lat}
+    if range_ok is not None:
+        n["range_ok"] = range_ok
+    return n
 
 
 def _status(id_hist):
@@ -88,3 +91,17 @@ def test_tld_quota_limits_same_suffix_cluster():
     tlds = [n["domain"].rsplit(".", 1)[-1] for n in picked]
     assert tlds.count("xyz") <= gb.MAX_PER_TLD
     assert len(picked) == 5      # 12 条 xyz 只取 2 条，再补 3 条其他 TLD
+
+
+def test_skips_broken_range_and_prefers_working_range():
+    mirrors = {"nodes": [
+        _node("broken", "https://bad.com", "bad.com", lat=1, range_ok=False),
+        _node("unknown", "https://u.com", "u.com", lat=5),
+        _node("working", "https://good.com", "good.com", lat=100, range_ok=True),
+    ]}
+    hist = {"broken": 5, "unknown": 5, "working": 5}
+    picked = gb.select_nodes(mirrors, _status(hist))
+    assert [n["id"] for n in picked] == ["working", "unknown"]
+    # 全部缺 enough history 时也不能把伪 Range 节点拿回来兜底
+    fallback = gb.select_nodes(mirrors, _status({"broken": 5, "unknown": 1, "working": 1}))
+    assert [n["id"] for n in fallback] == ["working", "unknown"]

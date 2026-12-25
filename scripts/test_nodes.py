@@ -5,6 +5,7 @@
 import json
 import os
 import re
+import socket
 import sys
 import time
 import urllib.request
@@ -27,8 +28,19 @@ TEST_RAW_URL = "https://raw.githubusercontent.com/octocat/Hello-World/master/REA
 DEFAULT_TEST_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_checksums.txt"
 # 可用 MIRRORHUB_TEST_RELEASE_URL 覆盖为其他版本的 gh_*_checksums.txt
 TEST_RELEASE_URL = os.environ.get("MIRRORHUB_TEST_RELEASE_URL", DEFAULT_TEST_RELEASE_URL)
+DEFAULT_TEST_RELEASE_ASSET_URL = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
+DEFAULT_TEST_RELEASE_ASSET_BYTES = 15_257_291
+TEST_RELEASE_ASSET_URL = os.environ.get("MIRRORHUB_TEST_RELEASE_ASSET_URL", DEFAULT_TEST_RELEASE_ASSET_URL)
+TEST_RELEASE_ASSET_BYTES = int(os.environ.get("MIRRORHUB_TEST_RELEASE_ASSET_BYTES", DEFAULT_TEST_RELEASE_ASSET_BYTES))
 TEST_API_URL = "https://api.github.com/rate_limit"
 VERIFY_BYTES = 2048  # 只需覆盖样本文件开头，读太多会被慢速站点拖到超时
+
+# Range 校验样本：固定 commit 和文件大小，专门识别 206 正常但总长胡写的代理。
+# 完整文件 726660 字节，实测常见伪 Range 会把总长写成 172164。
+RANGE_SAMPLE_URL = "https://raw.githubusercontent.com/torvalds/linux/v6.6/MAINTAINERS"
+RANGE_SAMPLE_TOTAL = 726660
+RANGE_BYTES = 512 * 1024
+RANGE_TIMEOUT = 15
 
 
 def release_expect(url: str) -> dict:
@@ -104,6 +116,116 @@ def build_test_urls(node: dict, category: str) -> list:
         (f"{url}/{TEST_RAW_URL}", RAW_EXPECT, CAP_RAW),
         (f"{url}/{TEST_RELEASE_URL}", RELEASE_EXPECT, CAP_RELEASE),
     ]
+
+
+def build_sample_url(node: dict, category: str, sample_url: str,
+                     owner: str = "torvalds", repo: str = "linux",
+                     ref: str = "v6.6", path: str = "MAINTAINERS") -> str:
+    """按节点模板拼任意固定样本的地址；拼不出返回空串。"""
+    url = node.get("url", "").rstrip("/")
+    template = node.get("url_template")
+    if template and template.startswith("https://{node_url}"):
+        url = re.sub(r"^https?://", "", url)
+    if category == "cdn_raw":
+        if template:
+            return template.format(node_url=url, owner=owner, repo=repo, ref=ref, path=path)
+        return f"{url}/gh/{owner}/{repo}@{ref}/{path}"
+    if template:
+        if "{github_url}" in template:
+            return template.format(node_url=url, github_url=sample_url)
+        return ""
+    return f"{url}/{sample_url}"
+
+
+def _range_probe(url: str, expected_end: int, expected_total: int) -> tuple:
+    """请求固定 Range 并核对 Content-Range 与实读字节。
+
+    返回 (ok, reason)：
+    - 206 且 Start/End/Total 完全匹配、实读字节数一致，才 ok=True
+    - 200 / 416 / 405 / 501 视为节点不支持 Range（仍可单流下载）
+    - 其余 206 总长或区间不对、截断、HTML 一律判坏 Range
+    """
+    if not url:
+        return False, "build_failed"
+    expected_bytes = expected_end + 1
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "MirrorHub-HealthCheck/1.0",
+            "Accept": "*/*",
+            "Accept-Encoding": "identity",
+            "Range": f"bytes=0-{expected_end}",
+        })
+        resp = urllib.request.urlopen(req, timeout=RANGE_TIMEOUT)
+        status = resp.status
+        if status == 200:
+            resp.close()
+            return False, "range_unsupported"
+        if status != 206:
+            resp.close()
+            return False, f"range_http_{status}"
+        content_range = (resp.getheader("Content-Range") or "").strip()
+        m = re.match(r"bytes (\d+)-(\d+)/(\d+|\*)", content_range)
+        if not m:
+            resp.close()
+            return False, "bad_content_range"
+        start, end = int(m.group(1)), int(m.group(2))
+        total = None if m.group(3) == "*" else int(m.group(3))
+        if start != 0 or end != expected_end or total != expected_total:
+            resp.close()
+            return False, "bad_content_range"
+        read = 0
+        head = bytearray()
+        while read < expected_bytes:
+            chunk = resp.read(min(65536, expected_bytes - read))
+            if not chunk:
+                break
+            if len(head) < 512:
+                head.extend(chunk[:512 - len(head)])
+            read += len(chunk)
+        resp.close()
+        if read != expected_bytes:
+            return False, "range_short"
+        if expected_bytes >= 512:
+            text = bytes(head).decode("utf-8", errors="ignore").lower()
+            if "<html" in text or "<!doctype" in text or "<head" in text or "<body" in text:
+                return False, "range_content_mismatch"
+        return True, None
+    except urllib.error.HTTPError as e:
+        code = e.code
+        e.close()
+        if code in (405, 416, 501):
+            return False, "range_unsupported"
+        return False, f"range_http_{code}"
+    except (socket.timeout, TimeoutError):
+        return False, "range_timeout"
+    except Exception:
+        return False, "range_net_error"
+
+
+def check_ranges(node: dict, category: str, capabilities: list) -> dict:
+    """对已通过内容校验的节点补测 raw 和 release 两种 Range 路径。"""
+    raw_ok = raw_err = None
+    release_ok = release_err = None
+    if CAP_RAW in capabilities:
+        raw_ok, raw_err = _range_probe(
+            build_sample_url(node, category, RANGE_SAMPLE_URL),
+            RANGE_BYTES - 1, RANGE_SAMPLE_TOTAL,
+        )
+    if CAP_RELEASE in capabilities and category == "universal_proxy":
+        release_ok, release_err = _range_probe(
+            build_sample_url(node, category, TEST_RELEASE_ASSET_URL),
+            0, TEST_RELEASE_ASSET_BYTES,
+        )
+    if raw_ok is not None:
+        range_ok, range_error = raw_ok, raw_err
+    else:
+        range_ok, range_error = release_ok, release_err
+    return {
+        "range_ok": range_ok,
+        "range_error": range_error,
+        "release_range_ok": release_ok,
+        "release_range_error": release_err,
+    }
 
 
 def _is_html(text: str) -> bool:
@@ -274,6 +396,10 @@ def _exception_result(node_id: str, category: str, exc: Exception) -> dict:
         "fail_reason": "exception",
         "succeeded_url": None,
         "bandwidth_mbps": None,
+        "range_ok": None,
+        "range_error": None,
+        "release_range_ok": None,
+        "release_range_error": None,
     }
 
 
@@ -303,6 +429,10 @@ def _test_node(node_id: str, node: dict, category: str) -> dict:
         "fail_reason": None,
         "succeeded_url": None,
         "bandwidth_mbps": None,
+        "range_ok": None,
+        "range_error": None,
+        "release_range_ok": None,
+        "release_range_error": None,
     }
 
     best_latency = None
@@ -338,6 +468,8 @@ def _test_node(node_id: str, node: dict, category: str) -> dict:
         for cap in _probe_capabilities(node):
             if cap not in result["capabilities"]:
                 result["capabilities"].append(cap)
+        # Range 校验放在内容校验之后：只测确认可用的节点，避免给坏站送大样本
+        result.update(check_ranges(node, category, result["capabilities"]))
         # 在线节点追加带宽测速
         result["bandwidth_mbps"] = measure_bandwidth(
             node["url"], category, node.get("url_template")

@@ -49,8 +49,9 @@ def main():
             continue
         seen_domains.add(domain)
         lat = e.get("avg_latency_ms") or e.get("latency_ms") or 99999
-        online.append((lat, n["name"], n["url"], cat, e.get("bandwidth_mbps")))
-    online.sort()
+        online.append((lat, n["name"], n["url"], cat, e.get("bandwidth_mbps"), e.get("range_ok")))
+    # 服务端分段校验通过的排前面；伪 Range 沉后但仍展示，方便判断是否只适合单流
+    online.sort(key=lambda x: (0 if x[5] is True else (2 if x[5] is False else 1), x[0]))
 
     # 不稳定节点（同样只看公开白名单候选）
     unstable = []
@@ -79,10 +80,11 @@ def main():
 
     # 生成在线节点表格
     online_table = ""
-    for i, (lat, name, url, cat, bw) in enumerate(online, 1):
+    for i, (lat, name, url, cat, bw, range_ok) in enumerate(online, 1):
         label = cat_labels.get(cat, cat)
         bw_txt = f"{bw} MB/s" if bw else "-"
-        online_table += f"| {i} | {lat}ms | {name} | {bw_txt} | `{url}` | {label} |\n"
+        range_txt = "支持" if range_ok is True else ("异常" if range_ok is False else "未测")
+        online_table += f"| {i} | {lat}ms | {name} | {bw_txt} | {range_txt} | `{url}` | {label} |\n"
 
     # 生成不稳定节点表格：只列失败次数最多的前 20，全量放 status.json，README 不至于被长表淹没
     unstable_section = ""
@@ -144,16 +146,17 @@ def main():
 - **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
 - **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
 - **自动清理**：内容校验连续不通过的站点快速退役，网络类失败需连续失败多轮才归档
-- **自动排序**：按平均延迟排序，接入项目直接选最快的
+- **自动排序**：分段校验通过优先、再按平均延迟排序，接入项目直接选最快的
+- **分段校验**：固定文件发 512KB Range 请求，核对 Content-Range 区间与总长，伪 Range 节点不进入快速清单
 - **飞书推送**：节点状态变化时推送通知（需配置 webhook）
 - **语言无关**：纯 JSON 配置，Kotlin/Python/Shell 等任意语言可接入
 
-## 在线节点排行（按延迟）
+## 在线节点排行（分段校验通过优先）
 
 > 仅展示白名单域名内、通过内容校验的节点；仅做网页浏览、未做内容校验的网页镜像不进入榜单。
 
-| # | 延迟 | 名称 | 带宽 | 地址 | 分类 |
-|---|------|------|------|------|
+| # | 延迟 | 名称 | 带宽 | 分段 | 地址 | 分类 |
+|---|------|------|------|------|------|------|
 {online_table}
 {unstable_section}
 ## 节点分类
@@ -183,9 +186,9 @@ def main():
 
 ```
 1. 拉 active-nodes.json（任意下载场景）或 mirrors.json（要区分能力）
-2. 只看 verified 为真的条目，按 latency_ms 升序取候选
-3. 需要特定形态（release / raw / clone / api）先按 capabilities 过滤
-4. 依次尝试，失败切换到下一个；全挂回退直连 GitHub
+2. 只看 verified 为真的条目；需要分段下载时要求 range_ok 为真，或至少避开 range_ok 为假的节点
+3. 需要特定形态（release / raw / clone / api）先按 capabilities 过滤，镜像与直连同场竞速
+4. 依次尝试，失败切换到下一个；都不优于直连时直接走直连
 ```
 
 ### 3. 拼接 URL

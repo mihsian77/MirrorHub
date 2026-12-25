@@ -53,6 +53,8 @@ def select_nodes(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES, min_history=MIN
             continue
         if "raw" not in (n.get("capabilities") or []):
             continue
+        if n.get("range_ok") is False:
+            continue
         tpl = n.get("url_template") or ""
         if "{github_url}" not in tpl:
             continue
@@ -66,10 +68,14 @@ def select_nodes(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES, min_history=MIN
         for n in (mirrors or {}).get("nodes", []) or []:
             if n.get("category") == "universal_proxy" and \
                     "raw" in (n.get("capabilities") or []) and \
+                    n.get("range_ok") is not False and \
                     "{github_url}" in (n.get("url_template") or ""):
                 candidates.append(n)
 
-    candidates.sort(key=lambda x: x.get("latency_ms") or 99999)
+    candidates.sort(key=lambda x: (
+        0 if x.get("range_ok") is True else 1,
+        x.get("latency_ms") or 99999,
+    ))
     # 按注册域分散：同域多个子域一起挂的情况很常见（gh-proxy.org 下面就有好几条），
     # 冷启动把 8 条名额都压在同一个域上等于只有一个节点。
     spread = spread_by_apex(candidates, max_nodes * 3, key=lambda x: x.get("domain") or x.get("url"))

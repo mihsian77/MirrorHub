@@ -143,3 +143,24 @@ def test_category_without_nodes_field_does_not_crash(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         validate.main()
     assert exc.value.code == 1
+
+
+def test_range_false_without_reason_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {
+        "status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z",
+        "range_ok": False,
+    })
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1
+
+
+def test_mirrors_apex_mismatch_fails(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, {"status": "online", "verified": True, "verified_at": "2026-12-01T00:00:00Z"})
+    path = tmp_path / "MIRRORS_FILE.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["nodes"][0]["apex"] = "wrong.example"
+    _write(path, payload)
+    with pytest.raises(SystemExit) as exc:
+        validate.main()
+    assert exc.value.code == 1

@@ -57,10 +57,18 @@ def verification_evidence(entry):
 
 def public_health_fields(entry):
     """给 active-nodes.json / mirrors.json 的节点体检字段。"""
-    return {
+    fields = {
         "last_verified_at": entry.get("verified_at"),
         "verification_evidence": verification_evidence(entry),
         "success_rate": success_rate(entry),
         "checks_total": int(entry.get("checks_total") or 0),
         "failure_reasons": dict(entry.get("failure_reasons") or {}),
     }
+    # 分段（Range）能力是兼容追加字段：有结论才输出，旧数据缺字段时下游按未知处理。
+    for key in ("range_ok", "release_range_ok"):
+        if isinstance(entry.get(key), bool):
+            fields[key] = entry[key]
+    for key in ("range_error", "release_range_error"):
+        if entry.get(key):
+            fields[key] = entry[key]
+    return fields

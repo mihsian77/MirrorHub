@@ -75,6 +75,10 @@ def main():
                     "failure_reasons": {},
                     "last_verified_url": None,
                     "last_verified_http_status": None,
+                    "range_ok": None,
+                    "range_error": None,
+                    "release_range_ok": None,
+                    "release_range_error": None,
                 }
 
             entry = status["nodes"][nid]
@@ -91,6 +95,10 @@ def main():
                 entry["latency_ms"] = latency
                 entry["bandwidth_mbps"] = result.get("bandwidth_mbps")
                 entry["capabilities"] = result.get("capabilities") or []
+                entry["range_ok"] = result.get("range_ok")
+                entry["range_error"] = result.get("range_error")
+                entry["release_range_ok"] = result.get("release_range_ok")
+                entry["release_range_error"] = result.get("release_range_error")
                 entry["consecutive_failures"] = 0
                 entry["first_failed_at"] = None
                 # 计算平均延迟（最近10次）；延迟缺失时不入历史，避免 sum(None) 崩溃
@@ -105,6 +113,10 @@ def main():
                 # 失败：verified 只代表"上一次校验通过过"，状态变了就不能继续为真，
                 # 否则对外 status.json 里会出现 unstable + verified:true
                 entry["verified"] = False
+                entry["range_ok"] = None
+                entry["range_error"] = None
+                entry["release_range_ok"] = None
+                entry["release_range_error"] = None
                 entry["consecutive_failures"] = entry.get("consecutive_failures", 0) + 1
                 if not entry.get("first_failed_at"):
                     entry["first_failed_at"] = now_str
@@ -189,6 +201,10 @@ def main():
                 "first_failed_at": None,
                 "history": [result["latency_ms"]],
                 "failure_reasons": {},
+                "range_ok": result.get("range_ok"),
+                "range_error": result.get("range_error"),
+                "release_range_ok": result.get("release_range_ok"),
+                "release_range_error": result.get("release_range_error"),
             }
             record_check(status["nodes"][nid], result)
             changes.append({"id": nid, "type": "new_node", "category": cat, "latency": result["latency_ms"]})

@@ -41,7 +41,8 @@ TEMPLATE_FIELDS_BY_CATEGORY = {
 VALID_CATEGORIES = ["universal_proxy", "web_mirror", "clone_specialized", "cdn_raw"]
 
 
-HEALTH_FIELDS = ("last_verified_at", "verification_evidence", "success_rate", "checks_total", "failure_reasons")
+HEALTH_FIELDS = ("last_verified_at", "verification_evidence", "success_rate", "checks_total", "failure_reasons",
+                 "range_ok", "range_error", "release_range_ok", "release_range_error")
 
 
 def validate_node_health(node, status_entry, label, errors):
@@ -49,8 +50,25 @@ def validate_node_health(node, status_entry, label, errors):
     expected = public_health_fields(status_entry or {})
     nid = node.get("id", "?")
     for field in HEALTH_FIELDS:
-        if field in node and node[field] != expected[field]:
+        if field in node and node.get(field) != expected.get(field):
             errors.append(f"{label} 节点 {nid} 的 {field} 与 status.json 不一致")
+
+
+def validate_range_fields(entry, nid, errors):
+    """status 节点的分段状态字段：布尔/空值，成功与错误原因不能并存。"""
+    for key in ("range_ok", "release_range_ok"):
+        val = entry.get(key)
+        if val is not None and not isinstance(val, bool):
+            errors.append(f"status 节点 {nid} 的 {key} 应为布尔或空: {val!r}")
+    for ok_key, err_key in (("range_ok", "range_error"), ("release_range_ok", "release_range_error")):
+        ok = entry.get(ok_key)
+        err = entry.get(err_key)
+        if err is not None and not isinstance(err, str):
+            errors.append(f"status 节点 {nid} 的 {err_key} 应为字符串或空: {err!r}")
+        if ok is False and not err:
+            errors.append(f"status 节点 {nid} 的 {ok_key}=false 但缺少 {err_key}")
+        if ok is True and err:
+            errors.append(f"status 节点 {nid} 的 {ok_key}=true 却带有 {err_key}={err}")
 
 
 def validate_layout(errors, warnings):
@@ -334,6 +352,8 @@ def main():
                 errors.append(f"active-nodes 混入非契约形态类目: {nid}({n.get('category')})")
             elif statuses.get(nid, {}).get("status") != "online":
                 warnings.append(f"active-nodes 节点 {nid} 当前状态不是 online")
+            if n.get("range_ok") is False:
+                errors.append(f"active-nodes 含分段校验失败节点: {nid}")
             validate_node_health(n, statuses.get(nid, {}), "active-nodes", errors)
         if active.get("total_online") != len(active_nodes):
             errors.append(f"active-nodes total_online({active.get('total_online')}) 与实际条目({len(active_nodes)})不一致")
@@ -418,6 +438,8 @@ def main():
                     errors.append(f"mirrors 节点 {nid} 出现未知能力: {cap}")
             if nid in node_urls and statuses.get(nid, {}).get("status") != "online":
                 warnings.append(f"mirrors 节点 {nid} 当前状态不是 online")
+            if "apex" in n and n["apex"] != apex(n.get("domain", "")):
+                errors.append(f"mirrors 节点 {nid} 的 apex 字段与域名不符")
             validate_node_health(n, statuses.get(nid, {}), "mirrors", errors)
         print(f"  能力矩阵节点数: {len(m_nodes)}，能力分布: {mirrors.get('by_capability')}")
     except FileNotFoundError:
@@ -458,6 +480,7 @@ def main():
         if no_ts:
             warnings.append(f"status 里 {no_ts} 条 verified 缺 verified_at（旧数据，下一轮巡检补齐）")
         for nid, e in statuses.items():
+            validate_range_fields(e, nid, errors)
             if "checks_total" not in e and "checks_passed" not in e:
                 continue
             total = e.get("checks_total")
