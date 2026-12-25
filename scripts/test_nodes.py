@@ -24,15 +24,25 @@ OUTPUT_FILE = data_path("test-results.json")
 # 测试样本：必须校验内容，只认 HTTP 200 会把落地页/软 404 当成可用节点。
 # raw 样本是个十几字节的小文件，足够逐字比对，也顺带卡住"响应体里夹带这句英文"的落地页。
 TEST_RAW_URL = "https://raw.githubusercontent.com/octocat/Hello-World/master/README"
-TEST_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.0.0/gh_2.0.0_checksums.txt"
+DEFAULT_TEST_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_checksums.txt"
+# 可用 MIRRORHUB_TEST_RELEASE_URL 覆盖为其他版本的 gh_*_checksums.txt
+TEST_RELEASE_URL = os.environ.get("MIRRORHUB_TEST_RELEASE_URL", DEFAULT_TEST_RELEASE_URL)
 TEST_API_URL = "https://api.github.com/rate_limit"
 VERIFY_BYTES = 2048  # 只需覆盖样本文件开头，读太多会被慢速站点拖到超时
 
+
+def release_expect(url: str) -> dict:
+    """从 gh_<version>_checksums.txt 样本地址推导校验规则。"""
+    match = re.search(r"/gh_([^/]+)_checksums\.txt$", url)
+    version = match.group(1) if match else "2.108.0"
+    return {"kind": "checksums",
+            "require": [f"gh_{version}_linux_amd64.tar.gz"],
+            "min_hash_lines": 2, "max_len": 65536}
+
+
 # 校验规则（结构化，不再用裸子串）
 RAW_EXPECT = {"kind": "exact", "text": "Hello World!", "max_len": 64}
-RELEASE_EXPECT = {"kind": "checksums",
-                 "require": ["gh_2.0.0_linux_amd64.tar.gz"],
-                 "min_hash_lines": 2, "max_len": 65536}
+RELEASE_EXPECT = release_expect(TEST_RELEASE_URL)
 CLONE_EXPECT = {"kind": "gitrefs", "max_len": 262144}
 API_EXPECT = {"kind": "json", "require": ["\"rate\"", "\"resources\""], "max_len": 16384}
 
