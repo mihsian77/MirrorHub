@@ -391,7 +391,8 @@
     if(!data) return;
     let nodes = (data.nodes||[]).slice();
     if(cap !== 'all') nodes = nodes.filter(n => (n.capabilities||[]).includes(cap));
-    nodes.sort((a,b) => (a.latency_ms||99999) - (b.latency_ms||99999));
+    const rangeRank = n => n.range_ok === true ? 0 : (n.range_ok === false ? 2 : 1);
+    nodes.sort((a,b) => rangeRank(a) - rangeRank(b) || (a.latency_ms||99999) - (b.latency_ms||99999));
     const total = nodes.length;
     if(!showAll) nodes = nodes.slice(0, PAGE_SIZE);
     $('countHint').textContent = total ? ('显示 ' + nodes.length + ' / 共 ' + total + ' 条') : '0 条';
@@ -408,6 +409,7 @@
       const caps = CAP_ORDER.filter(c => (n.capabilities||[]).includes(c))
         .map(c => '<span class="tag '+c+'">'+c+'</span>').join('');
       const bw = (typeof n.bandwidth_mbps === 'number' && isFinite(n.bandwidth_mbps)) ? ' · ' + n.bandwidth_mbps.toFixed(2) + ' MB/s' : '';
+      const rangeTxt = n.range_ok === true ? '<span class="cat">分段 OK</span>' : (n.range_ok === false ? '<span class="cat">分段异常</span>' : '');
       const lat = Number(n.latency_ms) || 0;
       const pct = lat ? Math.min(100, Math.round(14 + lat / maxLat * 86)) : 0;
       const medal = i < 3 ? ' ' + MEDALS[i] : '';
@@ -415,7 +417,7 @@
       return '<div class="node">' +
         '<span class="rank'+medal+'">'+(i+1)+'</span>' +
         '<div><div class="nm" title="'+domain+'">'+domain+'</div>' +
-          '<div class="meta"><span class="cat">'+esc(catLabel(n.category))+'</span>'+bw+(caps||'<span class="tag muted">未测</span>')+'</div></div>' +
+          '<div class="meta"><span class="cat">'+esc(catLabel(n.category))+'</span>'+bw+rangeTxt+(caps||'<span class="tag muted">未测</span>')+'</div></div>' +
         '<div class="lat"><b>'+(lat ? lat : '—')+(lat ? '<small>ms</small>' : '')+'</b>' +
           '<div class="bar"><i style="width:'+pct+'%"></i></div></div>' +
         '</div>';
@@ -447,7 +449,7 @@
   // 注册域：cdn.gh-proxy.org -> gh-proxy.org。同注册域的子域共用一套后端，
   // 候选里各取一条，别让一个域名家族把前 8 条占满。
   const TWO_LEVEL = ['com.cn','net.cn','org.cn','gov.cn','edu.cn','co.uk','org.uk','ac.uk',
-                     'com.hk','com.tw','com.sg','com.au','com.br','com.ru','co.jp','co.kr','co.nz','co.za'];
+                     'com.hk','com.tw','com.sg','com.au','com.br','com.ru','co.jp','co.kr','co.nz','co.za','eu.org'];
   function apexOf(host){
     const l = (host||'').toLowerCase().split(':')[0].split('.');
     if(l.length >= 3 && TWO_LEVEL.includes(l.slice(-2).join('.'))) return l.slice(-3).join('.');
@@ -486,11 +488,12 @@
     if(!data) return [];
     if(!(data.contract || {})[info.cap]) return [];
     const nodes = (data.nodes||[]).filter(n => (n.capabilities||[]).includes(info.cap));
-    nodes.sort((a,b) => (a.latency_ms||99999) - (b.latency_ms||99999));
+    const rangeRank = n => n.range_ok === true ? 0 : (n.range_ok === false ? 2 : 1);
+    nodes.sort((a,b) => rangeRank(a) - rangeRank(b) || (a.latency_ms||99999) - (b.latency_ms||99999));
 
     const groups = new Map();
     for(const n of nodes){
-      const a = apexOf(n.domain);
+      const a = n.apex || apexOf(n.domain);
       if(!groups.has(a)) groups.set(a, []);
       groups.get(a).push(n);
     }
