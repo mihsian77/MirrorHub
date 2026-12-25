@@ -73,3 +73,20 @@ def test_main_adds_only_fresh_domains_and_respects_opt_out(tmp_path, monkeypatch
     assert "optout-com" not in ids
     assert set(ids) == {"pending-com", "fresh-com"}
     assert out["updated_at"].endswith("Z")
+
+def test_collect_repo_domains_ignores_arbitrary_readme_links(monkeypatch):
+    readme = "# 工具导航\nhttps://chathub.gg https://mitmproxy.org\nhttps://mirror.good.example/https://github.com/a/b\n".encode()
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def read(self):
+            return readme
+
+    monkeypatch.setattr(sync_nodes.urllib.request, "urlopen", lambda *a, **k: Resp())
+    found = sync_nodes._collect_domains_from_repos([{"full_name": "x/y", "default_branch": "main"}])
+    assert found == {"mirror.good.example"}

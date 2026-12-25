@@ -123,7 +123,9 @@ def _collect_domains_from_repos(items: list) -> set:
                 )
                 with urllib.request.urlopen(rreq, timeout=15) as rresp:
                     text = rresp.read().decode("utf-8", errors="ignore")
-                found = extract_domains_generic(text)
+                # 自动发现只认「域名 + GitHub 地址」这种代理前缀写法，不再从 README 里扫任意 URL，
+                # 避免把文档站、工具官网当成候选节点塞进 pending。
+                found = extract_domains_from_text(text)
                 if found:
                     break
             except Exception:
@@ -184,13 +186,8 @@ def code_search_domains(sources_cfg: dict) -> set:
             print(f"  ❌「{kw}」: {e}")
         time.sleep(2)  # repo search 30 req/min，留余量
 
-    # 自动发现噪声大：只保留带代理/托管特征词的域名，其余交给人工来源清单
-    hint = ("gh", "proxy", "mirror", "git", "hub")
-    filtered = {d for d in domains if any(h in d for h in hint)}
-    dropped = len(domains) - len(filtered)
-    if dropped:
-        print(f"  ⏭ 自动发现过滤：丢弃 {dropped} 个无明显代理特征的域名")
-    return filtered
+    # 这里返回的域名已经来自精确前缀提取（extract_domains_from_text），不再做子串猜测过滤
+    return domains
 
 
 def generate_node_id(domain: str) -> str:
