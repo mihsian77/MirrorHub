@@ -53,6 +53,22 @@ Netlify 函数内置按 IP 的单实例内存限流（5 次 / 60 秒），多实
 node services/feedback-relay/test-netlify.mjs
 ```
 
+### 长期可用巡检与恢复
+
+`Service Health` 工作流每小时执行 `scripts/check_service_health.py`，只发只读 GET，不创建 Issue：
+
+- `/v1/feedback` GET 必须返回 `405` 和 `method_not_allowed` JSON，确认函数已执行且站点没有启用访客登录保护或被重定向；
+- `/v1/config/feedback.json` 与 `/v1/config/feedback.sig` 必须返回 200，且配置能用客户端公钥通过 Ed25519 验签、`relay_urls` 非空。
+
+失败时工作流标红并按 `FEISHU_WEBHOOK` 推送告警。告警后的处理顺序：
+
+1. 先确认 `https://mirrorhub-feedback.netlify.app/v1/feedback` 的 GET 状态和站点控制台是否有函数部署失败、访问保护或额度问题；
+2. 检查 Netlify Production 环境变量 `GITHUB_TOKEN`、`GITHUB_REPO` 是否存在，GitHub fine-grained token 是否过期或权限仍为 `Issues: Read and write`；
+3. 重新部署 Functions 后重跑 `Service Health` 工作流，确认入口与配置签名恢复；
+4. 若中继短时不可用，客户端会保留表单并允许复制内容或系统分享；不要通过把 Workers 加入 `relay_urls` 充当应急第二中继，除非已实现跨中继去重并验证国内可达性。
+
+巡检只覆盖服务与配置读路径，不会向 GitHub 写入测试 Issue；token 是否仍可写 Issue 需在更换 token 后用一条真实反馈验证。
+
 ## 部署 Cloudflare Worker
 
 需要：Cloudflare 账号、Node.js 18+（本地校验用）。
