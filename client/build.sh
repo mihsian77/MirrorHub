@@ -49,7 +49,7 @@ echo "== 编译测试"
   -cp "$CP" -Xplugin="$SER_PLUGIN" -d "$OUT/test-classes"
 
 echo "== 跑测试"
-java -cp "$OUT/test-classes:$OUT/classes:$CP" io.github.mihsian77.mirrorhub.TestMainKt
+java -cp "$OUT/test-classes:$OUT/classes:$CP" com.mirrorhub.android.TestMainKt
 
 echo "== 打包 cli"
 # shellcheck disable=SC2046

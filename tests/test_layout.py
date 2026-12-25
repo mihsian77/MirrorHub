@@ -56,8 +56,8 @@ def test_client_public_key_matches_platform_manifest():
     p = layout.load_platform("github")
     key = p["data_signing"]["public_key"]
     path = os.path.join(
-        layout.ROOT, "client", "core", "src", "io", "github", "mihsian77",
-        "mirrorhub", "NodeSignature.kt",
+        layout.ROOT, "client", "core", "src", "com", "mirrorhub",
+        "android", "NodeSignature.kt",
     )
     assert key in open(path, encoding="utf-8").read()
 

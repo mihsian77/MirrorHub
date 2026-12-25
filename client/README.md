@@ -18,7 +18,7 @@ MirrorHub 的下载客户端。要解决的问题很具体：国内网络下拉 
 - 下载任务进队列，支持暂停、继续、取消、失败批量重试；队列持久化，重启后排队的任务自动继续，运行中的任务转为暂停并保留可续传进度；活动条显示当前节点、速度、进度和剩余时间
 - 半成品 `.part` 旁带 `.meta` 元数据，绑定来源 URL、预期 SHA-256、总大小与 ETag；来源、摘要、大小或 ETag 任意一项对不上就丢弃重下，避免同名文件跨版本混拼；续传时校验 `Content-Range`、最终长度与短读，服务端返回 200 忽略 Range 或偏移对不上时从头重下，不会把两段内容拼在一起
 - 镜像全部失败后直连 GitHub 公开源兜底；下载前按已知大小做剩余空间预检；支持仅 Wi‑Fi 下载：切到移动网络时暂停当前任务并标记「等待 Wi‑Fi」，连回 Wi‑Fi（或关闭开关）后自动继续，暂停标记随队列持久化
-- 首页「设置 / 关于」附页（不新增底栏）展示版本与构建号、Android API / ABI、MIT 许可、第三方组件声明；可检查 GitHub 最新正式 Release、查看更新说明、下载更新包并交给系统安装器；「数据与诊断」可查看下载目录、翻译缓存、测速缓存、最近搜索和失败记录占用并逐项清理；清理孤立片段只删除未被队列引用的 `.part` / `.meta` / `.meta.tmp`，队列进度和已完成文件不动；「反馈与提交」支持填写 Bug 或新节点并复制、系统分享或打开 GitHub 预填页面；匿名直发中继地址从仓库 `feedback.json` 与 `feedback.sig` 成对拉取并用内置 Ed25519 公钥验签，缺签名或验签失败回退内置配置，中继地址与签名由健康检查发布，无需重新安装应用即可生效
+- 首页「设置 / 关于」附页（不新增底栏）展示版本与构建号、Android API / ABI、MIT 许可、第三方组件声明；可检查最新正式发布、查看更新说明、下载更新包并交给系统安装器；「数据与诊断」可查看下载目录、翻译缓存、测速缓存、最近搜索和失败记录占用并逐项清理；清理孤立片段只删除未被队列引用的 `.part` / `.meta` / `.meta.tmp`，队列进度和已完成文件不动；「反馈与提交」支持填写 Bug 或新节点，匿名直发或复制、系统分享；配置从中性服务成对拉取 `feedback.json` 与 `feedback.sig` 并用内置 Ed25519 公钥验签，缺签名或验签失败回退内置配置
 - 文件页顶部可切换并发连接数（2 / 4 / 8，默认 4）与仅 Wi‑Fi 下载；文件列表支持多选删除（删除前确认），只删应用内下载目录副本，已导出副本不动
 - 诊断摘要只在本机生成，不写日志也不上传；复制前会去掉链接、token/授权头、凭据形态字符串和本地绝对路径，只保留版本、系统、节点/刷新状态、队列与失败原因等排查信息
 - 下载前台通知支持暂停、取消，完成后发可点击的完成通知
@@ -71,10 +71,10 @@ APK 在 `client/app/build/outputs/apk/debug/`。本地没装 SDK 时，直接看
 ## 用法
 
 ```
-java -cp "client/build/mirrorhub-cli.jar:libs/*" io.github.mihsian77.mirrorhub.cli.MainKt link <github-url> [--json]
-java -cp "client/build/mirrorhub-cli.jar:libs/*" io.github.mihsian77.mirrorhub.cli.MainKt probe --bootstrap client/assets/bootstrap.json [--json]
-java -cp "client/build/mirrorhub-cli.jar:libs/*" io.github.mihsian77.mirrorhub.cli.MainKt download <github-url> -o out.bin --bootstrap client/assets/bootstrap.json [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
-java -cp "client/build/mirrorhub-cli.jar:libs/*" io.github.mihsian77.mirrorhub.cli.MainKt verify receipt.json [--file out.bin] [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt link <github-url> [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt probe --bootstrap client/assets/bootstrap.json [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt download <github-url> -o out.bin --bootstrap client/assets/bootstrap.json [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt verify receipt.json [--file out.bin] [--json]
 ```
 
 `bootstrap.json` 默认读当前目录，也可以用 `--bootstrap` 指定路径。`--json` 输出机器可读结果；`download --receipt` 会落一份包含 URL、节点路线、大小和 SHA-256 的凭证，`verify` 重新计算本地文件摘要并给出 `ok` / `reason`。

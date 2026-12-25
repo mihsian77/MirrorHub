@@ -15,15 +15,15 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    namespace = "io.github.mihsian77.mirrorhub"
+    namespace = "com.mirrorhub.android"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.mihsian77.mirrorhub"
+        applicationId = "com.mirrorhub.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.4.1"
     }
 
     signingConfigs {
