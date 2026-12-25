@@ -13,6 +13,9 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
+# 巡检脚本入口，避免 pytest 把模块里的 test_node 当成测试用例收集
+__test__ = False
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from layout import data_path
