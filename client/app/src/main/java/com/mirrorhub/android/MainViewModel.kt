@@ -409,7 +409,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // 本机测过的节点保留实测延迟和结论，别被服务端那份旧 latency 覆盖
         val prev = _state.value.nodes.associateBy { it.id }
         val rows = mirrorCandidates
-            .sortedBy { it.latencyMs ?: Int.MAX_VALUE }
+            .sortedWith(compareBy<Candidate>(
+                { when (it.rangeOk) { true -> 0; false -> 2; else -> 1 } },
+                { it.latencyMs ?: Int.MAX_VALUE },
+            ))
             .map { c ->
                 val p = prev[c.id]
                 val cached = probeCache[c.id]
@@ -427,6 +430,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     speedBytesPerSec = if (cached != null) cached.speedBytesPerSec else p?.speedBytesPerSec,
                     measuredAt = if (cached != null) cached.at else p?.measuredAt,
                     speedError = if (cached != null) cached.speedError else p?.speedError,
+                    apex = c.apex,
+                    rangeOk = c.rangeOk,
+                    rangeError = c.rangeError,
+                    releaseRangeOk = c.releaseRangeOk,
+                    releaseRangeError = c.releaseRangeError,
                 )
             }
         val at = PoolRefresh.updatedAt(text)
@@ -688,25 +696,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal fun candidatesFor(target: GitHubUrl): List<Candidate> {
         val cap = LinkBuilder.capabilityFor(target)
         val base = mirrorCandidates.ifEmpty {
-            _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+            _state.value.nodes.map { it.toCandidate() }
         }
         val matched = base.filter { it.capabilities.isEmpty() || it.capabilities.contains(cap) }
         val use = if (matched.isNotEmpty()) matched else base
-        val local = _state.value.nodes.associate {
-            it.id to ProbeRank(it.ok, it.latencyMs, it.speedBytesPerSec)
-        }
+        val local = _state.value.nodes.associate { it.id to it.probeRank() }
         return rankCandidatesForDownload(use, local)
     }
 
     internal fun sortNodes(rows: List<NodeRow>): List<NodeRow> = rows.sortedWith(
         compareBy(
-            { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+            { it.sortTier() },
             {
                 when (_state.value.nodeSort) {
                     "snapshot" -> it.poolLatencyMs ?: Int.MAX_VALUE
                     "speed" -> if (it.speedBytesPerSec != null && it.speedBytesPerSec > 0) -(it.speedBytesPerSec / 1024).toInt() else Int.MAX_VALUE
                     "local" -> it.latencyMs ?: Int.MAX_VALUE
-                    else -> probeScore(ProbeRank(it.ok, it.latencyMs, it.speedBytesPerSec)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    else -> probeScore(it.probeRank()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 }
             },
             { it.latencyMs ?: Int.MAX_VALUE },
@@ -757,7 +763,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val all = mirrorCandidates.ifEmpty {
-            _state.value.nodes.map { Candidate(it.id, it.url, it.urlTemplate, it.latencyMs, it.capabilities) }
+            _state.value.nodes.map { it.toCandidate() }
         }
         val picked = when {
             singleId != null -> all.filter { it.id == singleId }

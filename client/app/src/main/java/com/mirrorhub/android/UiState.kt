@@ -30,6 +30,47 @@ data class NodeRow(
     val measuredAt: Long? = null,
     /** 延迟通过但吞吐测试失败的原因 */
     val speedError: String? = null,
+    /** 服务端快照给的注册域（用于同域去重和展示） */
+    val apex: String = "",
+    /** 服务端固定样本 Range 校验结论：true 通过，false 异常，null 未测/旧快照缺字段 */
+    val rangeOk: Boolean? = null,
+    val rangeError: String? = null,
+    val releaseRangeOk: Boolean? = null,
+    val releaseRangeError: String? = null,
+)
+
+/** 本机测速结论的统一入口：排序、首选项和详情展示共用，避免各处漏传 speedError。 */
+fun NodeRow.probeRank(): ProbeRank = ProbeRank(ok, latencyMs, speedBytesPerSec, speedError)
+
+/**
+ * 节点排序分档：本机通了且分段正常的在最前；本机通了但不支持分段/吞吐异常次之；
+ * 未测的按服务端 range_ok（true 优先、false 靠后）；本机失败或服务端明确分段异常的沉底。
+ */
+fun NodeRow.sortTier(): Int {
+    if (ok == false) return 4
+    if (ok == true) {
+        return when {
+            speedError == null && rangeOk != false -> 0
+            (speedError == null || speedError == "speed_bad_status") && rangeOk != false -> 1
+            else -> 3
+        }
+    }
+    return when (rangeOk) {
+        true -> 1
+        false -> 3
+        else -> 2
+    }
+}
+
+/** 首选节点必须本机实测通过且没有分段/吞吐异常；全都有异常时退回本机通过的延迟最优。 */
+fun NodeRow.isCleanPreferred(): Boolean =
+    ok == true && latencyMs != null && speedError == null && rangeOk != false
+
+/** 节点页兜底生成下载候选时把服务端分段字段一起带上，别在回退路径丢掉。 */
+fun NodeRow.toCandidate(): Candidate = Candidate(
+    id, url, urlTemplate, latencyMs, capabilities,
+    apex = apex, rangeOk = rangeOk, rangeError = rangeError,
+    releaseRangeOk = releaseRangeOk, releaseRangeError = releaseRangeError,
 )
 
 /** 后台刷新任务在本机的登记与运行状态，用来排查 JobScheduler 是否真的挂上。 */

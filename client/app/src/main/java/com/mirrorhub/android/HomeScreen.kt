@@ -227,6 +227,8 @@ internal fun HomeHealthBar(state: UiState, vm: MainViewModel) {
     val avgLatency = if (latencies.isNotEmpty()) latencies.average().toLong() else null
     val speeds = ok.mapNotNull { it.speedBytesPerSec }.filter { it > 0 }
     val avgSpeed = if (speeds.isNotEmpty()) speeds.average().toLong() else null
+    val rangeOkCount = state.nodes.count { it.rangeOk == true }
+    val rangeKnownCount = state.nodes.count { it.rangeOk != null }
     val rs = state.refreshStatus
     LedgerCard(onClick = { vm.selectTab(TAB_NODES) }) {
         Row(Modifier.fillMaxWidth()) {
@@ -238,6 +240,7 @@ internal fun HomeHealthBar(state: UiState, vm: MainViewModel) {
         Text(
             buildString {
                 append("本机测速 ${state.lastProbeAt?.let { fmtTime(it) } ?: "未测"}")
+                if (rangeKnownCount > 0) append(" · 分段支持 $rangeOkCount/$rangeKnownCount")
                 append(" · ")
                 when {
                     rs.registered == true -> {
@@ -252,7 +255,7 @@ internal fun HomeHealthBar(state: UiState, vm: MainViewModel) {
             color = if (rs.registered == false) p.red else p.muted,
             fontSize = 10.sp,
             lineHeight = 14.sp,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }

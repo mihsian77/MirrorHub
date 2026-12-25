@@ -405,6 +405,7 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
                 Downloader.download(
                     target, candidatesFor(target), partFile,
                     expectedSha256 = task.expectedSha256,
+                    expectedBytes = task.expectedBytes,
                     connections = _state.value.connections,
                     directUrl = target.original,
                     sourceUrl = task.url,

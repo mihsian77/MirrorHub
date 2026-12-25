@@ -66,25 +66,25 @@ internal fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) 
     val p = LocalLedger.current
     var commandNode by remember { mutableStateOf<NodeRow?>(null) }
     val clipboard = LocalClipboardManager.current
-    val scoreOf: (NodeRow) -> Long = { r -> probeScore(ProbeRank(r.ok == true, r.latencyMs, r.speedBytesPerSec)) }
+    val scoreOf: (NodeRow) -> Long = { r -> probeScore(r.probeRank()) }
     val sorted = remember(state.nodes, state.nodeSort) {
         val by = when (state.nodeSort) {
             "snapshot" -> compareBy<NodeRow>(
-                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+                { it.sortTier() },
                 { it.poolLatencyMs ?: Int.MAX_VALUE },
             )
             "local" -> compareBy<NodeRow>(
-                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+                { it.sortTier() },
                 { it.latencyMs ?: Int.MAX_VALUE },
             )
             "speed" -> compareBy<NodeRow>(
-                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
+                { it.sortTier() },
                 { if ((it.speedBytesPerSec ?: 0L) > 0L) -it.speedBytesPerSec!! else Long.MAX_VALUE },
                 { it.latencyMs ?: Int.MAX_VALUE },
             )
             else -> compareBy<NodeRow>(
-                { when (it.ok) { true -> 0; null -> 1; else -> 2 } },
-                { probeScore(ProbeRank(it.ok == true, it.latencyMs, it.speedBytesPerSec)) },
+                { it.sortTier() },
+                { probeScore(it.probeRank()) },
             )
         }
         state.nodes.sortedWith(by)
@@ -95,16 +95,19 @@ internal fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) 
     val commandReady: (NodeRow) -> Boolean = { r ->
         r.capabilities.isEmpty() || r.capabilities.any { it == "raw" || it == "release" || it == "clone" }
     }
-    val bestNode = okRows.filter(commandReady).minByOrNull { scoreOf(it) }
+    val bestNode = okRows.filter(commandReady).filter { it.isCleanPreferred() }.minByOrNull { scoreOf(it) }
+        ?: okRows.filter(commandReady).minByOrNull { scoreOf(it) }
+        ?: untested.filter(commandReady).filter { it.rangeOk != false }.minByOrNull { it.poolLatencyMs ?: Int.MAX_VALUE }
         ?: untested.filter(commandReady).minByOrNull { it.poolLatencyMs ?: Int.MAX_VALUE }
         ?: sorted.firstOrNull(commandReady)
     val caps = sorted.flatMap { it.capabilities }.distinct().sorted()
     val rankOf = HashMap<String, Int>()
     okRows.forEachIndexed { index, row -> rankOf[row.id] = index + 1 }
-    // 「首选」只认本机实测综合分（延迟 + 512KB 传输），不跟着筛选或手动排序换人
+    // 「首选」只认本机实测综合分（延迟 + 512KB 传输），不跟着筛选或手动排序换人；
+    // 吞吐异常或服务端分段失败的节点不参与首选，全都有问题时才退回延迟最优。
     val preferredId = remember(state.nodes) {
-        state.nodes
-            .filter { it.ok == true && it.latencyMs != null }
+        val clean = state.nodes.filter { it.isCleanPreferred() }
+        (clean.ifEmpty { state.nodes.filter { it.ok == true && it.latencyMs != null } })
             .minByOrNull { scoreOf(it) }
             ?.id
     }
@@ -531,7 +534,7 @@ internal fun NodeRow(
 ) {
     val p = LocalLedger.current
     val failed = row.ok == false
-    val score = if (row.ok == true) probeScore(ProbeRank(true, row.latencyMs, row.speedBytesPerSec)) else null
+    val score = if (row.ok == true) probeScore(row.probeRank()) else null
     val bg = when {
         failed -> p.errorBg
         preferred -> p.amberSoft
@@ -622,6 +625,16 @@ internal fun NodeRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    row.rangeOk == false -> {
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            "服务端分段异常：${ProbeFailure.label(row.rangeError ?: "bad_content_range")}",
+                            color = p.muted,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(1.dp))
                 LedgerLink(if (probing) "测速中" else "补测此节点", enabled = !probing, onClick = onProbe)
@@ -646,9 +659,10 @@ internal fun NodeRow(
                 )
                 Text(
                     when {
-                        row.ok == null -> "未测"
+                        row.ok == null -> if (row.rangeOk == false) "分段异常" else "未测"
                         row.ok == false -> "失败"
                         row.speedBytesPerSec != null && row.speedBytesPerSec > 0 -> "512KB 样本"
+                        row.speedError == "speed_bad_status" -> "仅单流"
                         row.speedError != null -> "无速度"
                         else -> "延迟"
                     },
@@ -660,6 +674,15 @@ internal fun NodeRow(
                     fontSize = 8.sp,
                     maxLines = 1,
                 )
+                if (row.rangeOk != null && !(row.ok == null && row.rangeOk == false)) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        if (row.rangeOk) "分段 OK" else "分段异常",
+                        color = if (row.rangeOk) p.green else p.red,
+                        fontSize = 8.sp,
+                        maxLines = 1,
+                    )
+                }
             }
             Spacer(Modifier.width(6.dp))
             CapabilityMatrix(row.capabilities, Modifier.width(84.dp))
