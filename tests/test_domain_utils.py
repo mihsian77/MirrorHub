@@ -16,6 +16,8 @@ def test_apex_groups_subdomains():
 
 def test_apex_handles_two_level_suffix():
     assert apex("https://a.b.com.cn") == "b.com.cn"
+    assert apex("https://gh.noki.eu.org") == "noki.eu.org"
+    assert apex("https://a.b.noki.eu.org") == "noki.eu.org"
 
 
 def test_spread_keeps_one_entry_per_apex_first():

@@ -14,6 +14,7 @@ TWO_LEVEL_SUFFIXES = {
     "co.uk", "org.uk", "ac.uk",
     "com.hk", "com.tw", "com.sg", "com.au", "com.br", "com.ru",
     "co.jp", "co.kr", "co.nz", "co.za",
+    "eu.org",
 }
 
 
