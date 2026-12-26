@@ -99,10 +99,11 @@ Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker
 
 `feedback.mjs` 导出 Netlify 代码级限流规则：`/v1/feedback` 每个域名+IP 每 60 秒最多 5 次请求，由平台在函数前执行，超出返回 HTTP 429；Netlify 平台计数有最多约 10 秒延迟，且所有套餐都支持这种代码规则（UI 高级规则需要 Enterprise 高性能边缘）。函数内内存限流继续保留作第二层；适配层始终用 Netlify 注入的 `x-nf-client-connection-ip` 覆盖 `CF-Connecting-IP`，不信任客户端传入的 `CF-Connecting-IP` 或 `X-Forwarded-For`。平台按 IP 限流不能阻止分布式来源刷量，因此中继在 GitHub 侧再加一层项目级防刷：
 
-- 每条由中继创建的 Issue 末尾附加隐藏元数据标记（`request_id` 和基于标题/正文的 SHA-256 内容哈希）；提交前用同一项目 token 列出该仓库近 24 小时 Issue，扫描带标记的记录，不需要额外的 KV 或数据库。
+- 每条由中继创建的 Issue 末尾附加隐藏元数据标记（`request_id` 和基于标题/正文的 SHA-256 内容哈希）；提交前用同一项目 token 按创建时间倒序分页列出该仓库近 24 小时 Issue（每页 100 条、最多 10 页，遇到 24 小时前记录即停止），扫描带标记的记录，不需要额外的 KV 或数据库。
 - 同一项目内，相同 `request_id` 或相同内容哈希在 24 小时内视为重复提交，直接返回 `200 {"ok":true}`，不重复建 Issue；人工创建的 Issue、PR 和超过 24 小时记录不计入。
 - 每个项目默认每小时最多创建 10 条、每 24 小时最多 30 条（可用 `FEEDBACK_MAX_PER_HOUR`、`FEEDBACK_MAX_PER_DAY` 调整），超限返回 `429 {"ok":false,"error":"rate_limited"}`。
-- 列表接口超时或异常时放行提交，不阻断正常反馈；高并发请求可能略微超过配额，这是尽力而为的兜底，不能替代平台限流和人工清理。隐藏标记只包含随机 `request_id` 与不可逆内容哈希，不包含额外个人信息。
+- 列表接口超时、非 2xx 或返回异常时返回 `503 {"ok":false,"error":"guard_unavailable"}`，不放行提交，避免上游异常期间绕过防刷配额；同一函数实例内按项目串行执行“查重/配额检查 + 创建 Issue”，跨实例并发仍可能略微超过配额，由平台侧 IP 限流和 GitHub token 最小权限兜底。隐藏标记只包含随机 `request_id` 与不可逆内容哈希，不包含额外个人信息。
+- Issue 标题中的 `@` 提及插入不可见断词符；用户填写的正文、节点地址、联系方式和客户端版本字段按 Markdown 纯文本中和：转义 HTML、链接/图片、标题、引用、列表与表格语法，并给非邮箱的 `@` 插入不可见断词符，避免借 Issue 正文触发 @ 提醒或伪造结构；Issue 各节标题由服务端单独组装。
 
 Netlify 适配层的本地单测：
 
@@ -215,9 +216,10 @@ node services/feedback-relay/test-netlify.mjs
 - 成功 `200`：`{"ok":true}`（不返回 Issue 地址；24 小时内重复提交也返回 `200`，不会重复创建 Issue）
 - 校验失败 `400`：`{"ok":false,"error":"..."}`（含 `invalid_project`、`invalid_kind`、`title_required` 等）
 - 限流 `429`：`{"ok":false,"error":"rate_limited"}`（平台/函数限流或项目小时/日配额超限）或 `{"ok":false,"error":"upstream_rate_limited"}`（GitHub 上游限流）
+- `guard_unavailable` `503`：`{"ok":false,"error":"guard_unavailable"}`（防刷列表接口异常或超时，暂停受理新反馈）
 - 未配置项目 token 或配置损坏 `503`：`{"ok":false,"error":"relay_not_configured"}`
 
-服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`。配置 KV 时按 `project + request_id` 去重；未配置 KV 时（包括当前 Netlify 共享部署）服务端通过 Issue 隐藏标记扫描近 24 小时记录做内容与请求号去重，并执行项目级小时/日配额。`kind` 默认只允许 `bug` / `node`，共享项目可通过 `FEEDBACK_PROJECTS` 的 `kinds` 配置允许的 key；`node` key 必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，服务端统一规范化换行、去除控制字符和零宽/双向控制字符并把连续空行折叠为最多一空行，不做敏感词过滤；Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装，末尾追加隐藏防刷标记；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
+服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`。配置 KV 时按 `project + request_id` 去重；未配置 KV 时（包括当前 Netlify 共享部署）服务端通过 Issue 隐藏标记分页扫描近 24 小时记录做内容与请求号去重，并执行项目级小时/日配额。`kind` 默认只允许 `bug` / `node`，共享项目可通过 `FEEDBACK_PROJECTS` 的 `kinds` 配置允许的 key；`node` key 必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，服务端统一规范化换行、去除控制字符和零宽/双向控制字符并把连续空行折叠为最多一空行，不做敏感词过滤；用户字段在写入 Issue 前统一做 Markdown 中和（HTML、链接/图片、块级结构、`@` 提醒与自动链接），Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装，末尾追加隐藏防刷标记；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
 
 ## 写路径健康检查
 
@@ -256,4 +258,4 @@ node services/feedback-relay/test-netlify.mjs
 node services/feedback-relay/test-api.mjs
 ```
 
-测试不访问真实 GitHub，覆盖方法、内容类型、蜜罐、字段校验、正文格式归一化、响应格式、GitHub Issue 标记持久去重与项目配额、可选 KV 去重、可选 Rate Limiting 绑定、Netlify 平台限流配置、项目写路径健康检查，以及 Netlify 适配层的 IP 映射、单实例限流和中性代理重写。
+测试不访问真实 GitHub，覆盖方法、内容类型、蜜罐、字段校验、正文格式归一化、Markdown 中和、GitHub Issue 标记分页去重与项目配额、列表异常 fail-closed、同实例并发串行化、可选 KV 去重、可选 Rate Limiting 绑定、Netlify 平台限流配置、项目写路径健康检查，以及 Netlify 适配层的 IP 映射、单实例限流和中性代理重写。

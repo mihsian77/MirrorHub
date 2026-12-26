@@ -3,13 +3,14 @@
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_TITLE = 120;
-const MAX_ISSUE_BODY = 6000;
+const MAX_ISSUE_BODY = 12000;
 const MAX_URL = 300;
 const MAX_CONTACT = 120;
 const DEFAULT_PROJECT_ID = "mirrorhub";
 const GUARD_HOUR_MS = 60 * 60 * 1000;
 const GUARD_DAY_MS = 24 * GUARD_HOUR_MS;
 const GUARD_LIST_LIMIT = 100;
+const GUARD_MAX_PAGES = 10;
 const GUARD_TIMEOUT_MS = 8000;
 const ISSUE_CREATE_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_PER_HOUR = 10;
@@ -290,56 +291,109 @@ function markerOf(body) {
   return matched ? { requestId: matched[1], contentHash: matched[2] } : null;
 }
 
+const projectQueues = new Map();
+
+/** 同一运行时实例内按项目串行执行“查重/配额检查 + 创建 Issue”，降低并发穿透；跨实例仍需平台限流兜底。 */
+async function withProjectLock(projectId, task) {
+  const previous = projectQueues.get(projectId) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  const queued = previous.then(() => current);
+  projectQueues.set(projectId, queued);
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+    if (projectQueues.get(projectId) === queued) projectQueues.delete(projectId);
+  }
+}
+
+function nextPageUrl(linkHeader) {
+  if (!linkHeader) return "";
+  for (const part of String(linkHeader).split(",")) {
+    const match = part.match(/<([^>]+)>\s*;\s*rel="?next"?/i);
+    if (!match) continue;
+    try {
+      const url = new URL(match[1]);
+      if (url.protocol === "https:" && url.hostname === "api.github.com") return url.toString();
+    } catch {}
+    return "invalid";
+  }
+  return "";
+}
+
 /**
- * 用 GitHub Issue 自身做持久去重与项目级配额：扫描近 24 小时由本中继创建的 Issue（带隐藏元数据标记）。
- * 列表接口不可用时放行，不阻断正常反馈；并发提交可能略微超过配额，作为尽力而为的兜底。
+ * 用 GitHub Issue 自身做持久去重与项目级配额：分页扫描近 24 小时由本中继创建的 Issue（带隐藏元数据标记）。
+ * 列表接口不可用或超时返回 guard_unavailable，由调用方拒绝提交，避免上游异常时绕过防刷配额；
+ * 同一实例内已串行化，跨实例并发仍可能略微超过配额，作为尽力而为的兜底。
  */
 async function checkProjectGuard(project, token, requestId, contentHash, env = {}, fetchImpl = fetch) {
   const limits = guardLimits(env);
-  const since = new Date(Date.now() - GUARD_DAY_MS).toISOString();
-  const url = `https://api.github.com/repos/${project.repo}/issues?state=all&since=${encodeURIComponent(since)}&per_page=${GUARD_LIST_LIMIT}&sort=created&direction=desc`;
-  const options = {
-    method: "GET",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "User-Agent": "Feedback-Relay-Guard/1.0",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  };
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(GUARD_TIMEOUT_MS);
-  }
-  let upstream;
-  try {
-    upstream = await fetchImpl(url, options);
-  } catch {
-    return { ok: true };
-  }
-  if (!upstream.ok) return { ok: true };
-  let issues;
-  try {
-    issues = await upstream.json();
-  } catch {
-    return { ok: true };
-  }
-  if (!Array.isArray(issues)) return { ok: true };
-
   const now = Date.now();
+  const since = new Date(now - GUARD_DAY_MS).toISOString();
+  const deadline = now + GUARD_TIMEOUT_MS;
+  const seen = new Set();
+  let nextUrl = `https://api.github.com/repos/${project.repo}/issues?state=all&since=${encodeURIComponent(since)}&per_page=${GUARD_LIST_LIMIT}&sort=created&direction=desc`;
   let hourCount = 0;
   let dayCount = 0;
-  for (const item of issues) {
-    if (!item || typeof item !== "object" || item.pull_request) continue;
-    const marker = markerOf(item.body);
-    if (!marker) continue;
-    const created = Date.parse(item.created_at || "");
-    if (!Number.isFinite(created) || created < now - GUARD_DAY_MS) continue;
-    dayCount += 1;
-    if (created >= now - GUARD_HOUR_MS) hourCount += 1;
-    if ((requestId && marker.requestId === requestId) || marker.contentHash === contentHash) {
-      return { ok: true, duplicate: true };
+
+  for (let page = 0; page < GUARD_MAX_PAGES && nextUrl; page += 1) {
+    if (seen.has(nextUrl)) return { ok: false, error: "guard_unavailable" };
+    seen.add(nextUrl);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return { ok: false, error: "guard_unavailable" };
+    const options = {
+      method: "GET",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "User-Agent": "Feedback-Relay-Guard/1.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      options.signal = AbortSignal.timeout(remaining);
     }
+    let upstream;
+    try {
+      upstream = await fetchImpl(nextUrl, options);
+    } catch {
+      return { ok: false, error: "guard_unavailable" };
+    }
+    if (!upstream.ok) return { ok: false, error: "guard_unavailable" };
+    let issues;
+    try {
+      issues = await upstream.json();
+    } catch {
+      return { ok: false, error: "guard_unavailable" };
+    }
+    if (!Array.isArray(issues)) return { ok: false, error: "guard_unavailable" };
+    if (issues.length === 0) { nextUrl = ""; break; }
+
+    let reachedOlder = false;
+    for (const item of issues) {
+      if (!item || typeof item !== "object") continue;
+      const created = Date.parse(item.created_at || "");
+      if (!Number.isFinite(created)) continue;
+      if (created < now - GUARD_DAY_MS) {
+        reachedOlder = true;
+        continue;
+      }
+      if (item.pull_request) continue;
+      const marker = markerOf(item.body);
+      if (!marker) continue;
+      dayCount += 1;
+      if (created >= now - GUARD_HOUR_MS) hourCount += 1;
+      if ((requestId && marker.requestId === requestId) || marker.contentHash === contentHash) {
+        return { ok: true, duplicate: true };
+      }
+    }
+    if (reachedOlder) { nextUrl = ""; break; }
+    nextUrl = nextPageUrl(upstream.headers.get("link"));
+    if (nextUrl === "invalid") return { ok: false, error: "guard_unavailable" };
   }
+  if (nextUrl) return { ok: false, error: "rate_limited" };
   if (hourCount >= limits.maxHour || dayCount >= limits.maxDay) return { ok: false, error: "rate_limited" };
   return { ok: true };
 }
@@ -383,61 +437,93 @@ export default {
       ...new Set([...project.labels, ...(project.kindLabels?.[checked.kind] || [])]),
     ].slice(0, 3);
 
-    // 可选 KV 去重：客户端超时后换下一个中继重试时会带同一个 request_id，避免重复建 Issue
-    const kv = env.FEEDBACK_KV;
-    const cacheKey = checked.request_id ? `feedback:${project.id}:${checked.request_id}` : "";
-    if (kv && cacheKey) {
+    return withProjectLock(project.id, async () => {
+      // 可选 KV 去重：客户端超时后换下一个中继重试时会带同一个 request_id，避免重复建 Issue
+      const kv = env.FEEDBACK_KV;
+      const cacheKey = checked.request_id ? `feedback:${project.id}:${checked.request_id}` : "";
+      if (kv && cacheKey) {
+        try {
+          const existing = await kv.get(cacheKey);
+          if (existing) return json({ ok: true }, 200);
+        } catch {}
+      }
+
+      const guard = await checkProjectGuard(project, token, checked.request_id, contentHash, env);
+      if (!guard.ok) return json({ ok: false, error: guard.error }, guard.error === "rate_limited" ? 429 : 503);
+      if (guard.duplicate) return json({ ok: true }, 200);
+
+      const payload = {
+        title: issueTitle,
+        body: `${checked.body}\n\n${issueMarker(checked.request_id, contentHash)}`,
+      };
+      if (payloadLabels.length) payload.labels = payloadLabels;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ISSUE_CREATE_TIMEOUT_MS);
+      let upstream;
       try {
-        const existing = await kv.get(cacheKey);
-        if (existing) return json({ ok: true }, 200);
-      } catch {}
-    }
+        upstream = await fetch(`https://api.github.com/repos/${project.repo}/issues`, {
+          method: "POST",
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            "User-Agent": "Feedback-Relay/1.0",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } catch {
+        return json({ ok: false, error: "upstream_unreachable" }, 503);
+      } finally {
+        clearTimeout(timer);
+      }
 
-    const guard = await checkProjectGuard(project, token, checked.request_id, contentHash, env);
-    if (!guard.ok) return json({ ok: false, error: guard.error }, 429);
-    if (guard.duplicate) return json({ ok: true }, 200);
-
-    const payload = {
-      title: issueTitle,
-      body: `${checked.body}\n\n${issueMarker(checked.request_id, contentHash)}`,
-    };
-    if (payloadLabels.length) payload.labels = payloadLabels;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ISSUE_CREATE_TIMEOUT_MS);
-    let upstream;
-    try {
-      upstream = await fetch(`https://api.github.com/repos/${project.repo}/issues`, {
-        method: "POST",
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          "User-Agent": "Feedback-Relay/1.0",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-    } catch {
-      return json({ ok: false, error: "upstream_unreachable" }, 503);
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (upstream.status === 403 || upstream.status === 429) {
-      return json({ ok: false, error: "upstream_rate_limited" }, 429);
-    }
-    if (!upstream.ok) {
-      // 只保留状态码，避免把上游响应细节或仓库信息透给客户端
-      return json({ ok: false, error: "upstream_error" }, 502);
-    }
-    if (kv && cacheKey) {
-      try { await kv.put(cacheKey, "ok", { expirationTtl: 86400 }); } catch {}
-    }
-    return json({ ok: true }, 200);
+      if (upstream.status === 403 || upstream.status === 429) {
+        return json({ ok: false, error: "upstream_rate_limited" }, 429);
+      }
+      if (!upstream.ok) {
+        // 只保留状态码，避免把上游响应细节或仓库信息透给客户端
+        return json({ ok: false, error: "upstream_error" }, 502);
+      }
+      if (kv && cacheKey) {
+        try { await kv.put(cacheKey, "ok", { expirationTtl: 86400 }); } catch {}
+      }
+      return json({ ok: true }, 200);
+    });
   },
 };
+
+function neutralizeMentions(value) {
+  const emails = [];
+  const protectedValue = String(value).replace(
+    /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+    (match) => `\u0000${emails.push(match) - 1}\u0000`,
+  );
+  return protectedValue
+    .replace(/@(?=[A-Za-z0-9])/g, "@\u2060")
+    .replace(/\u0000(\d+)\u0000/g, (_, index) => emails[Number(index)]);
+}
+
+/** 中和行内 Markdown 语法、HTML 与 @ 提醒，不处理行首块级标记。 */
+function escapeMarkdownInline(value) {
+  return neutralizeMentions(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/([\\`*_{}\[\]()!|~:])/g, "\\$1");
+}
+
+/** 将多行用户输入转成 Markdown 纯文本：额外禁止标题、引用、列表等块级结构。 */
+function escapeMarkdownText(value) {
+  return escapeMarkdownInline(value)
+    .split("\n")
+    .map((line) => line
+      .replace(/^([ \t]{0,3})([#>+=-])/, "$1\\$2")
+      .replace(/^([ \t]{0,3})(\d+)([.)])/, "$1$2\\$3"))
+    .join("\n");
+}
 
 function validate(data, config = relayConfig({})) {
   const kind = typeof data.kind === "string" ? data.kind.trim().toLowerCase() : "";
@@ -447,7 +533,7 @@ function validate(data, config = relayConfig({})) {
   if (typeof data.website === "string" && data.website.trim() !== "") return { ok: false, error: "rejected" };
   const requestId = cleanLine(data.request_id, 80);
   if (requestId && !/^[A-Za-z0-9._-]+$/.test(requestId)) return { ok: false, error: "invalid_request_id" };
-  const title = cleanLine(data.title, MAX_TITLE);
+  const title = neutralizeMentions(cleanLine(data.title, MAX_TITLE));
   const body = normalizeBody(data.body);
   if (!title) return { ok: false, error: "title_required" };
   if (body.length < 5) return { ok: false, error: "body_too_short" };
@@ -468,16 +554,16 @@ function validate(data, config = relayConfig({})) {
     config.sourceLabel,
     "",
     "### 描述",
-    body,
+    escapeMarkdownText(body),
   ];
-  if (nodeUrl) lines.push("", "### 节点地址", nodeUrl);
-  if (contact) lines.push("", "### 联系方式（可选，会随 Issue 可见）", contact);
+  if (nodeUrl) lines.push("", "### 节点地址", escapeMarkdownText(nodeUrl));
+  if (contact) lines.push("", "### 联系方式（可选，会随 Issue 可见）", escapeMarkdownText(contact));
   lines.push(
     "",
     "### 客户端信息",
-    `- ${config.appName} v${appVersion} (build ${appVersionCode})`,
+    `- ${config.appName} v${escapeMarkdownInline(appVersion)} (build ${appVersionCode})`,
     `- Android API ${androidApi}`,
-    `- ABI ${abis || "unknown"}`,
+    `- ABI ${escapeMarkdownInline(abis || "unknown")}`,
   );
   const issueBody = lines.join("\n");
   if (issueBody.length > MAX_ISSUE_BODY) return { ok: false, error: "body_too_long" };

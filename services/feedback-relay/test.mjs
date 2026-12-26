@@ -73,6 +73,24 @@ const withContact = validate({
 assert.equal(withContact.ok, true);
 assert.match(withContact.body, /### 联系方式（可选，会随 Issue 可见）\ntest@example\.invalid/);
 
+// Markdown 中和：标题/提及/图片/HTML/列表结构不生效，邮箱保持完整
+const sanitized = validate({
+  kind: "bug",
+  title: "下载失败 @octocat",
+  body: "# 伪造标题\n@octocat 请看\n![图](https://example.com/x.png)\n<script>alert(1)</script>\n  1. 列表\n- 列表",
+  contact: "@octocat test@example.invalid",
+});
+assert.equal(sanitized.ok, true);
+assert.equal(sanitized.title, "下载失败 @\u2060octocat");
+assert.match(sanitized.body, /\\# 伪造标题/);
+assert.match(sanitized.body, /@\u2060octocat 请看/);
+assert.ok(sanitized.body.includes("\\!\\[图\\]\\(https\\://example.com/x.png\\)"));
+assert.equal(sanitized.body.includes("<script>"), false);
+assert.match(sanitized.body, /&lt;script&gt;alert\\\(1\\\)&lt;\/script&gt;/);
+assert.match(sanitized.body, /  1\\\. 列表/);
+assert.match(sanitized.body, /\\- 列表/);
+assert.match(sanitized.body, /### 联系方式（可选，会随 Issue 可见）\n@\u2060octocat test@example\.invalid/);
+
 // 正常提交
 calls = 0;
 res = await worker.fetch(req("POST", "/v1/feedback", {
@@ -154,7 +172,10 @@ assert.equal(res.status, 503);
 assert.equal(calls, 0);
 
 // 上游限流不透传细节
-globalThis.fetch = async () => new Response("secret detail", { status: 429 });
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("[]", { status: 200 });
+  return new Response("secret detail", { status: 429 });
+};
 res = await worker.fetch(req("POST", "/v1/feedback", {
   kind: "bug", title: "标题", body: "正文内容足够长",
 }), env);
@@ -446,17 +467,82 @@ res = await worker.fetch(req("POST", "/v1/feedback", {
 assert.equal(res.status, 200);
 assert.equal(guardPosts.length, 2);
 
-// 列表接口异常时放行，不阻断反馈
+// 分页扫描：第一页全是人工 Issue 且带 next 链接，第二页的近期中继 Issue 计入配额
+let guardPageUrls = [];
+const pageLink = '<https://api.github.com/repos/mihsian77/MirrorHub/issues?state=all&since=x&per_page=100&sort=created&direction=desc&page=2>; rel="next"';
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") {
+    guardPageUrls.push(String(url));
+    if (!String(url).includes("page=2")) {
+      const manualPage = Array.from({ length: 100 }, () => ({ body: "人工 Issue", created_at: nowIso }));
+      return new Response(JSON.stringify(manualPage), { status: 200, headers: { Link: pageLink } });
+    }
+    return new Response(JSON.stringify([
+      { body: `page2\n\n${marker("p2-1", "8".repeat(64))}`, created_at: nowIso },
+      { body: `page2\n\n${marker("p2-2", "9".repeat(64))}`, created_at: nowIso },
+      { body: "更早的旧 Issue", created_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() },
+    ]), { status: 200 });
+  }
+  guardPosts.push(JSON.parse(init.body));
+  return new Response("{}", { status: 201 });
+};
+const pageEnv = { ...env, FEEDBACK_MAX_PER_HOUR: "2", FEEDBACK_MAX_PER_DAY: "3" };
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "跨页配额", body: "第二页已有两条近期记录",
+}), pageEnv);
+assert.equal(res.status, 429);
+assert.equal((await res.json()).error, "rate_limited");
+assert.equal(guardPosts.length, 2);
+assert.equal(guardPageUrls.length, 2);
+assert.match(guardPageUrls[1], /page=2$/);
+
+// 分页后仍能命中第二页的 request_id 去重
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "跨页去重", body: "命中第二页同一请求号", request_id: "p2-1",
+}), pageEnv);
+assert.equal(res.status, 200);
+assert.equal((await res.json()).ok, true);
+assert.equal(guardPosts.length, 2);
+assert.equal(guardPageUrls.length, 4);
+
+// 同实例并发：按项目串行检查配额，只创建 1 条
+let serialIssues = [];
+let serialPosts = [];
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") {
+    const snapshot = JSON.stringify(serialIssues);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return new Response(snapshot, { status: 200 });
+  }
+  const payload = JSON.parse(init.body);
+  serialPosts.push(payload);
+  serialIssues.push({ body: payload.body, created_at: new Date().toISOString() });
+  return new Response("{}", { status: 201 });
+};
+const serialEnv = { ...env, FEEDBACK_MAX_PER_HOUR: "1", FEEDBACK_MAX_PER_DAY: "1" };
+const serialResults = await Promise.all([
+  worker.fetch(req("POST", "/v1/feedback", {
+    kind: "bug", title: "并发一", body: "并发提交内容一", request_id: "parallel-1",
+  }), serialEnv),
+  worker.fetch(req("POST", "/v1/feedback", {
+    kind: "bug", title: "并发二", body: "并发提交内容二", request_id: "parallel-2",
+  }), serialEnv),
+]);
+assert.deepEqual(serialResults.map((item) => item.status).sort(), [200, 429]);
+assert.equal(serialPosts.length, 1);
+
+// 列表接口异常时 fail closed，不创建 Issue
 globalThis.fetch = async (url, init) => {
   if (init && init.method === "GET") return new Response("error", { status: 500 });
   guardPosts.push(JSON.parse(init.body));
   return new Response("{}", { status: 201 });
 };
 res = await worker.fetch(req("POST", "/v1/feedback", {
-  kind: "bug", title: "列表异常", body: "列表接口异常时仍允许提交",
+  kind: "bug", title: "列表异常", body: "列表接口异常时拒绝提交",
 }), guardEnv);
-assert.equal(res.status, 200);
-assert.equal(guardPosts.length, 3);
+assert.equal(res.status, 503);
+assert.equal((await res.json()).error, "guard_unavailable");
+assert.equal(guardPosts.length, 2);
 
 globalThis.fetch = originalFetch;
 console.log("feedback relay tests passed");
