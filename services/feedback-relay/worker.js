@@ -1,4 +1,4 @@
-// 匿名反馈中继：校验客户端提交，按项目白名单使用对应仓库的 token 创建 Issue。
+// 反馈中继：校验客户端提交，按项目白名单使用对应仓库的 token 创建 Issue。
 // 不记录请求来源，不把 GitHub 原始错误透传给客户端。
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -37,7 +37,7 @@ const RESERVED_TOKEN_ENVS = new Set([
 
 function relayConfig(env = {}) {
   const appName = cleanLine(env.APP_NAME, 40) || "MirrorHub";
-  const sourceLabel = cleanLine(env.SOURCE_LABEL, 80) || `${appName} 应用内匿名提交`;
+  const sourceLabel = cleanLine(env.SOURCE_LABEL, 80) || `${appName} 应用内反馈`;
   const kinds = parseKindsString(env.FEEDBACK_KINDS);
   if (!Object.keys(kinds).length) {
     kinds.bug = "[反馈]";
@@ -105,7 +105,7 @@ function loadProjects(env = {}) {
     }
     usedTokenEnvs.add(tokenEnv);
     const appName = cleanLine(cfg.app_name, 40) || id;
-    const sourceLabel = cleanLine(cfg.source_label, 80) || `${appName} 应用内匿名提交`;
+    const sourceLabel = cleanLine(cfg.source_label, 80) || `${appName} 应用内反馈`;
     let kinds;
     if (cfg.kinds === undefined) {
       kinds = { bug: "[反馈]", node: "[新节点]" };
@@ -471,7 +471,7 @@ function validate(data, config = relayConfig({})) {
     body,
   ];
   if (nodeUrl) lines.push("", "### 节点地址", nodeUrl);
-  if (contact) lines.push("", "### 联系方式（可选）", contact);
+  if (contact) lines.push("", "### 联系方式（可选，会随 Issue 可见）", contact);
   lines.push(
     "",
     "### 客户端信息",

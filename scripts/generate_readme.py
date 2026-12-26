@@ -268,7 +268,8 @@ Android 界面还没接，现阶段可以直接当命令行工具用，编译方
 发现了新的 GitHub 加速节点，或者使用中遇到问题，可以在客户端里填写提交：
 
 - 打开 MirrorHub「设置 → 反馈与提交」，选择「问题反馈」或「新节点」，首页底部也有快捷入口。
-- 匿名直发通过独立中继服务把内容转成仓库 Issue，入口配置在服务端 `feedback.json`，客户端从中性服务成对拉取配置与 `feedback.sig` 并用内置公钥验签，部署方法见 [docs/feedback-relay.md](docs/feedback-relay.md)。未配置中继或连不上时，应用会保留表单内容，支持复制或调用系统分享。中继地址与签名由健康检查工作流发布，无需重新安装应用即可生效。
+- 免登录提交通过独立中继服务把内容转成仓库 Issue，入口配置在服务端 `feedback.json`，客户端从中性服务成对拉取配置与 `feedback.sig` 并用内置公钥验签，部署方法见 [docs/feedback-relay.md](docs/feedback-relay.md)。未配置中继或连不上时，应用会保留表单内容，支持复制或调用系统分享。中继地址与签名由健康检查工作流发布，无需重新安装应用即可生效。
+- 反馈会由中继创建为项目 Issue；公开仓库中标题、正文、节点地址和可选联系方式对所有人可见，请勿填写密码、token、身份证等敏感信息。
 - 也可以手动提 Issue（模板已提供）或直接提 PR：在 `data/github/nodes.json` 对应分类中添加节点，字段格式见 [docs/node-format.md](docs/node-format.md)。
 
 新节点会先进入 `pending.json`，经过一次自动测速成功后自动加入正式列表。

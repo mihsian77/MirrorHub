@@ -3,7 +3,7 @@
 
 - 私钥来源：环境变量 DATA_SIGNING_KEY（PKCS8 PEM）。仅存在于 CI secret，不出仓库。
 - 签名对象：对应 JSON 的原始字节；mirrors.json 是客户端实际消费的节点清单，
-  active-nodes.json 给外部接入方使用，feedback.json 是客户端读取的匿名反馈中继配置，
+  active-nodes.json 给外部接入方使用，feedback.json 是客户端读取的免登录反馈中继配置，
   三份都签。
 - 客户端内置对应公钥验签，验签失败整份清单/配置作废，防止下载流量或被引向恶意代理、
   反馈中继地址被篡改。

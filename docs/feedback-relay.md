@@ -1,4 +1,4 @@
-# 匿名反馈中继
+# 反馈中继
 
 客户端「设置 → 反馈与提交」在配置了中继地址时走免登录中继提交，中继把请求写成仓库 Issue。`relay_urls` 为空时，应用会提示通道未配置，保留表单内容并改用复制或系统分享。
 
@@ -25,7 +25,7 @@ MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `projec
 | `GITHUB_TOKEN` | 无 | 仅对默认仓库有 `Issues: Read and write` 权限的 fine-grained token |
 | `ISSUE_LABELS` | 空 | 可选，最多 3 个逗号分隔的标签 |
 | `APP_NAME` | `MirrorHub` | 写入 Issue 客户端信息行的产品名 |
-| `SOURCE_LABEL` | `<APP_NAME> 应用内匿名提交` | Issue 中「来源」一节的文字 |
+| `SOURCE_LABEL` | `<APP_NAME> 应用内反馈` | Issue 中「来源」一节的文字 |
 | `FEEDBACK_KINDS` | `bug:[反馈],node:[新节点]` | 逗号分隔的 `kind:标题前缀` 列表；请求里的 `kind` 必须命中已配置的 key；`node` key 额外要求合法 `node_url` |
 | `FEEDBACK_MAX_PER_HOUR` | `10` | 每个项目每小时最多由中继创建的 Issue 数；正整数，非法值回退默认值 |
 | `FEEDBACK_MAX_PER_DAY` | `30` | 每个项目近 24 小时最多由中继创建的 Issue 数；正整数，非法值回退默认值 |
@@ -39,7 +39,7 @@ MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `projec
     "repo": "owner/Emubox",
     "token_env": "GITHUB_TOKEN_EMUBOX",
     "app_name": "EmuBox",
-    "source_label": "EmuBox 应用内匿名提交",
+    "source_label": "EmuBox 应用内反馈",
     "kinds": {
       "bug": "[反馈]",
       "suggestion": "[建议]"
@@ -60,7 +60,7 @@ MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `projec
 | `repo` | 是 | 接收 Issue 的仓库 `owner/repo`，只能是服务端白名单内的仓库 |
 | `token_env` | 是 | 保存该仓库 fine-grained token 的环境变量名（大写字母、数字、下划线），不能与 `GITHUB_TOKEN` 或其他项目重复，也不能占用 `HEALTH_CHECK_TOKEN`、`GITHUB_REPO`、`FEEDBACK_*` 等平台保留变量；变量值可以是仅授权该项目仓库的独立 token，也可以是覆盖多个目标仓库的共享长期 token（当前共享站即复用同一长期 token），后续拆分无需改代码 |
 | `app_name` | 否 | 客户端信息行的产品名，默认使用项目标识 |
-| `source_label` | 否 | Issue「来源」文字，默认 `<app_name> 应用内匿名提交` |
+| `source_label` | 否 | Issue「来源」文字，默认 `<app_name> 应用内反馈` |
 | `kinds` | 否 | `kind: 标题前缀` 对象或 `kind:前缀` 逗号字符串；默认 `bug:[反馈],node:[新节点]`；请求 `kind` 必须命中 |
 | `labels` | 否 | 字符串或数组，所有类型共用的 Issue 标签，最多 3 个 |
 | `kind_labels` | 否 | 按 `kind` 映射标签的对象，值为字符串或数组；与 `labels` 合并去重后最多 3 个 |
@@ -91,7 +91,7 @@ Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker
    ```
 
    也可以通过 `NETLIFY_AUTH_TOKEN` 环境变量提供个人访问令牌。
-4. 新创建的站点可能默认启用 Edge Access / 访客登录保护，匿名请求会返回 `401 Login Redirect`。在站点的访问控制里关闭访客登录保护，或调用 API 将站点 `sso_login` 设为 `false`；然后确认 `GET https://<站点域名>/v1/feedback` 返回 `405` JSON（不是 `401`）。
+4. 新创建的站点可能默认启用 Edge Access / 访客登录保护，未认证请求会返回 `401 Login Redirect`。在站点的访问控制里关闭访客登录保护，或调用 API 将站点 `sso_login` 设为 `false`；然后确认 `GET https://<站点域名>/v1/feedback` 返回 `405` JSON（不是 `401`）。
 5. 把 `https://<站点域名>` 填进根目录 `feedback.json` 的 `relay_urls`。客户端从中性服务 `/v1/config/feedback.json` 拉取配置与签名，再按数组顺序尝试中继；`PoolRefresh.fetchUrls` 不再把中性服务地址拼到只认 GitHub URL 的镜像节点后面。
 6. 共享中继还需要配置 `FEEDBACK_PROJECTS` 与各项目 `token_env` 对应环境变量；只配置了 `GITHUB_TOKEN` 时其他项目会因缺少项目级 token 返回 `503 relay_not_configured`，不会回退使用 MirrorHub token。
 7. 配置 `HEALTH_CHECK_TOKEN`（Netlify 生产环境与 GitHub Actions Secret 使用同一个随机值），用于 `/v1/health/feedback` 写路径巡检；不要把该值写入仓库。

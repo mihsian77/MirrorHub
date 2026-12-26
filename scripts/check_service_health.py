@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""反馈服务巡检：确认当前匿名中继入口、配置签名和写路径凭据长期可用。
+"""反馈服务巡检：确认当前免登录中继入口、配置签名和写路径凭据长期可用。
 
 写路径检查使用独立 HEALTH_CHECK_TOKEN 调用受保护的 /v1/health/feedback，
 由服务端对各项目 token 做空标题探针（预期 GitHub 422，不创建 Issue）。

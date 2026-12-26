@@ -67,6 +67,11 @@ assert.equal(normalizedExtra.title, "标题 第二行");
 assert.match(normalizedExtra.body, /### 描述\n第一行\n第二行\n第三行\n\n### 客户端信息/);
 assert.equal(/[\u00AD\u061C\u200E\u200F\u2028\u2029\u0085]/.test(normalizedExtra.body), false);
 assert.equal(validate({ kind: "bug", title: "标题", body: "第一行\r\n\r\n\r\n第二行" }).ok, true);
+const withContact = validate({
+  kind: "bug", title: "带联系方式", body: "正文内容足够长", contact: "test@example.invalid",
+});
+assert.equal(withContact.ok, true);
+assert.match(withContact.body, /### 联系方式（可选，会随 Issue 可见）\ntest@example\.invalid/);
 
 // 正常提交
 calls = 0;
@@ -81,7 +86,7 @@ assert.equal("issue_url" in data, false);
 assert.equal(calls, 1);
 const expectedBaseBody = [
   "### 来源",
-  "MirrorHub 应用内匿名提交",
+  "MirrorHub 应用内反馈",
   "",
   "### 描述",
   "切换 Wi-Fi 后任务没有继续",
@@ -204,7 +209,7 @@ const sharedConfig = {
     repo: "mihsian77/Emubox",
     token_env: "GITHUB_TOKEN_EMUBOX",
     app_name: "EmuBox",
-    source_label: "EmuBox 应用内匿名提交",
+    source_label: "EmuBox 应用内反馈",
     kinds: { bug: "[反馈]", suggestion: "[建议]" },
     labels: ["feedback", "android"],
     kind_labels: { bug: "bug", suggestion: "enhancement" },
@@ -240,7 +245,7 @@ assert.equal(sharedCalls[0].url, "https://api.github.com/repos/mihsian77/Emubox/
 assert.equal(sharedCalls[0].init.headers.Authorization, "Bearer token-emubox");
 assert.equal(sharedCalls[0].body.title, "[建议] 希望支持深色模式");
 assert.deepEqual(sharedCalls[0].body.labels, ["feedback", "android", "enhancement"]);
-assert.match(sharedCalls[0].body.body, /### 来源\nEmuBox 应用内匿名提交/);
+assert.match(sharedCalls[0].body.body, /### 来源\nEmuBox 应用内反馈/);
 assert.match(sharedCalls[0].body.body, /- EmuBox v1\.2\.3 \(build 12\)/);
 
 // project 大小写归一化；私有仓库同样按配置路由

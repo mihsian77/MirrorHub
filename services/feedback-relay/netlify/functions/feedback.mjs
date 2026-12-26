@@ -1,4 +1,4 @@
-// 匿名反馈中继：Netlify Functions 入口，复用 worker.js 的校验、项目路由和 GitHub 提交逻辑。
+// 反馈中继：Netlify Functions 入口，复用 worker.js 的校验、项目路由和 GitHub 提交逻辑。
 // MirrorHub 使用 GITHUB_TOKEN；其他项目在 FEEDBACK_PROJECTS 中配置各自的 token 环境变量，均只保留 Issues 写权限。
 // 不记录请求来源。
 
