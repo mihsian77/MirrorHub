@@ -231,15 +231,15 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
     val isNode = state.feedbackKind == Feedback.KIND_NODE
     val relayReady = state.feedbackRelayUrls.isNotEmpty()
     val statusText = when {
-        state.feedbackConfigLoading -> "正在读取匿名提交通道配置…"
-        relayReady -> "匿名提交通道已配置：不需要登录，不附带账号或设备标识"
-        state.feedbackConfigLoaded -> "匿名中继尚未配置；可先用下面的复制或系统分享"
-        else -> "正在等待匿名提交通道配置，也可以直接使用下面的兜底方式"
+        state.feedbackConfigLoading -> "正在读取提交通道配置…"
+        relayReady -> "免登录提交通道已配置：不附带账号或设备标识"
+        state.feedbackConfigLoaded -> "提交通道尚未配置；可先用下面的复制或系统分享"
+        else -> "正在等待提交通道配置，也可以直接使用下面的兜底方式"
     }
     Column {
         LedgerSectionLabel("01", "反馈与节点提交")
         LedgerCard {
-            SettingsNote("不用登录 GitHub。匿名直发走仓库配置的中继服务；中继没配置或连不上时，内容还在，可以复制或调起系统分享。")
+            SettingsNote("不用登录 GitHub。直接提交会经中继创建为项目 Issue；中继没配置或连不上时，内容还在，可以复制或调起系统分享。")
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LedgerChip(
@@ -292,9 +292,16 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
                 value = state.feedbackContact,
                 onValueChange = vm::onFeedbackContactChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "联系方式（可选，邮箱或主页，方便回访）",
+                placeholder = "联系方式（可选，会随 Issue 公开）",
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "反馈会创建为项目 Issue；公开仓库中标题、正文、节点地址和联系方式对所有人可见，请勿填写密码、token、身份证等敏感信息。",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 statusText,
                 color = if (relayReady) p.green else p.muted,
@@ -315,7 +322,7 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
             }
             if (state.feedbackSubmitted) {
                 Spacer(Modifier.height(6.dp))
-                Text("已匿名提交，维护者会收到这条反馈。", color = p.green, fontSize = 11.sp, lineHeight = 15.sp)
+                Text("已提交，维护者会收到这条反馈。", color = p.green, fontSize = 11.sp, lineHeight = 15.sp)
                 Spacer(Modifier.height(2.dp))
                 LedgerLink("再写一条", color = p.muted, onClick = vm::resetFeedbackForm)
             } else {
@@ -324,8 +331,8 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
                     text = when {
                         state.feedbackConfigLoading -> "读取通道配置中…"
                         state.feedbackSending -> "提交中…"
-                        isNode -> if (relayReady) "匿名提交新节点" else "提交新节点"
-                        else -> if (relayReady) "匿名提交反馈" else "提交反馈"
+                        isNode -> "提交新节点"
+                        else -> "提交反馈"
                     },
                     onClick = vm::submitFeedback,
                     enabled = !state.feedbackSending && !state.feedbackConfigLoading,
@@ -334,7 +341,7 @@ internal fun FeedbackTabContent(state: UiState, vm: MainViewModel) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "提交只附带当前版本、Android API 和 ABI，用于定位问题；不读取通讯录、不采集设备标识，也不上传日志。",
+                "自动附带当前版本、Android API 和 ABI，用于定位问题；不读取通讯录、不采集设备标识，也不上传日志。",
                 color = p.muted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,

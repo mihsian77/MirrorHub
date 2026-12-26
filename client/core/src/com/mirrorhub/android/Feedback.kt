@@ -202,8 +202,8 @@ object Feedback {
             "invalid_node_url" -> "请填写有效的 https 节点地址"
             "rejected", "invalid_json", "invalid_payload" -> "提交内容未通过校验"
             "json_required" -> "提交内容格式有误，请重试"
-            "relay_not_configured" -> "匿名提交通道尚未配置，可复制内容或改用系统分享"
-            "upstream_unreachable", "upstream_error" -> "匿名提交通道暂时不可用，请稍后再试"
+            "relay_not_configured" -> "提交通道尚未配置，可复制内容或改用系统分享"
+            "upstream_unreachable", "upstream_error" -> "提交通道暂时不可用，请稍后再试"
             "upstream_rate_limited", "rate_limited" -> "提交过于频繁，请稍后再试"
             else -> null
         }
@@ -214,8 +214,8 @@ object Feedback {
             code == 413 -> "内容太长，请缩短后再提交"
             code == 400 && error.isNotEmpty() && error.length <= 80 && hasChinese -> error
             code == 400 -> "提交内容未通过校验"
-            code == 503 -> "匿名提交通道暂时不可用，请稍后再试"
-            else -> "匿名提交失败（HTTP $code）"
+            code == 503 -> "提交通道暂时不可用，请稍后再试"
+            else -> "反馈提交失败（HTTP $code）"
         }
     }
 
@@ -237,7 +237,7 @@ object Feedback {
         return postFeedback(endpoint, payload, connectTimeoutMs, readTimeoutMs)
     }
 
-    /** 组装匿名提交请求体；同一次提交尝试多个中继时传入同一个 requestId。 */
+    /** 组装反馈提交请求体；同一次提交尝试多个中继时传入同一个 requestId。 */
     internal fun payloadFor(draft: FeedbackDraft, requestId: String): FeedbackPayload =
         toPayload(draft).copy(requestId = requestId)
 
@@ -251,7 +251,7 @@ object Feedback {
         val bodyBytes = json.encodeToString(payload).toByteArray(Charsets.UTF_8)
         if (bodyBytes.size > 64 * 1024) return SubmitResult(false, error = "内容太长，请缩短后再提交")
         val conn = runCatching { URL(endpoint).openConnection() as HttpURLConnection }.getOrNull()
-            ?: return SubmitResult(false, error = "匿名提交通道地址无效")
+            ?: return SubmitResult(false, error = "提交通道地址无效")
         return try {
             conn.requestMethod = "POST"
             conn.connectTimeout = connectTimeoutMs
@@ -277,7 +277,7 @@ object Feedback {
                 SubmitResult(false, error = failureMessage(code, serverError))
             }
         } catch (e: Exception) {
-            SubmitResult(false, error = "连不上匿名提交通道，可复制内容或改用系统分享")
+            SubmitResult(false, error = "连不上提交通道，可复制内容或改用系统分享")
         } finally {
             runCatching { conn.disconnect() }
         }

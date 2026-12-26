@@ -75,7 +75,7 @@ internal fun MainViewModel.setSettingsTab(tab: String) {
     if (normalized == "about") refreshUpdateStatus()
 }
 
-/** 远端 feedback.json 决定匿名中继地址；从中性服务拉取并验签，失败就退回安装包内置配置。 */
+/** 远端 feedback.json 决定中继地址；从中性服务拉取并验签，失败就退回安装包内置配置。 */
 internal fun MainViewModel.loadFeedbackConfig(force: Boolean = false) {
     val current = _state.value
     if (current.feedbackConfigLoading || (current.feedbackConfigLoaded && !force)) return
@@ -109,7 +109,7 @@ internal fun MainViewModel.loadFeedbackConfig(force: Boolean = false) {
             } else {
                 _state.update {
                     it.copy(
-                        feedbackError = "匿名提交通道尚未配置；可以复制内容或用系统分享",
+                        feedbackError = "提交通道尚未配置；可以复制内容或用系统分享",
                         feedbackSubmitted = false,
                     )
                 }
@@ -178,7 +178,7 @@ internal fun MainViewModel.submitFeedbackToRelays(draft: FeedbackDraft, urls: Li
     viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             val requestId = UUID.randomUUID().toString()
-            var last = Feedback.SubmitResult(false, error = "匿名提交失败，请稍后再试")
+            var last = Feedback.SubmitResult(false, error = "反馈提交失败，请稍后再试")
             for (url in urls) {
                 val r = Feedback.submit(url, draft, requestId = requestId)
                 if (r.ok) return@withContext r
@@ -194,13 +194,13 @@ internal fun MainViewModel.submitFeedbackToRelays(draft: FeedbackDraft, urls: Li
                     feedbackError = null,
                 )
             }
-            emit("反馈已匿名提交")
+            emit("反馈已提交")
         } else {
             _state.update {
                 it.copy(
                     feedbackSending = false,
                     feedbackSubmitted = false,
-                    feedbackError = result.error ?: "匿名提交失败，请稍后再试",
+                    feedbackError = result.error ?: "反馈提交失败，请稍后再试",
                 )
             }
         }

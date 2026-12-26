@@ -159,7 +159,7 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                 item { LedgerSectionLabel("02", "隐私口径") }
                 item {
                     LedgerCard {
-                        SettingsNote("不建账号、不做统计、不自动上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。只有你主动提交反馈时，才会把表单内容和版本 / API / ABI 发给匿名中继。")
+                        SettingsNote("不建账号、不做统计、不自动上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。只有你主动提交反馈时，才会把表单内容、可选联系方式和节点地址、版本 / API / ABI 发给中继；反馈会创建为项目 Issue，公开仓库中正文与联系方式对所有人可见，请勿填写密码、token、身份证等敏感信息。")
                         SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")

@@ -1890,7 +1890,7 @@ fun main() {
     eq("feedback.err.invalid", "请填写有效的 https 节点地址", Feedback.failureMessage(400, "invalid_node_url"))
     eq("feedback.err.rate", "提交过于频繁，请稍后再试", Feedback.failureMessage(429, "upstream_rate_limited"))
     eq("feedback.err.rate_limited", "提交过于频繁，请稍后再试", Feedback.failureMessage(429, "rate_limited"))
-    eq("feedback.err.config", "匿名提交通道尚未配置，可复制内容或改用系统分享", Feedback.failureMessage(503, "relay_not_configured"))
+    eq("feedback.err.config", "提交通道尚未配置，可复制内容或改用系统分享", Feedback.failureMessage(503, "relay_not_configured"))
     eq("feedback.err.english", "提交内容未通过校验", Feedback.failureMessage(400, "unknown_english_error"))
 
     val relayServer = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
@@ -1924,7 +1924,7 @@ fun main() {
         check("feedback.submit.rawbody", seenBody.get().contains("\"body\":\"切换 Wi-Fi 后任务没有继续\""), seenBody.get())
         eq("feedback.submit.bad", "请填写有效的 https 节点地址", Feedback.postFeedback("$sessionUrl/bad", payload, 2000, 3000).error)
         eq("feedback.submit.rate", "提交过于频繁，请稍后再试", Feedback.postFeedback("$sessionUrl/rate", payload, 2000, 3000).error)
-        eq("feedback.submit.redirect", "匿名提交失败（HTTP 302）", Feedback.postFeedback("$sessionUrl/redirect", payload, 2000, 3000).error)
+        eq("feedback.submit.redirect", "反馈提交失败（HTTP 302）", Feedback.postFeedback("$sessionUrl/redirect", payload, 2000, 3000).error)
     } finally {
         relayServer.stop(0)
         relayPool.shutdownNow()
