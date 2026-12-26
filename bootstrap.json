@@ -6,48 +6,60 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://mirrorhub-feedback.netlify.app",
-  "updated_at": "2026-12-26T04:43:34Z",
+  "updated_at": "2026-12-26T12:31:59Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://mirrorhub-feedback.netlify.app/v1/data/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
   "allowlist_policy": "只从 scripts/domain_allowlist.json 白名单注册域内的节点中挑选；scripts/domain_blocklist.json 内的节点不会收录。",
-  "count": 6,
+  "count": 8,
   "nodes": [
     {
       "id": "gh-proxy-gdpicp-top",
       "url": "https://gh-proxy.gdpicp.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 140
+      "latency_ms": 139
+    },
+    {
+      "id": "sina-dev",
+      "url": "https://sina.dev",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 199
+    },
+    {
+      "id": "cdn-crashmc-com",
+      "url": "https://cdn.crashmc.com",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 222
     },
     {
       "id": "ghproxy-stevenzxs-cn",
       "url": "https://ghproxy.stevenzxs.cn",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 261
+      "latency_ms": 249
+    },
+    {
+      "id": "github-cnxiaobai-com",
+      "url": "https://github.cnxiaobai.com",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 317
+    },
+    {
+      "id": "ghproxy-net",
+      "url": "https://ghproxy.net",
+      "url_template": "{node_url}/{github_url}",
+      "latency_ms": 487
     },
     {
       "id": "gh-dpik-top",
       "url": "https://gh.dpik.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 401
+      "latency_ms": 546
     },
     {
-      "id": "gh-sixyin-com",
-      "url": "https://gh.sixyin.com",
+      "id": "ghproxy-mirror-skybyte-me",
+      "url": "https://ghproxy.mirror.skybyte.me",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 515
-    },
-    {
-      "id": "ghproxy-053000-xyz",
-      "url": "https://ghproxy.053000.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 689
-    },
-    {
-      "id": "gitproxy-127731-xyz",
-      "url": "https://gitproxy.127731.xyz",
-      "url_template": "{node_url}/{github_url}",
-      "latency_ms": 812
+      "latency_ms": 624
     }
   ]
 }
