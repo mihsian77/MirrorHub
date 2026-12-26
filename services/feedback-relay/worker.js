@@ -11,12 +11,29 @@ const GUARD_HOUR_MS = 60 * 60 * 1000;
 const GUARD_DAY_MS = 24 * GUARD_HOUR_MS;
 const GUARD_LIST_LIMIT = 100;
 const GUARD_TIMEOUT_MS = 8000;
+const ISSUE_CREATE_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_PER_HOUR = 10;
 const DEFAULT_MAX_PER_DAY = 30;
 const ISSUE_MARKER_PATTERN = /<!-- feedback-relay-meta request_id=([A-Za-z0-9._-]*) content_hash=([0-9a-f]{64}) -->\s*$/;
 const PROJECT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const RESERVED_TOKEN_ENVS = new Set([
+  "GITHUB_TOKEN",
+  "GITHUB_REPO",
+  "GITHUB_BRANCH",
+  "ISSUE_LABELS",
+  "APP_NAME",
+  "SOURCE_LABEL",
+  "FEEDBACK_KINDS",
+  "FEEDBACK_PROJECTS",
+  "FEEDBACK_EXPECTED_PROJECTS",
+  "FEEDBACK_RATE_LIMITER",
+  "FEEDBACK_KV",
+  "FEEDBACK_MAX_PER_HOUR",
+  "FEEDBACK_MAX_PER_DAY",
+  "HEALTH_CHECK_TOKEN",
+]);
 
 function relayConfig(env = {}) {
   const appName = cleanLine(env.APP_NAME, 40) || "MirrorHub";
@@ -83,7 +100,7 @@ function loadProjects(env = {}) {
       return { projects, error: "invalid_projects_config" };
     }
     const tokenEnv = typeof cfg.token_env === "string" ? cfg.token_env.trim() : "";
-    if (!ENV_NAME_PATTERN.test(tokenEnv) || usedTokenEnvs.has(tokenEnv)) {
+    if (!ENV_NAME_PATTERN.test(tokenEnv) || usedTokenEnvs.has(tokenEnv) || RESERVED_TOKEN_ENVS.has(tokenEnv) || tokenEnv.startsWith("FEEDBACK_")) {
       return { projects, error: "invalid_projects_config" };
     }
     usedTokenEnvs.add(tokenEnv);
@@ -386,6 +403,8 @@ export default {
     };
     if (payloadLabels.length) payload.labels = payloadLabels;
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ISSUE_CREATE_TIMEOUT_MS);
     let upstream;
     try {
       upstream = await fetch(`https://api.github.com/repos/${project.repo}/issues`, {
@@ -398,9 +417,12 @@ export default {
           "X-GitHub-Api-Version": "2022-11-28",
         },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
     } catch {
       return json({ ok: false, error: "upstream_unreachable" }, 503);
+    } finally {
+      clearTimeout(timer);
     }
 
     if (upstream.status === 403 || upstream.status === 429) {

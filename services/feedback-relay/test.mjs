@@ -15,6 +15,7 @@ const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (init && init.method === "GET") return new Response("[]", { status: 200 });
   calls++;
+  assert.ok(init.signal && typeof init.signal.aborted === "boolean", "Issue 创建请求应带超时信号");
   const sent = JSON.parse(init.body);
   lastSent = sent;
   assert.equal(url, "https://api.github.com/repos/mihsian77/MirrorHub/issues");
@@ -157,6 +158,17 @@ data = await res.json();
 assert.equal(data.error, "upstream_rate_limited");
 assert.notEqual(JSON.stringify(data).includes("secret"), true);
 
+// 创建 Issue 请求超时（AbortSignal）按上游不可达处理
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("[]", { status: 200 });
+  throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+};
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "超时", body: "上游超时不应无限等待",
+}), env);
+assert.equal(res.status, 503);
+assert.equal((await res.json()).error, "upstream_unreachable");
+
 // 通用模板：产品名、来源文案和反馈类型可由部署环境配置
 const customCalls = [];
 globalThis.fetch = async (url, init) => {
@@ -287,6 +299,9 @@ assert.equal((await res.json()).error, "relay_not_configured");
 for (const badConfig of [
   { mirrorhub: { repo: "mihsian77/MirrorHub", token_env: "GITHUB_TOKEN_MIRRORHUB" } },
   { emubox: { repo: "mihsian77/Emubox", token_env: "GITHUB_TOKEN" } },
+  { emubox: { repo: "mihsian77/Emubox", token_env: "HEALTH_CHECK_TOKEN" } },
+  { emubox: { repo: "mihsian77/Emubox", token_env: "GITHUB_REPO" } },
+  { emubox: { repo: "mihsian77/Emubox", token_env: "FEEDBACK_MAX_PER_DAY" } },
   {
     emubox: { repo: "mihsian77/Emubox", token_env: "GITHUB_TOKEN_SHARED" },
     hoshigal: { repo: "mihsian77/HoshiGal", token_env: "GITHUB_TOKEN_SHARED" },
