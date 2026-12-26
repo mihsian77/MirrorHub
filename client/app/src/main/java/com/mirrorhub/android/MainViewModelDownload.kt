@@ -15,6 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,6 +44,10 @@ internal fun MainViewModel.download() {
         return
     }
     if (target.kind == GitHubUrl.Kind.UNKNOWN) {
+        if (DirectLink.hasHttpScheme(s.input)) {
+            emit("链接无效：缺少主机名或格式不对", true)
+            return
+        }
         // 不是完整链接就按作者 / 项目名搜，用户不必记 URL 格式
         search(s.input)
         return
@@ -60,13 +65,78 @@ internal fun MainViewModel.download() {
             emit("这是 Release 页面，不是文件直链，已打开仓库版本列表，点资产下载")
             openRepo("${target.owner}/${target.repo}")
         }
+        GitHubUrl.Kind.DIRECT -> startDirectFromInput(target)
+        GitHubUrl.Kind.UNSUPPORTED -> emit("暂只支持 HTTP(S) 直链，不支持 ${target.owner} 链接", true)
         else -> {
             val fileName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
                 ?: "${target.repo}-${target.ref ?: "file"}"
             // 用规范化后的地址：blob 已转 raw，查询串和锚点已去掉
-            startDownload(target.original, target, fileName)
+            startDownload(target.original, fileName)
         }
     }
+}
+
+/** 首页粘贴直链后的异步探测：只更新预览，不自动开始下载。 */
+internal fun MainViewModel.probeDirectLink(url: String) {
+    if (url.isBlank()) return
+    val seq = ++directProbeSeq
+    _state.update { s ->
+        if (s.directPreview.url == url && s.directPreview.loading) s
+        else s.copy(directPreview = DirectPreview(url = url, loading = true))
+    }
+    viewModelScope.launch {
+        delay(350)
+        if (seq != directProbeSeq) return@launch
+        val result = withContext(Dispatchers.IO) { runCatching { DirectDownloader.probe(url) } }
+        if (seq != directProbeSeq) return@launch
+        val probe = result.getOrNull()
+        val error = result.exceptionOrNull()
+        val code = when {
+            probe != null -> null
+            error is DirectException -> error.code
+            else -> DirectDownloader.errorCode(error ?: Exception())
+        }
+        _state.update { s ->
+            if (s.directPreview.url != url) s
+            else s.copy(directPreview = DirectPreview(url = url, loading = false, probe = probe, errorCode = code))
+        }
+    }
+}
+
+internal fun MainViewModel.startDirectFromInput(target: GitHubUrl) {
+    if (_state.value.directPreparing) {
+        emit("正在探测源站，稍等", true)
+        return
+    }
+    val preview = _state.value.directPreview.takeIf { it.url == target.original && !it.loading }
+    val blocked = preview?.errorCode
+    if (blocked == DirectFailure.HTML_PAGE || blocked == DirectFailure.BLOCKED_HOST) {
+        emit("源站直连失败：${DirectFailure.message(blocked)}", true)
+        return
+    }
+    val cached = preview?.probe
+    if (cached != null) {
+        startDirectDownload(target, cached)
+        return
+    }
+    _state.update { it.copy(directPreparing = true) }
+    viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) { runCatching { DirectDownloader.probe(target.original) } }
+        _state.update { it.copy(directPreparing = false) }
+        val probe = result.getOrNull()
+        if (probe == null) {
+            val error = result.exceptionOrNull()
+            val code = if (error is DirectException) error.code else DirectDownloader.errorCode(error ?: Exception())
+            emit("源站直连失败：${DirectFailure.message(code)}", true)
+            return@launch
+        }
+        startDirectDownload(target, probe)
+    }
+}
+
+internal fun MainViewModel.startDirectDownload(target: GitHubUrl, probe: DirectProbe) {
+    val title = DirectLink.sanitizeName(probe.fileName.ifBlank { target.fileName ?: DirectLink.FALLBACK_NAME })
+    startDownload(target.original, title, expectedBytes = probe.size, kind = KIND_DIRECT)
 }
 
 /** 系统分享进来的文本：挑出第一条 GitHub 链接，能识别就直接进入下载/打开仓库。 */
@@ -92,7 +162,11 @@ internal fun MainViewModel.handleSharedText(raw: String) {
     }
     val target = runCatching { GitHubUrl.parse(candidate) }.getOrNull()
     if (target == null || target.kind == GitHubUrl.Kind.UNKNOWN) {
-        emit("分享内容里没认出 GitHub 链接，已放进输入框")
+        emit("分享内容里没认出下载链接，已放进输入框")
+        return
+    }
+    if (target.kind == GitHubUrl.Kind.UNSUPPORTED) {
+        emit("暂只支持 HTTP(S) 直链，不支持 ${target.owner} 链接", true)
         return
     }
     emit("已接收分享链接")
@@ -101,13 +175,7 @@ internal fun MainViewModel.handleSharedText(raw: String) {
 
 /** Release 资产的下载入口；expectedSha256 来自 GitHub 发布的 asset digest，expectedBytes 用于下载前空间预检。 */
 internal fun MainViewModel.downloadAsset(url: String, name: String, expectedSha256: String? = null, expectedBytes: Long? = null) {
-    val target = try {
-        GitHubUrl.parse(url)
-    } catch (e: Exception) {
-        emit("链接解析失败", true)
-        return
-    }
-    startDownload(url, target, name.ifBlank { url.substringAfterLast('/') }, expectedSha256, expectedBytes)
+    startDownload(url, name.ifBlank { url.substringAfterLast('/') }, expectedSha256, expectedBytes)
 }
 
 /** 取消当前下载：从队列移除，留半截文件，下次同一链接还能 Range 续传。 */
@@ -240,10 +308,10 @@ internal fun MainViewModel.discardTaskPart(task: DownloadTask) {
 
 internal fun MainViewModel.startDownload(
     link: String,
-    target: GitHubUrl,
     fileName: String,
     expectedSha256: String? = null,
     expectedBytes: Long? = null,
+    kind: String = KIND_GITHUB,
 ) {
     val expectedDigest = FileHash.normalizeSha256(expectedSha256)
     val safeTitle = DownloadFiles.sanitize(fileName)
@@ -268,6 +336,7 @@ internal fun MainViewModel.startDownload(
         id = nextTaskId++,
         url = link,
         title = safeTitle,
+        kind = kind,
         expectedSha256 = expectedDigest,
         status = "queued",
         totalBytes = size,
@@ -396,62 +465,77 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
         runCatching { DownloadKeepAliveService.start(app, task.title) }
         try {
             val target = GitHubUrl.parse(task.url)
+            val isDirectTask = task.kind == KIND_DIRECT || target.kind == GitHubUrl.Kind.DIRECT
 
             // 300ms 一档算速度，太密会刷爆界面，太稀看着像卡住
             var windowAt = System.nanoTime()
             var windowBytes = resumeBytes
             var lastNotifyAt = 0L
+            val onProgress: (Long, Long?) -> Unit = { bytes, total ->
+                val now = System.nanoTime()
+                val elapsedMs = (now - windowAt) / 1_000_000
+                if (elapsedMs >= 300) {
+                    val speed = ((bytes - windowBytes).coerceAtLeast(0L)) * 1000 / elapsedMs
+                    windowAt = now
+                    windowBytes = bytes
+                    val prevTotal = _state.value.totalBytes
+                    patchTask(task.id, persist = false) {
+                        it.copy(
+                            progressBytes = bytes,
+                            totalBytes = total ?: prevTotal,
+                            speedBytes = speed,
+                        )
+                    }
+                    _state.update {
+                        it.copy(
+                            progressBytes = bytes,
+                            totalBytes = total ?: it.totalBytes,
+                            speedBytes = speed,
+                        )
+                    }
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastNotifyAt >= 500) {
+                        lastNotifyAt = nowMs
+                        DownloadKeepAliveService.update(
+                            app, task.title, bytes, total ?: _state.value.totalBytes,
+                        )
+                    }
+                }
+            }
+            val onNodeStart: (String) -> Unit = { nodeId ->
+                patchTask(task.id, persist = false) { it.copy(nodeId = nodeId) }
+                _state.update { it.copy(activeNodeId = nodeId) }
+            }
             val result = withContext(Dispatchers.IO) {
-                Downloader.download(
-                    target, candidatesFor(target), partFile,
-                    expectedSha256 = task.expectedSha256,
-                    expectedBytes = task.expectedBytes,
-                    connections = _state.value.connections,
-                    directUrl = target.original,
-                    sourceUrl = task.url,
-                    onProgress = { bytes, total ->
-                        val now = System.nanoTime()
-                        val elapsedMs = (now - windowAt) / 1_000_000
-                        if (elapsedMs >= 300) {
-                            val speed = ((bytes - windowBytes).coerceAtLeast(0L)) * 1000 / elapsedMs
-                            windowAt = now
-                            windowBytes = bytes
-                            val prevTotal = _state.value.totalBytes
-                            patchTask(task.id, persist = false) {
-                                it.copy(
-                                    progressBytes = bytes,
-                                    totalBytes = total ?: prevTotal,
-                                    speedBytes = speed,
-                                )
-                            }
-                            _state.update {
-                                it.copy(
-                                    progressBytes = bytes,
-                                    totalBytes = total ?: it.totalBytes,
-                                    speedBytes = speed,
-                                )
-                            }
-                            val nowMs = System.currentTimeMillis()
-                            if (nowMs - lastNotifyAt >= 500) {
-                                lastNotifyAt = nowMs
-                                DownloadKeepAliveService.update(
-                                    app, task.title, bytes, total ?: _state.value.totalBytes,
-                                )
-                            }
-                        }
-                    },
-                    onNodeStart = { nodeId ->
-                        patchTask(task.id, persist = false) { it.copy(nodeId = nodeId) }
-                        _state.update { it.copy(activeNodeId = nodeId) }
-                    },
-                    shouldCancel = { downloadCancelled },
-                )
+                if (isDirectTask) {
+                    DirectDownloader.download(
+                        target.original, partFile,
+                        expectedSha256 = task.expectedSha256,
+                        expectedBytes = task.expectedBytes,
+                        connections = _state.value.connections,
+                        onProgress = onProgress,
+                        onNodeStart = onNodeStart,
+                        shouldCancel = { downloadCancelled },
+                    )
+                } else {
+                    Downloader.download(
+                        target, candidatesFor(target), partFile,
+                        expectedSha256 = task.expectedSha256,
+                        expectedBytes = task.expectedBytes,
+                        connections = _state.value.connections,
+                        directUrl = target.original,
+                        sourceUrl = task.url,
+                        onProgress = onProgress,
+                        onNodeStart = onNodeStart,
+                        shouldCancel = { downloadCancelled },
+                    )
+                }
             }
             when {
                 pauseRequested && !cancelRequested -> {
                     val kept = DownloadFiles.resumableBytes(partFile)
                     val resumed = result.resumable || kept > 0L
-                    val shownBytes = maxOf(result.bytes, kept)
+                    val shownBytes = if (resumed) maxOf(result.bytes, kept) else 0L
                     patchTask(task.id) {
                         it.copy(
                             status = "paused",
@@ -481,7 +565,7 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
                         it.copy(
                             status = "paused",
                             pausedByWifi = true,
-                            progressBytes = maxOf(result.bytes, kept),
+                            progressBytes = if (resumed) maxOf(result.bytes, kept) else 0L,
                             speedBytes = 0,
                             nodeId = null,
                             error = if (resumed) "已切到移动网络，等待 Wi-Fi 后自动继续"
@@ -556,7 +640,8 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
                     emit(message, true)
                 }
                 else -> {
-                    val message = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                    val base = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                    val message = if (isDirectTask) "源站直连失败：$base" else base
                     recordFailedDownload(task.url, finalFile.name, DownloadFiles.resumableBytes(partFile), message, task.expectedSha256)
                     removeTask(task.id)
                     emit("下载失败：$message", true)
@@ -635,10 +720,12 @@ internal fun MainViewModel.retryDownload(row: HistoryRow) {
     val expected = FileHash.normalizeSha256(row.expectedSha256)
     val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull()
     if (target != null && target.kind !in listOf(
-            GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN, GitHubUrl.Kind.RELEASE_PAGE
+            GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN,
+            GitHubUrl.Kind.RELEASE_PAGE, GitHubUrl.Kind.UNSUPPORTED,
         )
     ) {
-        startDownload(row.url, target, row.title.ifBlank { row.url.substringAfterLast('/') }, expected)
+        val kind = if (target.kind == GitHubUrl.Kind.DIRECT) KIND_DIRECT else KIND_GITHUB
+        startDownload(row.url, row.title.ifBlank { row.url.substringAfterLast('/') }, expected, kind = kind)
     } else {
         _state.update {
             it.copy(
@@ -662,7 +749,8 @@ internal fun MainViewModel.retryAllFailed() {
     for (row in failed) {
         val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull() ?: continue
         if (target.kind in listOf(
-                GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN, GitHubUrl.Kind.RELEASE_PAGE
+                GitHubUrl.Kind.REPO, GitHubUrl.Kind.AUTHOR, GitHubUrl.Kind.UNKNOWN,
+                GitHubUrl.Kind.RELEASE_PAGE, GitHubUrl.Kind.UNSUPPORTED,
             )
         ) continue
         val expected = FileHash.normalizeSha256(row.expectedSha256)
@@ -681,6 +769,7 @@ internal fun MainViewModel.retryAllFailed() {
             id = nextTaskId++,
             url = row.url,
             title = title,
+            kind = if (target.kind == GitHubUrl.Kind.DIRECT) KIND_DIRECT else KIND_GITHUB,
             expectedSha256 = expected,
             status = "queued",
             targetPath = targetPath,

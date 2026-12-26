@@ -68,6 +68,10 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     val parsed = remember(state.input) { runCatching { GitHubUrl.parse(state.input) }.getOrNull() }
         ?.takeIf { it.kind != GitHubUrl.Kind.UNKNOWN }
+    val directUrl = parsed?.takeIf { it.kind == GitHubUrl.Kind.DIRECT }?.original
+    LaunchedEffect(directUrl) {
+        if (directUrl != null) vm.probeDirectLink(directUrl)
+    }
 
     LaunchedEffect(state.downloading) {
         // 下载一开始就收起输入法，别让键盘盖住下面的进度和取消按钮
@@ -80,7 +84,7 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            LedgerScreenHeading("加速链路", 1, "GITHUB → 镜像节点 → 本地文件", footer = {
+            LedgerScreenHeading("加速链路", 1, "GITHUB / HTTP(S) → 可用线路 → 本地文件", footer = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "本机可验证传输层 · 无账号 · 不收集",
@@ -147,7 +151,7 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
             item {
                 LedgerEmpty(
                     "还没有下载记录",
-                    "把 Release、raw 或 blob 链接贴到上面，节点坏了会自动换下一个",
+                    "把 Release、raw、blob 或 HTTP(S) 直链贴到上面，GitHub 下载节点坏了会自动换下一个",
                 )
             }
         } else {
@@ -281,26 +285,38 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
             value = state.input,
             onValueChange = vm::onInputChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = "粘贴 GitHub 链接，或输入用户、组织 / 项目名搜索",
+            placeholder = "粘贴 GitHub 链接或 HTTP(S) 直链，或输入用户、组织 / 项目名搜索",
             mono = true,
             singleLine = false,
             maxLines = 3,
         )
+        val isDirect = parsed?.kind == GitHubUrl.Kind.DIRECT
+        val unsupported = parsed?.kind == GitHubUrl.Kind.UNSUPPORTED
+        val preview = state.directPreview.takeIf { it.url == parsed?.original }
+        val previewProbe = preview?.probe
+        val previewBlocked = preview?.errorCode == DirectFailure.HTML_PAGE || preview?.errorCode == DirectFailure.BLOCKED_HOST
         if (parsed != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("识别", color = p.muted, fontSize = 10.sp)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     kindLabel(parsed.kind),
-                    color = p.blue,
+                    color = if (unsupported) p.red else p.blue,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                 )
-                val tail = listOfNotNull(
-                    repoOfUrl(parsed).takeIf { it.isNotBlank() },
-                    parsed.ref?.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
+                val tail = if (isDirect) {
+                    listOfNotNull(
+                        repoOfUrl(parsed).takeIf { it.isNotBlank() },
+                        (previewProbe?.fileName ?: parsed.fileName)?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                } else {
+                    listOfNotNull(
+                        repoOfUrl(parsed).takeIf { it.isNotBlank() },
+                        parsed.ref?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                }
                 if (tail.isNotBlank()) {
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -313,9 +329,44 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
                     )
                 }
             }
+            if (isDirect) {
+                Spacer(Modifier.height(4.dp))
+                when {
+                    preview?.loading == true -> Text(
+                        "正在探测源站大小与续传能力…",
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                    preview?.errorCode != null -> Text(
+                        DirectFailure.message(preview.errorCode),
+                        color = p.red,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                    previewProbe != null -> Text(
+                        buildString {
+                            append("大小 ")
+                            append(previewProbe.size?.let { fmtBytes(it) } ?: "未知")
+                            append(" · ")
+                            append(if (previewProbe.acceptRanges) "支持续传" else "不支持续传，暂停后继续会重新下载")
+                            append(" · 只连源站，不走镜像")
+                        },
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                    else -> Text(
+                        "只连源站，不走镜像；开始前会先探测文件大小与续传能力",
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
         } else if (state.input.isNotBlank()) {
             Text(
-                "不是完整链接：点右边按钮按用户、组织 / 项目名搜索，或粘贴 Release、raw、仓库地址",
+                "不是完整链接：点右边按钮按用户、组织 / 项目名搜索，或粘贴 Release、raw、仓库地址或 HTTP(S) 文件直链",
                 color = p.muted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -325,6 +376,9 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
         Row(verticalAlignment = Alignment.CenterVertically) {
             LedgerButton(
                 text = when {
+                    unsupported -> "链接暂不支持"
+                    isDirect && (state.directPreparing || preview?.loading == true) -> "探测源站中…"
+                    isDirect && previewBlocked -> "不是可下载的直链"
                     parsed != null -> if (state.downloading) "加入下载队列 →" else "开始下载 →"
                     state.searching -> "搜索中…"
                     else -> "搜索用户、组织 / 项目"
@@ -332,9 +386,10 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
                 onClick = {
                     focusManager.clearFocus()
                     keyboard?.hide()
-                    if (parsed != null) vm.download() else vm.search()
+                    if (parsed != null && !unsupported) vm.download() else if (parsed == null) vm.search()
                 },
-                enabled = state.input.isNotBlank() && !state.searching,
+                enabled = state.input.isNotBlank() && !state.searching && !state.directPreparing &&
+                    !unsupported && !(isDirect && (preview?.loading == true || previewBlocked)),
                 modifier = Modifier.weight(0.52f),
             )
             Box(
@@ -518,8 +573,9 @@ internal fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename:
         if (state.speedBytes > 0 && remain > 0) fmtDuration(remain / state.speedBytes) else null
     }
     val nodeLabel = state.activeNodeId?.let {
-        if (DownloadFailure.isDirectNode(it)) "直连 GitHub" else "节点 $it"
+        if (DownloadFailure.isDirectNode(it)) DownloadFailure.nodeDisplayName(it) else "节点 $it"
     } ?: "自动择优"
+    val activeIsDirect = DownloadFailure.isDirectNode(state.activeNodeId)
 
     LedgerCard {
         if (showFilename) {
@@ -544,7 +600,7 @@ internal fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename:
             }
         } else {
             PathStep("01", false, "源", repoOfUrl(parsed).ifBlank { "GitHub 链接" }, parsed?.let { kindLabel(it.kind) } ?: "直链")
-            PathStep("02", true, if (DownloadFailure.isDirectNode(state.activeNodeId)) "直连" else "镜像", nodeLabel, if (state.speedBytes > 0) fmtSpeed(state.speedBytes) else "连接中…")
+            PathStep("02", !activeIsDirect, if (activeIsDirect) "直连" else "镜像", nodeLabel, if (state.speedBytes > 0) fmtSpeed(state.speedBytes) else "连接中…")
             PathStep("03", false, "落地", state.downloadName ?: "文件", total?.let { fmtBytes(it) } ?: "")
         }
         LedgerProgress(fraction)
@@ -584,9 +640,11 @@ internal fun ProgressLedgerCard(state: UiState, vm: MainViewModel, showFilename:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("源 →", color = p.muted, fontSize = 10.sp)
                 Spacer(Modifier.width(6.dp))
-                MirrorMark(size = 8.dp)
-                Spacer(Modifier.width(4.dp))
-                Text(nodeLabel, color = p.green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (!activeIsDirect) {
+                    MirrorMark(size = 8.dp)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(nodeLabel, color = if (activeIsDirect) p.text else p.green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 LedgerLink("暂停", onClick = vm::pauseDownload)
                 Spacer(Modifier.width(8.dp))

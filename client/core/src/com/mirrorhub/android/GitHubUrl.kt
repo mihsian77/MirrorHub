@@ -24,14 +24,30 @@ data class GitHubUrl(
     val ref: String?,
     val path: String?,
     val kind: Kind,
+    /** 直链展示用主机名（不含 query）；GitHub 地址为空 */
+    val host: String = "",
+    /** 直链展示/兜底文件名；GitHub 地址为空 */
+    val fileName: String? = null,
 ) {
-    enum class Kind { RAW, RELEASE, ARCHIVE, RELEASE_PAGE, BLOB, REPO, AUTHOR, UNKNOWN }
+    enum class Kind { RAW, RELEASE, ARCHIVE, RELEASE_PAGE, BLOB, REPO, AUTHOR, UNKNOWN, DIRECT, UNSUPPORTED }
 
     companion object {
         private fun normalizeHost(host: String) = host.lowercase()
 
         fun parse(input: String): GitHubUrl {
             val trimmed = input.trim()
+            if (trimmed.isEmpty()) return unknown(trimmed)
+            DirectLink.unsupportedScheme(trimmed)?.let { scheme ->
+                return GitHubUrl(trimmed, scheme, "", null, null, Kind.UNSUPPORTED, host = scheme)
+            }
+            val directHttp = DirectLink.parseHttp(trimmed)
+            if (directHttp != null && directHttp.host !in DirectLink.GITHUB_HOSTS) {
+                val name = directHttp.fileName ?: DirectLink.FALLBACK_NAME
+                return GitHubUrl(
+                    directHttp.url, directHttp.displayHost, "", null, name, Kind.DIRECT,
+                    host = directHttp.displayHost, fileName = name,
+                )
+            }
             // 查询串和锚点不参与解析，也不交给镜像节点：blob?plain=1 会变成 HTML，?token=... 更不能外传
             val clean = trimmed.substringBefore('#').substringBefore('?').trimEnd('/')
             val noScheme = clean

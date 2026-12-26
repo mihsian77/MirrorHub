@@ -169,7 +169,7 @@ object DownloadFiles {
     fun isCompatible(part: File, url: String, expectedSha256: String?): Boolean {
         if (!part.isFile) return false
         val meta = readMeta(part) ?: return false
-        if (meta.url != url) return false
+        if (meta.url != DirectLink.bindingKey(url)) return false
         val metaSha = FileHash.normalizeSha256(meta.expectedSha256)
         val wantSha = FileHash.normalizeSha256(expectedSha256)
         if (metaSha != wantSha) return false
@@ -187,7 +187,7 @@ object DownloadFiles {
         val resume = isCompatible(part, url, digest)
         if (!resume) discardPart(part)
         val old = if (resume) readMeta(part) else null
-        writeMeta(part, (old ?: PartMeta()).copy(url = url, expectedSha256 = digest))
+        writeMeta(part, (old ?: PartMeta()).copy(url = DirectLink.bindingKey(url), expectedSha256 = digest))
         return resume
     }
 

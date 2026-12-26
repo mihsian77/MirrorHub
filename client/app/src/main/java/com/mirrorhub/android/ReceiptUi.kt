@@ -4,7 +4,7 @@ package com.mirrorhub.android
 fun HistoryRow.toReceipt(): DownloadReceipt = DownloadReceipt(
     schemaVersion = CONTRACT_SCHEMA_VERSION,
     title = title,
-    url = url,
+    url = if (runCatching { GitHubUrl.parse(url).kind }.getOrNull() == GitHubUrl.Kind.DIRECT) DirectLink.receiptUrl(url) else url,
     localPath = file,
     bytes = bytes,
     nodeId = nodeId,

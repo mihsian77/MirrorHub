@@ -5,10 +5,10 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.system.exitProcess
 
-private var passed = 0
-private var failed = 0
+internal var passed = 0
+internal var failed = 0
 
-private fun check(name: String, cond: Boolean, detail: String = "") {
+internal fun check(name: String, cond: Boolean, detail: String = "") {
     if (cond) {
         passed++
     } else {
@@ -17,7 +17,7 @@ private fun check(name: String, cond: Boolean, detail: String = "") {
     }
 }
 
-private fun eq(name: String, expected: Any?, actual: Any?) = check(name, expected == actual, "expected=$expected actual=$actual")
+internal fun eq(name: String, expected: Any?, actual: Any?) = check(name, expected == actual, "expected=$expected actual=$actual")
 
 fun main() {
     // GitHubUrl 解析
@@ -71,7 +71,7 @@ fun main() {
     eq("author.trailing", GitHubUrl.Kind.AUTHOR, GitHubUrl.parse("https://github.com/mihsian77/").kind)
     eq("raw.short", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("https://raw.githubusercontent.com/octocat").kind)
 
-    eq("unknown", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("https://example.com/foo").kind)
+    eq("direct.other.host", GitHubUrl.Kind.DIRECT, GitHubUrl.parse("https://example.com/foo").kind)
     eq("empty", GitHubUrl.Kind.UNKNOWN, GitHubUrl.parse("").kind)
 
     // 模板拼接
@@ -1929,6 +1929,8 @@ fun main() {
         relayServer.stop(0)
         relayPool.shutdownNow()
     }
+
+    runDirectTests()
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

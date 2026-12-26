@@ -437,7 +437,7 @@ internal fun QueueRow(task: DownloadTask, vm: MainViewModel, wifiWaiting: Boolea
         Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    task.title.ifBlank { task.url },
+                    task.title.ifBlank { task.url.substringBefore('?').substringAfterLast('/').ifBlank { "未命名文件" } },
                     modifier = Modifier.weight(1f),
                     color = p.text,
                     fontFamily = LedgerMono,
@@ -456,6 +456,10 @@ internal fun QueueRow(task: DownloadTask, vm: MainViewModel, wifiWaiting: Boolea
                     color = if (waitingWifi || task.status == "paused") p.blue else p.muted,
                     fontSize = 10.sp,
                 )
+            }
+            if (task.kind == KIND_DIRECT) {
+                Spacer(Modifier.height(2.dp))
+                Text("HTTP(S) 直链 · 只连源站", color = p.muted, fontSize = 9.sp)
             }
             if (total != null || task.progressBytes > 0) {
                 Spacer(Modifier.height(3.dp))
@@ -641,7 +645,7 @@ internal fun WifiOnlySection(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            "单节点多连接 Range 分块数，默认 4；只影响之后新开始或继续的下载，节点不支持 Range 时自动回退单流。",
+            "单节点或源站的多连接 Range 分块数，默认 4（直链最多 4）；只影响之后新开始或继续的下载，不支持 Range 时自动回退单流。",
             color = p.muted,
             fontSize = 10.sp,
             lineHeight = 14.sp,

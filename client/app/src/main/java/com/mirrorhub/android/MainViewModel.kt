@@ -82,6 +82,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal var queueRunning = false
     internal var probeCache: Map<String, ProbeResult> = emptyMap()
     @Volatile internal var searchSeq = 0
+    @Volatile internal var directProbeSeq = 0L
 
     internal val store by lazy { MirrorStore(getApplication<Application>()) }
     internal val tagDateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -992,11 +993,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (id <= 0L || url.isBlank()) continue
                     val status = o.optString("status")
                     if (status !in setOf("queued", "running", "paused")) continue
+                    val kind = o.optString("kind").ifBlank {
+                        if (runCatching { GitHubUrl.parse(url).kind }.getOrNull() == GitHubUrl.Kind.DIRECT) KIND_DIRECT
+                        else KIND_GITHUB
+                    }
                     add(
                         DownloadTask(
                             id = id,
                             url = url,
                             title = o.optString("title").ifBlank { DownloadFiles.sanitize(url.substringAfterLast('/')) },
+                            kind = kind,
                             expectedSha256 = o.optString("expectedSha256").ifBlank { null },
                             status = status,
                             progressBytes = o.optLong("progressBytes", 0L).coerceAtLeast(0L),
@@ -1058,6 +1064,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 put("id", t.id)
                 put("url", t.url)
                 put("title", t.title)
+                put("kind", t.kind)
                 put("expectedSha256", t.expectedSha256 ?: "")
                 put("expectedBytes", t.expectedBytes ?: -1L)
                 put("status", t.status)

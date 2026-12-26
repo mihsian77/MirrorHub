@@ -22,8 +22,10 @@ MirrorHub 的下载客户端。要解决的问题很具体：国内网络下拉 
 - 文件页顶部可切换并发连接数（2 / 4 / 8，默认 4）与仅 Wi‑Fi 下载；文件列表支持多选删除（删除前确认），只删应用内下载目录副本，已导出副本不动
 - 诊断摘要只在本机生成，不写日志也不上传；复制前会去掉链接、token/授权头、凭据形态字符串和本地绝对路径，只保留版本、系统、节点/刷新状态、队列与失败原因等排查信息
 - 下载前台通知支持暂停、取消，完成后发可点击的完成通知
-- 链接识别覆盖 raw、Release 资产、`releases/latest` 与 `releases/tag/{tag}`（打开仓库版本表）、`archive/...` 与 `codeload.github.com` 源码包；`blob` 地址转成 raw 拉取；查询串和锚点不参与解析，也不交给镜像节点
-- 支持从系统分享文本里接收 GitHub 链接，直接进入下载或打开仓库/版本列表
+- 链接识别覆盖 raw、Release 资产、`releases/latest` 与 `releases/tag/{tag}`（打开仓库版本表）、`archive/...` 与 `codeload.github.com` 源码包；`blob` 地址转成 raw 拉取；GitHub 地址的查询串和锚点不参与解析，也不交给镜像节点
+- 支持公开 HTTP(S) 直链：粘贴后只连源站，不走镜像节点、不带 GitHub Token；先 `HEAD` 探测大小与续传能力，失败回退 `Range: bytes=0-0`；网页响应直接拒绝，非 HTTP(S) 协议（magnet / ed2k / thunder / ftp 等）给出明确提示
+- 直链下载支持单流与最多 4 连接分片（文件不小于 1 MB 且服务器明确支持 Range）、暂停 / 继续 / 取消、ETag 与总长变化重下；不支持 Range 的服务器允许暂停但继续时从头下载，并在开始前说明。重定向最多 5 跳，拒绝跳向本机、局域网、链路本地等地址；识别卡片、队列、文件页和下载凭证只显示 host 与文件名，不显示 query（首页输入框保留用户粘贴的原文，方便修改）
+- 支持从系统分享文本里接收 GitHub 链接或 HTTP(S) 直链，直接进入下载或打开仓库/版本列表
 - 文件页支持按名字搜索、按分类筛选、按时间 / 名称 / 大小排序；文件可交给其他应用打开、分享或另存，SHA-256 摘要可展开复制，下载凭证可查看、复制和分享；支持多选删除
 - 已安装 Obtainium 或 AppManager 时显示对应的外部衔接入口；APK 可用系统安装器打开，安装确认仍由系统弹窗完成，不做静默安装
 - 收藏区分新 tag 与新 Release，显示上次检查时间和已知基线
@@ -71,13 +73,13 @@ APK 在 `client/app/build/outputs/apk/debug/`。本地没装 SDK 时，直接看
 ## 用法
 
 ```
-java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt link <github-url> [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt link <url> [--json]
 java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt probe --bootstrap client/assets/bootstrap.json [--json]
-java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt download <github-url> -o out.bin --bootstrap client/assets/bootstrap.json [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
+java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt download <url> -o out.bin --bootstrap client/assets/bootstrap.json [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
 java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainKt verify receipt.json [--file out.bin] [--json]
 ```
 
-`bootstrap.json` 默认读当前目录，也可以用 `--bootstrap` 指定路径。`--json` 输出机器可读结果；`download --receipt` 会落一份包含 URL、节点路线、大小和 SHA-256 的凭证，`verify` 重新计算本地文件摘要并给出 `ok` / `reason`。
+`bootstrap.json` 默认读当前目录，也可以用 `--bootstrap` 指定路径；非 GitHub 的 HTTP(S) 直链直接连源站，不需要 bootstrap；直链分片最多 4 连接，`--connections` 超过 4 时按 4 执行。`--json` 输出机器可读结果；`download --receipt` 会落一份包含来源、节点路线、大小和 SHA-256 的凭证（直链凭证只写 host 和文件名，不带 query），`verify` 重新计算本地文件摘要并给出 `ok` / `reason`。
 
 ## 数据从哪来
 
@@ -88,7 +90,7 @@ java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainK
 - 设置页在首页标题下方进入，分「关于与隐私」和「数据与诊断」两页；设置页本身叠在首页上，不占底栏。
 - 不建账号、不做统计、不上传使用数据；设置与记录只存应用私有目录，Manifest 关闭了系统备份。
 - GitHub token 只用于 GitHub API，由 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。
-- 测速与下载会连接镜像节点和 GitHub；在线翻译只发送用户点开的那段文本（最多 2000 字符）到 MyMemory / Google 翻译。
+- 测速与下载会连接镜像节点和 GitHub；HTTP(S) 直链只连接用户粘贴的源站，不会交给镜像节点，也不会带 GitHub token。直链识别卡片、队列、文件页、下载凭证和诊断摘要只显示 host 与文件名，不显示 query；首页输入框保留用户粘贴的原文。带签名的完整链接只保存在本机队列与历史记录里，用于续传和重试。在线翻译只发送用户点开的那段文本（最多 2000 字符）到 MyMemory / Google 翻译。
 - 系统分享进来的文本只在本地解析，不整段上传；私有仓库当前不展示、不收藏、不下载。
 - 本机数据清理入口只清缓存和失败记录；下载目录的孤立片段清理前有二次确认，只删未被队列引用的临时片段。
 - 诊断摘要可以复制给排查人员，但只在本机生成，不自动上报；链接、token、授权头和本地绝对路径都已脱敏。

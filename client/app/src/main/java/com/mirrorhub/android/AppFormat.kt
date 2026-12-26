@@ -69,6 +69,8 @@ internal fun kindLabel(kind: GitHubUrl.Kind): String = when (kind) {
     GitHubUrl.Kind.BLOB -> "blob 文件"
     GitHubUrl.Kind.REPO -> "仓库地址"
     GitHubUrl.Kind.AUTHOR -> "用户/组织主页"
+    GitHubUrl.Kind.DIRECT -> "HTTP(S) 直链"
+    GitHubUrl.Kind.UNSUPPORTED -> "暂不支持的链接"
     GitHubUrl.Kind.UNKNOWN -> "未识别"
 }
 

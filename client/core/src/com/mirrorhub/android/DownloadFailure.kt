@@ -6,8 +6,11 @@ package com.mirrorhub.android
  */
 object DownloadFailure {
 
-    /** 直连兜底在下载路线里的固定节点 id，界面和凭证共用这一份 */
+    /** GitHub 直连兜底在下载路线里的固定节点 id */
     const val DIRECT_NODE_ID = "direct"
+
+    /** 非 GitHub 直链直连源站的固定节点 id */
+    const val SOURCE_DIRECT_NODE_ID = "source_direct"
 
     private val EXCEPTION = Regex("^([A-Za-z]*Exception)\\s*(.*)$")
 
@@ -19,14 +22,18 @@ object DownloadFailure {
         return where + reason
     }
 
-    /** 节点 id 的展示名：直连兜底用固定 id，显示成「直连 GitHub」。 */
+    /** 节点 id 的展示名：GitHub 直连兜底与直链源站分开显示。 */
     fun nodeDisplayName(nodeId: String?): String = when {
         nodeId.isNullOrBlank() -> "直连"
         nodeId == DIRECT_NODE_ID -> "直连 GitHub"
+        nodeId == SOURCE_DIRECT_NODE_ID -> "直连源站"
         else -> nodeId
     }
 
-    fun isDirectNode(nodeId: String?): Boolean = nodeId == DIRECT_NODE_ID
+    fun isDirectNode(nodeId: String?): Boolean =
+        nodeId == DIRECT_NODE_ID || nodeId == SOURCE_DIRECT_NODE_ID
+
+    fun isSourceDirect(nodeId: String?): Boolean = nodeId == SOURCE_DIRECT_NODE_ID
 
     /** 下载路线用：保留节点名，把错误翻译成人话。 */
     fun routeLabel(error: String): String {
@@ -56,12 +63,15 @@ object DownloadFailure {
     /** 把一条「节点id: 异常 消息」翻成人话，不带「试了 N 个节点」前缀 */
     private fun reasonOf(error: String): String {
         val raw = error
+        val node = if (raw.contains(": ")) raw.substringBefore(": ").trim() else ""
         val tail = if (raw.contains(": ")) raw.substringAfter(": ") else raw
         val matched = EXCEPTION.find(tail)
         val cls = matched?.groupValues?.get(1).orEmpty()
         val rest = (matched?.groupValues?.get(2) ?: tail).trim()
 
+        val directContext = node == SOURCE_DIRECT_NODE_ID || node.isEmpty()
         val reason = when {
+            directContext && DirectFailure.isCode(rest) -> DirectFailure.message(rest)
             rest.startsWith("HTTP 404") -> "镜像上没有这个文件（404）"
             rest.startsWith("HTTP 401") || rest.startsWith("HTTP 403") -> "节点拒绝访问（${code(rest)}），多半不代理这个地址"
             rest.startsWith("HTTP 429") -> "节点限流（429），过一会儿再试"

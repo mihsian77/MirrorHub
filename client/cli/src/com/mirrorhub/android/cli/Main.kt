@@ -4,6 +4,8 @@ import com.mirrorhub.android.Bootstrap
 import com.mirrorhub.android.BootstrapLoader
 import com.mirrorhub.android.CONTRACT_SCHEMA_VERSION
 import com.mirrorhub.android.Candidate
+import com.mirrorhub.android.DirectDownloader
+import com.mirrorhub.android.DirectLink
 import com.mirrorhub.android.DownloadFailure
 import com.mirrorhub.android.DownloadFiles
 import com.mirrorhub.android.DownloadReceipt
@@ -32,9 +34,9 @@ private fun usage() {
         mirrorhub $VERSION
 
         用法:
-          mirrorhub link <github-url> [--bootstrap bootstrap.json] [--json]
+          mirrorhub link <url> [--bootstrap bootstrap.json] [--json]
           mirrorhub probe [--bootstrap bootstrap.json] [--timeout 6000] [--json]
-          mirrorhub download <github-url> -o <file> [--bootstrap bootstrap.json]
+          mirrorhub download <url> -o <file> [--bootstrap bootstrap.json]
                              [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
           mirrorhub verify <receipt.json> [--file <path>] [--json]
 
@@ -84,8 +86,28 @@ private fun cmdLink(args: List<String>) {
     val asJson = "--json" in args
     val url = positional(args, setOf("--bootstrap")).firstOrNull()
     if (url == null) {
-        System.err.println("缺少 GitHub 地址")
+        System.err.println("缺少链接")
         exitProcess(2)
+    }
+    val target = GitHubUrl.parse(url)
+    if (target.kind == GitHubUrl.Kind.UNSUPPORTED) {
+        System.err.println("暂只支持 HTTP(S) 直链，不支持 ${target.owner} 链接")
+        exitProcess(2)
+    }
+    if (target.kind == GitHubUrl.Kind.DIRECT) {
+        val shown = DirectLink.receiptUrl(target.original)
+        if (asJson) {
+            println(buildJsonObject {
+                put("command", "link")
+                put("schema_version", CONTRACT_SCHEMA_VERSION)
+                put("url", shown)
+                put("capability", "direct")
+                putJsonArray("links") { }
+            }.toString())
+        } else {
+            println("direct\tdirect\t$shown")
+        }
+        return
     }
     val bootstrap = loadBootstrap(argValue(args, "--bootstrap"))
     val nodes = candidatesOf(bootstrap)
@@ -93,7 +115,6 @@ private fun cmdLink(args: List<String>) {
         System.err.println("没有可用的 bootstrap 节点，检查 --bootstrap 路径")
         exitProcess(2)
     }
-    val target = GitHubUrl.parse(url)
     val capability = LinkBuilder.capabilityFor(target)
     val links = nodes.map { node -> node to LinkBuilder.build(node.url, node.urlTemplate, target) }
     if (asJson) {
@@ -162,12 +183,18 @@ private fun cmdDownload(args: List<String>) {
     val url = positional(args, setOf("--bootstrap", "-o", "--connections", "--sha256", "--receipt")).firstOrNull()
     val out = argValue(args, "-o") ?: "download.bin"
     if (url == null) {
-        System.err.println("缺少 GitHub 地址")
+        System.err.println("缺少链接")
         exitProcess(2)
     }
+    val target = GitHubUrl.parse(url)
+    if (target.kind == GitHubUrl.Kind.UNSUPPORTED) {
+        System.err.println("暂只支持 HTTP(S) 直链，不支持 ${target.owner} 链接")
+        exitProcess(2)
+    }
+    val isDirect = target.kind == GitHubUrl.Kind.DIRECT
     val bootstrap = loadBootstrap(argValue(args, "--bootstrap"))
     val nodes = candidatesOf(bootstrap)
-    if (nodes.isEmpty()) {
+    if (!isDirect && nodes.isEmpty()) {
         System.err.println("没有可用的 bootstrap 节点，检查 --bootstrap 路径")
         exitProcess(2)
     }
@@ -180,19 +207,28 @@ private fun cmdDownload(args: List<String>) {
     }
     val receiptPath = argValue(args, "--receipt")
 
-    val target = GitHubUrl.parse(url)
     val started = System.nanoTime()
-    val result = Downloader.download(
-        target, nodes, File(out),
-        expectedSha256 = expected,
-        connections = connections,
-        directUrl = target.original,
-        onProgress = if (asJson) null else { bytes, total ->
-            val mb = bytes / 1024.0 / 1024.0
-            val tail = total?.let { " / %.1f MB".format(it / 1024.0 / 1024.0) } ?: ""
-            print("\r%.1f MB$tail".format(mb))
-        },
-    )
+    val progress: ((Long, Long?) -> Unit)? = if (asJson) null else { bytes, total ->
+        val mb = bytes / 1024.0 / 1024.0
+        val tail = total?.let { " / %.1f MB".format(it / 1024.0 / 1024.0) } ?: ""
+        print("\r%.1f MB$tail".format(mb))
+    }
+    val result = if (isDirect) {
+        DirectDownloader.download(
+            target.original, File(out),
+            expectedSha256 = expected,
+            connections = connections,
+            onProgress = progress,
+        )
+    } else {
+        Downloader.download(
+            target, nodes, File(out),
+            expectedSha256 = expected,
+            connections = connections,
+            directUrl = target.original,
+            onProgress = progress,
+        )
+    }
     if (result.ok) DownloadFiles.metaFile(result.file).delete()
     if (!asJson) println()
     val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
@@ -202,7 +238,7 @@ private fun cmdDownload(args: List<String>) {
         val receipt = DownloadReceipt(
             schemaVersion = CONTRACT_SCHEMA_VERSION,
             title = result.file.name,
-            url = url,
+            url = if (isDirect) DirectLink.receiptUrl(url) else url,
             localPath = result.file.absolutePath,
             bytes = result.bytes,
             nodeId = result.nodeId,
@@ -229,13 +265,21 @@ private fun cmdDownload(args: List<String>) {
             put("nodes_tried", result.nodesTried)
             putJsonArray("route") { result.errors.forEach { add(JsonPrimitive(it)) } }
             putNullable("error", result.error)
-            put("message", if (result.ok) "完成" else DownloadFailure.summary(result.errors, result.nodesTried, result.error))
+            put(
+                "message",
+                when {
+                    result.ok -> "完成"
+                    isDirect -> "源站直连失败：" + DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                    else -> DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+                },
+            )
             put("elapsed_ms", elapsedMs)
             putNullable("receipt", receiptFile?.absolutePath)
         }.toString())
     } else {
         if (!result.ok) {
-            System.err.println("下载失败: ${result.error}")
+            val reason = DownloadFailure.summary(result.errors, result.nodesTried, result.error)
+            System.err.println(if (isDirect) "下载失败: 源站直连失败：$reason" else "下载失败: ${result.error}")
             exitProcess(1)
         }
         val seconds = elapsedMs / 1000.0

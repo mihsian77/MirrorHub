@@ -83,11 +83,24 @@ data class RefreshStatus(
     val error: String? = null,
 )
 
+internal const val KIND_GITHUB = "github"
+internal const val KIND_DIRECT = "direct"
+
+/** 直链预览探测状态：URL 只用于判断是否对应当前输入，界面只显示 host/文件名/大小/续传。 */
+data class DirectPreview(
+    val url: String = "",
+    val loading: Boolean = false,
+    val probe: DirectProbe? = null,
+    val errorCode: String? = null,
+)
+
 /** 下载队列里的一项：只留排队、进行中、暂停的任务，完成和失败进历史记录。 */
 data class DownloadTask(
     val id: Long,
     val url: String,
     val title: String,
+    /** github / direct；旧队列没有该字段时按 URL 解析补 */
+    val kind: String = KIND_GITHUB,
     /** Release 资产的发布摘要；普通链接为 null */
     val expectedSha256: String? = null,
     /** queued / running / paused */
@@ -164,10 +177,12 @@ fun HistoryRow.receiptText(): String {
         appendLine("文件：$title")
         appendLine("大小：$bytes 字节")
         val shownNode = DownloadFailure.nodeDisplayName(nodeId)
-        appendLine("来源：$url")
+        val direct = runCatching { GitHubUrl.parse(url).kind }.getOrNull() == GitHubUrl.Kind.DIRECT
+        val source = if (direct) DirectLink.displaySource(url) else url
+        appendLine("来源：$source")
         if (route.isEmpty()) {
             appendLine("节点：$shownNode")
-            appendLine("下载路线：$shownNode（首次命中）")
+            appendLine(if (direct) "下载路线：$shownNode" else "下载路线：$shownNode（首次命中）")
         } else {
             appendLine("节点：$shownNode")
             appendLine("下载路线：")
@@ -178,7 +193,7 @@ fun HistoryRow.receiptText(): String {
         }
         appendLine("完成时间：$time")
         appendLine("SHA-256：${sha256 ?: "未计算"}")
-        appendLine("发布摘要：${digestStatus()}")
+        appendLine("发布摘要：" + if (direct) "无（源站直链）" else digestStatus())
         expectedSha256?.takeIf { !sha256.isNullOrBlank() }?.let { appendLine("GitHub 摘要：$it") }
         append("本地路径：$file")
     }
@@ -239,6 +254,10 @@ data class RepoView(
 data class UiState(
     val tab: Int = TAB_HOME,
     val input: String = "",
+    /** 非 GitHub HTTP(S) 直链的探测预览 */
+    val directPreview: DirectPreview = DirectPreview(),
+    /** 点开始下载后正在探测源站，避免重复点击 */
+    val directPreparing: Boolean = false,
     val nodes: List<NodeRow> = emptyList(),
     val poolTotal: Int = 0,
     val dataUpdatedAt: Long? = null,
