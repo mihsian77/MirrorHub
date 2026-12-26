@@ -474,19 +474,19 @@ object GitHubApi {
         return parseRepoInfo(el, "$owner/$repo")
     }
 
-    /** 仓库 README 原文（GitHub API 返回 base64 content），截到 maxChars 减少页面负担。 */
+    /** 仓库 README 原文（GitHub API 返回 base64 content），默认保留到 20 万字符供原生渲染。 */
     fun readme(
         owner: String,
         repo: String,
         endpoints: List<ApiEndpoint> = emptyList(),
         token: String? = null,
-        maxChars: Int = 6000,
+        maxChars: Int = 200_000,
     ): String? {
         val el = fetch("repos/${enc(owner)}/${enc(repo)}/readme", endpoints, token) ?: return null
         return parseReadme(el, maxChars)
     }
 
-    fun parseReadme(el: JsonElement, maxChars: Int = 6000): String? {
+    fun parseReadme(el: JsonElement, maxChars: Int = 200_000): String? {
         val o = runCatching { el.jsonObject }.getOrNull() ?: return null
         if (o["encoding"]?.jsonPrimitive?.contentOrNull != "base64") return null
         val raw = o["content"]?.jsonPrimitive?.contentOrNull ?: return null

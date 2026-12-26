@@ -163,7 +163,9 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                         SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
-                        SettingsNote("应用更新从独立服务入口读取发布信息；仓库 README 与 Token 校验通过 GitHub API 获取；只在你点「翻译」时发送对应公开文字。")
+                        SettingsNote("仓库 README 通过 GitHub API 获取后在本地原生解析渲染，不加载 WebView，不执行其中的脚本；外部链接交给系统浏览器。")
+                        SettingsNote("README 图片/徽章按图片地址从所在域名或加速节点加载，不携带 GitHub Token；远端图片会看到你的网络出口 IP。图片缓存在应用 cache 目录，可由系统清理。")
+                        SettingsNote("应用更新从独立服务入口读取发布信息；Token 校验通过 GitHub API 获取。")
                         SettingsNote("私有仓库当前不展示、不收藏、不下载；仅 Wi-Fi 模式切到移动网络会暂停当前任务，连回 Wi-Fi 自动继续。")
                     }
                 }
@@ -173,6 +175,7 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                     LedgerCard {
                         SettingsNote("Kotlin、kotlinx.coroutines、kotlinx.serialization — Apache-2.0")
                         SettingsNote("AndroidX Core、Activity Compose、Lifecycle、Compose UI / Material3 — Apache-2.0")
+                        SettingsNote("AndroidSVG — Apache-2.0")
                         SettingsNote("MirrorHub 自身代码与内置节点数据 — MIT License。各组件的版权与许可见其发布仓库。")
                     }
                 }

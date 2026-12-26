@@ -1930,6 +1930,7 @@ fun main() {
         relayPool.shutdownNow()
     }
 
+    runMarkdownTests()
     runDirectTests()
 
     println("$passed passed, $failed failed")

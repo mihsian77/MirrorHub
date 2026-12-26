@@ -240,7 +240,7 @@ data class RepoView(
     val error: String? = null,
     /** 命中了私有仓库：不展示元信息、版本和下载入口。 */
     val privateBlocked: Boolean = false,
-    /** README 摘要，按需在仓库页显示；null 表示没有或没拉到 */
+    /** README 原文（Markdown），按需拉取后在仓库页原生渲染；null 表示没有或没拉到 */
     val readme: String? = null,
     val loadingMore: Boolean = false,
     val releaseNextPage: Int = 1,
