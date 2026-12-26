@@ -66,5 +66,43 @@ assert.equal(limited.status, 429);
 assert.equal(limited.data.error, "rate_limited");
 assert.equal(calls, 5);
 
+// 共享项目路由：适配层把 FEEDBACK_PROJECTS 声明的 token 环境变量传给 worker
+process.env.FEEDBACK_PROJECTS = JSON.stringify({
+  emubox: {
+    repo: "mihsian77/Emubox",
+    token_env: "GITHUB_TOKEN_EMUBOX",
+    app_name: "EmuBox",
+    kinds: { bug: "[反馈]", suggestion: "[建议]" },
+  },
+});
+process.env.GITHUB_TOKEN_EMUBOX = "token-emubox";
+const sharedSeen = [];
+globalThis.fetch = async (url, init) => {
+  sharedSeen.push({ url, init });
+  return new Response("{}", { status: 201 });
+};
+res = await handler(new Request(endpoint, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "x-nf-client-connection-ip": "203.0.113.120" },
+  body: JSON.stringify({
+    project: "emubox", kind: "suggestion", title: "共享站点测试", body: "无需单独部署站点",
+    app_version: "1.0.0", app_version_code: 1, android_api: 34,
+  }),
+}));
+assert.equal(res.status, 200);
+assert.equal(sharedSeen.length, 1);
+assert.equal(sharedSeen[0].url, "https://api.github.com/repos/mihsian77/Emubox/issues");
+assert.equal(sharedSeen[0].init.headers.Authorization, "Bearer token-emubox");
+res = await handler(new Request(endpoint, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "x-nf-client-connection-ip": "203.0.113.121" },
+  body: JSON.stringify({ project: "unknown", kind: "bug", title: "标题", body: "正文内容足够长" }),
+}));
+assert.equal(res.status, 400);
+assert.equal((await res.json()).error, "invalid_project");
+assert.equal(sharedSeen.length, 1);
+
+delete process.env.FEEDBACK_PROJECTS;
+delete process.env.GITHUB_TOKEN_EMUBOX;
 globalThis.fetch = originalFetch;
 console.log("feedback relay netlify tests passed");

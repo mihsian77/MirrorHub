@@ -1,5 +1,6 @@
-// MirrorHub 匿名反馈中继：Netlify Functions 入口，复用 worker.js 的校验和 GitHub 提交逻辑。
-// 需要在 Netlify 站点环境变量中配置 GITHUB_TOKEN（仅 Issues 写权限）；不记录请求来源。
+// 匿名反馈中继：Netlify Functions 入口，复用 worker.js 的校验、项目路由和 GitHub 提交逻辑。
+// MirrorHub 使用 GITHUB_TOKEN；其他项目在 FEEDBACK_PROJECTS 中配置各自的 token 环境变量，均只保留 Issues 写权限。
+// 不记录请求来源。
 
 import worker from "../../worker.js";
 
@@ -23,9 +24,32 @@ export default async function handler(request) {
     APP_NAME: process.env.APP_NAME || "",
     SOURCE_LABEL: process.env.SOURCE_LABEL || "",
     FEEDBACK_KINDS: process.env.FEEDBACK_KINDS || "",
+    FEEDBACK_PROJECTS: process.env.FEEDBACK_PROJECTS || "",
     FEEDBACK_RATE_LIMITER: localLimiter,
   };
+  for (const name of projectTokenEnvNames(env.FEEDBACK_PROJECTS)) {
+    env[name] = process.env[name] || "";
+  }
   return worker.fetch(new Request(request, { headers }), env);
+}
+
+/** 只复制 FEEDBACK_PROJECTS 声明的 token 环境变量，不把平台上的其他环境变量带进 worker。 */
+export function projectTokenEnvNames(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const names = new Set();
+  for (const cfg of Object.values(parsed)) {
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) continue;
+    const name = typeof cfg.token_env === "string" ? cfg.token_env.trim() : "";
+    if (/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) names.add(name);
+  }
+  return [...names];
 }
 
 /** 单实例内存限流；Netlify 多实例下是尽力而为，不能替代平台侧限流或 GitHub 凭据最小权限。 */

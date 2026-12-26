@@ -10,23 +10,67 @@ GitHub 新建 Issue 必须带认证。把带 `issues: write` 权限的 token 放
 
 ## 复用到其他项目
 
-中继代码不绑定 MirrorHub 的文案和仓库，复制到其他项目时只需要改部署环境变量，不需要改 `worker.js`：
+中继支持两种模式：
+
+- **共享中继（推荐，多个项目共用同一域名）**：只部署一个 Netlify 站点，通过 `FEEDBACK_PROJECTS` 配置项目白名单；客户端请求带 `project` 标识，服务端按项目选择仓库、token、标签和文案。其他项目只需要实现客户端协议，不再单独部署站点或登录平台。
+- **独立站点（强隔离备选）**：复制 `services/feedback-relay/worker.js`、`netlify/functions/feedback.mjs`、`netlify.toml` 与 `public/` 目录，创建独立 Netlify 站点，用旧版单仓库变量配置。适合需要单独域名或独立故障域的项目。
+
+### 共享中继配置
+
+MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `project` 的请求，继续读取以下原有环境变量：
 
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `GITHUB_REPO` | `mihsian77/MirrorHub` | 接收 Issue 的仓库，必须是 `owner/repo`；其他项目必须改成自己的仓库 |
-| `GITHUB_TOKEN` | 无 | 仅对目标仓库有 `Issues: Read and write` 权限的 fine-grained token，不能复用其他项目的 token |
+| `GITHUB_REPO` | `mihsian77/MirrorHub` | 默认项目 `mirrorhub` 的接收仓库，必须是 `owner/repo` |
+| `GITHUB_TOKEN` | 无 | 仅对默认仓库有 `Issues: Read and write` 权限的 fine-grained token |
 | `ISSUE_LABELS` | 空 | 可选，最多 3 个逗号分隔的标签 |
-| `APP_NAME` | `MirrorHub` | 写入 Issue 客户端信息行的产品名，也用于默认来源文案 |
+| `APP_NAME` | `MirrorHub` | 写入 Issue 客户端信息行的产品名 |
 | `SOURCE_LABEL` | `<APP_NAME> 应用内匿名提交` | Issue 中「来源」一节的文字 |
 | `FEEDBACK_KINDS` | `bug:[反馈],node:[新节点]` | 逗号分隔的 `kind:标题前缀` 列表；请求里的 `kind` 必须命中已配置的 key；`node` key 额外要求合法 `node_url` |
 
-复用步骤：
+其他项目配置在 `FEEDBACK_PROJECTS`（JSON 对象，键为小写项目标识，不能使用保留的 `mirrorhub`）：
 
-1. 在目标项目复制 `services/feedback-relay/worker.js`、`netlify/functions/feedback.mjs`、`netlify.toml` 与 `public/` 目录，创建独立 Netlify 站点。
-2. 为目标仓库创建自己的 fine-grained token，在站点环境变量配置 `GITHUB_TOKEN` 和 `GITHUB_REPO`；按产品改 `APP_NAME`、`SOURCE_LABEL`、`FEEDBACK_KINDS`。不要把任何 token 写进客户端或仓库。
-3. 客户端按下方「接口契约」提交 `kind`、`title`、`body` 和版本信息；如果目标项目需要额外字段，在 `validate` 中加白名单并在 Issue 正文模板中追加，不要把原始 JSON 直接拼进正文。
-4. 部署后先用空表单和真实测试各提交一次，确认返回 `{"ok":true}` 且 Issue 出现在目标仓库；不同项目不要共用同一个中继地址和仓库，避免反馈串仓。
+```json
+{
+  "emubox": {
+    "repo": "owner/Emubox",
+    "token_env": "GITHUB_TOKEN_EMUBOX",
+    "app_name": "EmuBox",
+    "source_label": "EmuBox 应用内匿名提交",
+    "kinds": {
+      "bug": "[反馈]",
+      "suggestion": "[建议]"
+    },
+    "labels": ["feedback"],
+    "kind_labels": {
+      "bug": "bug",
+      "suggestion": "enhancement"
+    }
+  }
+}
+```
+
+字段说明：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `repo` | 是 | 接收 Issue 的仓库 `owner/repo`，只能是服务端白名单内的仓库 |
+| `token_env` | 是 | 保存该仓库 fine-grained token 的环境变量名（大写字母、数字、下划线），不能与 MirrorHub 或其他项目共用 |
+| `app_name` | 否 | 客户端信息行的产品名，默认使用项目标识 |
+| `source_label` | 否 | Issue「来源」文字，默认 `<app_name> 应用内匿名提交` |
+| `kinds` | 否 | `kind: 标题前缀` 对象或 `kind:前缀` 逗号字符串；默认 `bug:[反馈],node:[新节点]`；请求 `kind` 必须命中 |
+| `labels` | 否 | 字符串或数组，所有类型共用的 Issue 标签，最多 3 个 |
+| `kind_labels` | 否 | 按 `kind` 映射标签的对象，值为字符串或数组；与 `labels` 合并去重后最多 3 个 |
+
+部署时在站点环境变量中配置 `FEEDBACK_PROJECTS`，并为每个 `token_env` 配置对应的 fine-grained token（只给目标仓库 `Issues: Read and write`，私有仓库同样适用）。不要把任何 token 写进客户端、仓库或构建产物。
+
+### 项目接入步骤
+
+1. 由中继管理员把项目标识、仓库、允许的 `kind` 和 `token_env` 加入共享站点的 `FEEDBACK_PROJECTS`，配置对应 token 并重新部署。
+2. 客户端按下方「接口契约」提交 `project`、`kind`、`title`、`body` 和版本信息；`project` 必须是白名单内的标识。项目特有的渠道变体、游戏名等字段由客户端整理进 `body`，不要把原始 JSON 直接拼进正文。
+3. 客户端保留复制/系统分享兜底；中继地址和签名配置仍按各项目的 `feedback.json` / `feedback.sig` 管理，或直接内置在客户端，但不要内置 token。
+4. 项目登记后用一条测试反馈确认返回 `{"ok":true}` 且 Issue 出现在对应仓库；不同项目不能把 `project` 写成同一个值，也不能把其他项目的反馈发到 MirrorHub 仓库。
+5. 独立部署时只需要改部署环境变量：`GITHUB_REPO`、`GITHUB_TOKEN`、`ISSUE_LABELS`、`APP_NAME`、`SOURCE_LABEL`、`FEEDBACK_KINDS`，不需要改 `worker.js`。
 
 ## 部署 Netlify Function（国内直连）
 
@@ -46,6 +90,7 @@ Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker
    也可以通过 `NETLIFY_AUTH_TOKEN` 环境变量提供个人访问令牌。
 4. 新创建的站点可能默认启用 Edge Access / 访客登录保护，匿名请求会返回 `401 Login Redirect`。在站点的访问控制里关闭访客登录保护，或调用 API 将站点 `sso_login` 设为 `false`；然后确认 `GET https://<站点域名>/v1/feedback` 返回 `405` JSON（不是 `401`）。
 5. 把 `https://<站点域名>` 填进根目录 `feedback.json` 的 `relay_urls`。客户端从中性服务 `/v1/config/feedback.json` 拉取配置与签名，再按数组顺序尝试中继；`PoolRefresh.fetchUrls` 不再把中性服务地址拼到只认 GitHub URL 的镜像节点后面。
+6. 共享中继还需要配置 `FEEDBACK_PROJECTS` 与各项目 `token_env` 对应环境变量；只配置了 `GITHUB_TOKEN` 时其他项目会因缺少项目级 token 返回 `503 relay_not_configured`，不会回退使用 MirrorHub token。
 
 Netlify 函数内置按 IP 的单实例内存限流（5 次 / 60 秒），多实例运行时只是尽力而为，不能替代平台侧限流或最小权限 GitHub token；高滥用风险时在 Netlify 侧补充限流规则。Netlify 适配层的本地单测：
 
@@ -135,6 +180,7 @@ node services/feedback-relay/test-netlify.mjs
 
 ```json
 {
+  "project": "mirrorhub",
   "kind": "bug",
   "title": "[反馈] 标题",
   "body": "切换 Wi-Fi 后任务没有继续",
@@ -151,12 +197,16 @@ node services/feedback-relay/test-netlify.mjs
 
 响应：
 
-- 成功 `200`：`{"ok":true}`（不返回 Issue 地址）
-- 校验失败 `400`：`{"ok":false,"error":"..."}`
-- 限流 `429`：`{"ok":false,"error":"rate_limited"}`（Worker Rate Limiting 绑定）或 `{"ok":false,"error":"upstream_rate_limited"}`（GitHub 上游限流）
-- 未配置 token `503`：`{"ok":false,"error":"relay_not_configured"}`
+`project` 可选但新项目必须显式传入；省略时按 `mirrorhub` 处理以兼容旧客户端。非白名单、非法格式或大小写归一化后不存在的项目返回 `400 invalid_project`。
 
-服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按它去重。`kind` 默认只允许 `bug` / `node`，部署时可通过 `FEEDBACK_KINDS` 配置允许的 key；`node` key 必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
+响应：
+
+- 成功 `200`：`{"ok":true}`（不返回 Issue 地址）
+- 校验失败 `400`：`{"ok":false,"error":"..."}`（含 `invalid_project`、`invalid_kind`、`title_required` 等）
+- 限流 `429`：`{"ok":false,"error":"rate_limited"}`（Worker Rate Limiting 绑定）或 `{"ok":false,"error":"upstream_rate_limited"}`（GitHub 上游限流）
+- 未配置项目 token 或配置损坏 `503`：`{"ok":false,"error":"relay_not_configured"}`
+
+服务端只接受 `POST`，请求体上限 64 KB；`website` 是蜜罐字段，非空直接拒绝；`request_id` 可选，只接受字母数字和 `._-`，配置 KV 后按 `project + request_id` 去重。`kind` 默认只允许 `bug` / `node`，共享项目可通过 `FEEDBACK_PROJECTS` 的 `kinds` 配置允许的 key；`node` key 必须带合法 https `node_url`。请求体 `body` 只放用户填写的问题描述原文，Issue 的 Markdown 结构（来源、描述、节点地址、联系方式、客户端信息）由 Worker 统一组装；客户端复制和系统分享仍使用本地拼好的完整正文。服务端不会把 GitHub API 的原始错误返回给客户端。反馈配置 `feedback.json` 由健康检查工作流同步生成 Ed25519 分离签名 `feedback.sig`，客户端缺签名或验签失败时不会采用。
 
 ## 中性数据与更新入口
 

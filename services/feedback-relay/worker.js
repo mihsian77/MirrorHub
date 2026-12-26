@@ -1,4 +1,4 @@
-// MirrorHub 匿名反馈中继：校验客户端提交，使用仅 Issues 写权限的 token 创建仓库 Issue。
+// 匿名反馈中继：校验客户端提交，按项目白名单使用对应仓库的 token 创建 Issue。
 // 不记录请求来源，不把 GitHub 原始错误透传给客户端。
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -6,31 +6,188 @@ const MAX_TITLE = 120;
 const MAX_ISSUE_BODY = 6000;
 const MAX_URL = 300;
 const MAX_CONTACT = 120;
+const DEFAULT_PROJECT_ID = "mirrorhub";
+const PROJECT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 function relayConfig(env = {}) {
   const appName = cleanLine(env.APP_NAME, 40) || "MirrorHub";
   const sourceLabel = cleanLine(env.SOURCE_LABEL, 80) || `${appName} 应用内匿名提交`;
+  const kinds = parseKindsString(env.FEEDBACK_KINDS);
+  if (!Object.keys(kinds).length) {
+    kinds.bug = "[反馈]";
+    kinds.node = "[新节点]";
+  }
+  return {
+    id: DEFAULT_PROJECT_ID,
+    appName,
+    sourceLabel,
+    kinds,
+    labels: parseLabels(env.ISSUE_LABELS),
+    kindLabels: {},
+  };
+}
+
+function legacyProject(env = {}) {
+  const config = relayConfig(env);
+  const rawRepo = (env.GITHUB_REPO || "mihsian77/MirrorHub").trim();
+  return {
+    ...config,
+    repo: isValidRepo(rawRepo) ? rawRepo : "",
+    tokenEnv: "GITHUB_TOKEN",
+    legacy: true,
+  };
+}
+
+function loadProjects(env = {}) {
+  const projects = new Map();
+  projects.set(DEFAULT_PROJECT_ID, legacyProject(env));
+  const raw = env.FEEDBACK_PROJECTS;
+  if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) {
+    return { projects, error: null };
+  }
+  let parsed;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { projects, error: "invalid_projects_config" };
+    }
+  } else {
+    parsed = raw;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { projects, error: "invalid_projects_config" };
+  }
+  const seen = new Set();
+  const usedTokenEnvs = new Set(["GITHUB_TOKEN"]);
+  for (const [rawId, cfg] of Object.entries(parsed)) {
+    const id = rawId.trim().toLowerCase();
+    if (!PROJECT_ID_PATTERN.test(id) || id === DEFAULT_PROJECT_ID || seen.has(id)) {
+      return { projects, error: "invalid_projects_config" };
+    }
+    seen.add(id);
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+      return { projects, error: "invalid_projects_config" };
+    }
+    const repo = typeof cfg.repo === "string" ? cfg.repo.trim() : "";
+    if (!isValidRepo(repo)) {
+      return { projects, error: "invalid_projects_config" };
+    }
+    const tokenEnv = typeof cfg.token_env === "string" ? cfg.token_env.trim() : "";
+    if (!ENV_NAME_PATTERN.test(tokenEnv) || usedTokenEnvs.has(tokenEnv)) {
+      return { projects, error: "invalid_projects_config" };
+    }
+    usedTokenEnvs.add(tokenEnv);
+    const appName = cleanLine(cfg.app_name, 40) || id;
+    const sourceLabel = cleanLine(cfg.source_label, 80) || `${appName} 应用内匿名提交`;
+    let kinds;
+    if (cfg.kinds === undefined) {
+      kinds = { bug: "[反馈]", node: "[新节点]" };
+    } else {
+      kinds = parseKinds(cfg.kinds);
+      if (!Object.keys(kinds).length) {
+        return { projects, error: "invalid_projects_config" };
+      }
+    }
+    let labels = [];
+    if (cfg.labels !== undefined) {
+      if (typeof cfg.labels !== "string" && !Array.isArray(cfg.labels)) {
+        return { projects, error: "invalid_projects_config" };
+      }
+      labels = parseLabels(cfg.labels);
+    }
+    const kindLabels = parseKindLabels(cfg.kind_labels);
+    if (kindLabels === null) return { projects, error: "invalid_projects_config" };
+    projects.set(id, {
+      id,
+      repo,
+      tokenEnv,
+      appName,
+      sourceLabel,
+      kinds,
+      labels,
+      kindLabels,
+      legacy: false,
+    });
+  }
+  return { projects, error: null };
+}
+
+function projectIdOf(data) {
+  const raw = data.project;
+  if (raw === undefined || raw === null) return DEFAULT_PROJECT_ID;
+  if (typeof raw !== "string") return null;
+  const id = raw.trim().toLowerCase();
+  if (!id) return DEFAULT_PROJECT_ID;
+  return PROJECT_ID_PATTERN.test(id) ? id : null;
+}
+
+function resolveToken(env, project) {
+  const name = project && project.tokenEnv;
+  if (!name || !ENV_NAME_PATTERN.test(name)) return "";
+  const value = env ? env[name] : "";
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isValidRepo(repo) {
+  if (typeof repo !== "string" || !REPO_PATTERN.test(repo)) return false;
+  const parts = repo.split("/");
+  return parts.length === 2 && parts.every((part) => part && (part !== "." && part !== ".."));
+}
+
+function parseKinds(value) {
+  if (typeof value === "string") return parseKindsString(value);
   const kinds = {};
-  for (const item of String(env.FEEDBACK_KINDS || "").split(",")) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return kinds;
+  for (const [rawKey, rawPrefix] of Object.entries(value)) {
+    const key = rawKey.trim().toLowerCase();
+    const prefix = cleanLine(rawPrefix, 40);
+    if (/^[a-z0-9_-]+$/.test(key) && prefix) kinds[key] = prefix;
+  }
+  return kinds;
+}
+
+function parseKindsString(value) {
+  const kinds = {};
+  if (typeof value !== "string") return kinds;
+  for (const item of value.split(",")) {
     const idx = item.indexOf(":");
     if (idx <= 0) continue;
     const key = item.slice(0, idx).trim().toLowerCase();
     const prefix = cleanLine(item.slice(idx + 1), 40);
     if (/^[a-z0-9_-]+$/.test(key) && prefix) kinds[key] = prefix;
   }
-  if (!Object.keys(kinds).length) {
-    kinds.bug = "[反馈]";
-    kinds.node = "[新节点]";
+  return kinds;
+}
+
+function parseLabels(value) {
+  let items = [];
+  if (typeof value === "string") items = value.split(",");
+  else if (Array.isArray(value)) items = value;
+  return items.map((item) => cleanLine(item, 40)).filter(Boolean).slice(0, 3);
+}
+
+function parseKindLabels(value) {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const result = {};
+  for (const [rawKey, rawLabels] of Object.entries(value)) {
+    const key = rawKey.trim().toLowerCase();
+    if (!/^[a-z0-9_-]+$/.test(key)) return null;
+    if (typeof rawLabels !== "string" && !Array.isArray(rawLabels)) return null;
+    const labels = parseLabels(rawLabels);
+    if (labels.length) result[key] = labels;
   }
-  return { appName, sourceLabel, kinds };
+  return result;
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env = {}) {
     const url = new URL(request.url);
     if (url.pathname !== "/v1/feedback") return json({ ok: false, error: "not_found" }, 404);
     if (request.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405, { Allow: "POST" });
-    if (await rateLimited(request, env)) return json({ ok: false, error: "rate_limited" }, 429);
     const contentType = (request.headers.get("content-type") || "").toLowerCase();
     if (!contentType.startsWith("application/json")) return json({ ok: false, error: "json_required" }, 400);
 
@@ -44,32 +201,34 @@ export default {
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return json({ ok: false, error: "invalid_payload" }, 400);
 
-    const config = relayConfig(env);
-    const checked = validate(data, config);
+    const loaded = loadProjects(env);
+    if (loaded.error) return json({ ok: false, error: "relay_not_configured" }, 503);
+    const projectId = projectIdOf(data);
+    if (!projectId) return json({ ok: false, error: "invalid_project" }, 400);
+    const project = loaded.projects.get(projectId);
+    if (!project) return json({ ok: false, error: "invalid_project" }, 400);
+    if (await rateLimited(request, env, project.id)) return json({ ok: false, error: "rate_limited" }, 429);
+
+    const checked = validate(data, project);
     if (!checked.ok) return json({ ok: false, error: checked.error }, 400);
 
-    const token = env.GITHUB_TOKEN;
-    if (!token) return json({ ok: false, error: "relay_not_configured" }, 503);
-    const repo = (env.GITHUB_REPO || "mihsian77/MirrorHub").trim();
-    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return json({ ok: false, error: "relay_not_configured" }, 503);
+    const token = resolveToken(env, project);
+    if (!token || !project.repo) return json({ ok: false, error: "relay_not_configured" }, 503);
 
-    const labels = (env.ISSUE_LABELS || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 3);
-
-    const prefix = config.kinds[checked.kind] || "";
+    const prefix = project.kinds[checked.kind] || "";
     const issueTitle = prefix && !checked.title.startsWith(prefix) ? `${prefix} ${checked.title}` : checked.title;
     const payload = {
       title: issueTitle.slice(0, 200),
       body: checked.body,
     };
-    if (labels.length) payload.labels = labels;
+    const payloadLabels = [
+      ...new Set([...project.labels, ...(project.kindLabels?.[checked.kind] || [])]),
+    ].slice(0, 3);
+    if (payloadLabels.length) payload.labels = payloadLabels;
 
     // 可选 KV 去重：客户端超时后换下一个中继重试时会带同一个 request_id，避免重复建 Issue
     const kv = env.FEEDBACK_KV;
-    const cacheKey = checked.request_id ? `feedback:${checked.request_id}` : "";
+    const cacheKey = checked.request_id ? `feedback:${project.id}:${checked.request_id}` : "";
     if (kv && cacheKey) {
       try {
         const existing = await kv.get(cacheKey);
@@ -79,7 +238,7 @@ export default {
 
     let upstream;
     try {
-      upstream = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+      upstream = await fetch(`https://api.github.com/repos/${project.repo}/issues`, {
         method: "POST",
         headers: {
           Accept: "application/vnd.github+json",
@@ -109,8 +268,8 @@ export default {
 };
 
 function validate(data, config = relayConfig({})) {
-  const kind = data.kind;
-  if (typeof kind !== "string" || !Object.prototype.hasOwnProperty.call(config.kinds, kind)) {
+  const kind = typeof data.kind === "string" ? data.kind.trim().toLowerCase() : "";
+  if (!kind || !Object.prototype.hasOwnProperty.call(config.kinds, kind)) {
     return { ok: false, error: "invalid_kind" };
   }
   if (typeof data.website === "string" && data.website.trim() !== "") return { ok: false, error: "rejected" };
@@ -177,14 +336,14 @@ function normalizeNodeUrl(value) {
   return s.replace(/\/+$/, "");
 }
 
-async function rateLimited(request, env) {
+async function rateLimited(request, env, projectId = DEFAULT_PROJECT_ID) {
   const limiter = env.FEEDBACK_RATE_LIMITER;
   if (!limiter || typeof limiter.limit !== "function") return false;
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
     const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-    const result = await limiter.limit({ key: `feedback:${hex}` });
+    const result = await limiter.limit({ key: `feedback:${projectId}:${hex}` });
     return Boolean(result && result.success === false);
   } catch {
     // 限流绑定不可用时放行请求，由上游 GitHub 与部署侧规则兜底，避免误伤正常反馈
@@ -229,4 +388,4 @@ function json(obj, status = 200, extraHeaders = {}) {
   });
 }
 
-export { validate, normalizeNodeUrl, relayConfig };
+export { validate, normalizeNodeUrl, relayConfig, loadProjects };
