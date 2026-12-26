@@ -488,8 +488,18 @@ internal fun MainViewModel.openInAppManager(path: String) {
 
 internal fun MainViewModel.installWithSystem(path: String) {
     val file = File(path)
-    if (!FileOpener.installApk(getApplication(), file)) {
+    if (!file.name.lowercase().endsWith(".apk") || !file.isFile) {
         emit("没有可用的系统安装器，或文件不是 APK", true)
+        return
+    }
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+        val info = withContext(Dispatchers.IO) { ApkInspector.inspect(file).info }
+        if (!FileOpener.installApk(app, file)) {
+            emit("没有可用的系统安装器，或文件不是 APK", true)
+            return@launch
+        }
+        if (info != null) registerInstallCandidate(path, info)
     }
 }
 

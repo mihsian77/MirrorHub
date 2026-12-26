@@ -1932,6 +1932,7 @@ fun main() {
 
     runMarkdownTests()
     runApkInspectorTests()
+    runAppUpdatePolicyTests()
     runDirectTests()
 
     println("$passed passed, $failed failed")

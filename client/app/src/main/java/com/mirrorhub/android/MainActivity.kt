@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        mainViewModel.onHostResume()
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.action == AppUpdateCenter.ACTION_UPDATE) {
             val download = intent.getBooleanExtra(AppUpdateCenter.EXTRA_DOWNLOAD, false)

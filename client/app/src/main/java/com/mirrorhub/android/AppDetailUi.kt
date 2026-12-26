@@ -86,6 +86,7 @@ internal fun RepoAppDetail(
     info: GitHubApi.RepoInfo,
     state: UiState,
     onInspect: (String) -> Unit,
+    onRegister: (ApkInfo) -> Unit,
 ) {
     val p = LocalLedger.current
     val cached = state.apkCache[repo.fullName]
@@ -215,6 +216,14 @@ internal fun RepoAppDetail(
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
+        }
+        cached?.let { apk ->
+            val registered = state.apps.any { it.packageName == apk.packageName }
+            if (registered) {
+                Text("已登记到应用管理，可在「应用」页检查更新", color = p.green, fontSize = 10.sp, lineHeight = 15.sp)
+            } else {
+                LedgerLink("登记到应用管理", onClick = { onRegister(apk) })
+            }
         }
     }
 }
@@ -348,7 +357,7 @@ internal fun ApkInspectPanel(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "只在本机读取这个 APK，不联网、不上传，也不扫描已安装应用；结果会缓存在应用私有设置里。",
+                        "只在本机读取这个 APK 本身，不联网、不上传；结果会缓存在应用私有设置里。",
                         color = p.muted,
                         fontSize = 9.sp,
                         lineHeight = 14.sp,

@@ -13,6 +13,11 @@
     <queries>
         <package android:name="dev.imranr.obtainium" />
         <package android:name="io.github.muntashirakon.AppManager" />
+        <!-- 应用页只在用户明确点击扫描时读取桌面可见应用；不申请 QUERY_ALL_PACKAGES -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

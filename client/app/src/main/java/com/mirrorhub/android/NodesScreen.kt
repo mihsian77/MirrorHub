@@ -140,7 +140,7 @@ internal fun NodesScreen(state: UiState, vm: MainViewModel, modifier: Modifier) 
     ) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                LedgerScreenHeading("节点池", 4, "NODE POOL / 快照 + 本机实测")
+                LedgerScreenHeading("节点池", 5, "NODE POOL / 快照 + 本机实测")
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

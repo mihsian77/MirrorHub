@@ -312,6 +312,7 @@ internal fun MainViewModel.startDownload(
     expectedSha256: String? = null,
     expectedBytes: Long? = null,
     kind: String = KIND_GITHUB,
+    appUpdatePackage: String? = null,
 ) {
     val expectedDigest = FileHash.normalizeSha256(expectedSha256)
     val safeTitle = DownloadFiles.sanitize(fileName)
@@ -342,6 +343,7 @@ internal fun MainViewModel.startDownload(
         totalBytes = size,
         expectedBytes = size,
         targetPath = targetPath,
+        appUpdatePackage = appUpdatePackage,
     )
     // 同一链接的旧失败记录在重新排队时清掉，避免修好后还挂一条红字
     val history = _state.value.history.filterNot { !it.ok && it.url == link }
@@ -595,6 +597,7 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
                     removeTask(task.id)
                     refreshFiles()
                     // 下载完直接落到文件管理页，文件就在眼前，不会"下了找不到"
+                    val appUpdatePkg = task.appUpdatePackage
                     _state.update {
                         it.copy(
                             downloading = false,
@@ -602,22 +605,26 @@ internal fun MainViewModel.runTask(task: DownloadTask) {
                             totalBytes = result.bytes,
                             speedBytes = 0,
                             activeNodeId = null,
-                            tab = TAB_DOWNLOADS,
-                            authorView = null,
-                            repoView = null,
-                            authorOnTop = false,
+                            tab = if (appUpdatePkg != null) it.tab else TAB_DOWNLOADS,
+                            authorView = if (appUpdatePkg != null) it.authorView else null,
+                            repoView = if (appUpdatePkg != null) it.repoView else null,
+                            authorOnTop = if (appUpdatePkg != null) it.authorOnTop else false,
                         )
                     }
                     runCatching {
                         DownloadKeepAliveService.notifyComplete(app, finalFile.name, task.expectedSha256 != null)
                     }
-                    emit(
-                        if (task.expectedSha256 != null) "下载完成：${finalFile.name}，SHA-256 已核对，已在「文件」页"
-                        else "下载完成：${finalFile.name}，已在「文件」页"
-                    )
-                    maybeAutoExport(finalFile)
+                    if (appUpdatePkg != null) {
+                        handleAppUpdateDownloaded(appUpdatePkg, finalFile, task.expectedSha256 != null)
+                    } else {
+                        emit(
+                            if (task.expectedSha256 != null) "下载完成：${finalFile.name}，SHA-256 已核对，已在「文件」页"
+                            else "下载完成：${finalFile.name}，已在「文件」页"
+                        )
+                        maybeAutoExport(finalFile)
+                    }
                     val update = _state.value.updateInfo
-                    if (update != null && update.downloadUrl == task.url) {
+                    if (appUpdatePkg == null && update != null && update.downloadUrl == task.url) {
                         if (task.expectedSha256 == null) {
                             emit(
                                 "更新包已下载，但缺少 SHA-256 摘要，未拉起安装器；请在「文件」页核对后手动安装",

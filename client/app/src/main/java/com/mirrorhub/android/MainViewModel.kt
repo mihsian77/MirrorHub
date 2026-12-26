@@ -118,6 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadSnapshot()
         loadHistory()
         loadApkCache()
+        loadAppRegistry()
         loadFavorites()
         loadToken()
         loadExportDir()
@@ -154,6 +155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connectivity?.registerNetworkCallback(request, networkCallback)
         }
         refreshFiles()
+        refreshInstalledApps()
     }
 
     override fun onCleared() {
@@ -400,6 +402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pumpQueue()
             snapshotReady = true
             maybeAutoCheckAppUpdate()
+            maybeAutoCheckAppUpdates()
         }
     }
 
@@ -1026,6 +1029,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             expectedBytes = o.optLong("expectedBytes", -1L).takeIf { it > 0 },
                             targetPath = o.optString("targetPath").ifBlank { null },
                             pausedByWifi = o.optBoolean("pausedByWifi", false),
+                            appUpdatePackage = o.optString("appUpdatePackage").ifBlank { null },
                         )
                     )
                 }
@@ -1086,6 +1090,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 put("createdAt", t.createdAt)
                 put("targetPath", t.targetPath ?: "")
                 put("pausedByWifi", t.pausedByWifi)
+                put("appUpdatePackage", t.appUpdatePackage ?: "")
             })
         }
         prefs().edit().putString(KEY_DOWNLOAD_QUEUE, arr.toString()).apply()

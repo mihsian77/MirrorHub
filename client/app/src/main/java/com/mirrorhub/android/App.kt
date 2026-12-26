@@ -89,6 +89,7 @@ fun MirrorHubApp(vm: MainViewModel) {
                 val content = Modifier.fillMaxSize().padding(padding).imePadding()
                 when (state.tab) {
                     TAB_HOME -> HomeScreen(state, vm, content)
+                    TAB_APPS -> AppsScreen(state, vm, content)
                     TAB_DOWNLOADS -> DownloadsScreen(state, vm, content)
                     TAB_FAVORITES -> FavoritesScreen(state, vm, content)
                     else -> NodesScreen(state, vm, content)

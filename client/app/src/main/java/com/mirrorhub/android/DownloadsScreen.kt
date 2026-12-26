@@ -92,7 +92,7 @@ internal fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifi
         contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item { LedgerScreenHeading("文件", 2, "LOCAL ARTIFACTS / 本地产物清单") }
+        item { LedgerScreenHeading("文件", 3, "LOCAL ARTIFACTS / 本地产物清单") }
         item { Spacer(Modifier.height(8.dp)) }
         item { ExportDirSection(state, vm) }
         item { Spacer(Modifier.height(4.dp)) }

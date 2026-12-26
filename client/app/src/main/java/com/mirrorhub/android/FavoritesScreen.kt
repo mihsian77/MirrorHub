@@ -69,7 +69,7 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
         contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item { LedgerScreenHeading("收藏", 3, "WATCHLIST / 收藏与关注") }
+        item { LedgerScreenHeading("收藏", 4, "WATCHLIST / 收藏与关注") }
         item { Spacer(Modifier.height(6.dp)) }
         item { LedgerSectionLabel("01", "添加关注") }
         item {

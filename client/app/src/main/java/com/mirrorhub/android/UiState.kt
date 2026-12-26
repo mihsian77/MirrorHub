@@ -13,6 +13,7 @@ const val TAB_HOME = 0
 const val TAB_DOWNLOADS = 1
 const val TAB_FAVORITES = 2
 const val TAB_NODES = 3
+const val TAB_APPS = 4
 
 data class NodeRow(
     val id: String,
@@ -117,6 +118,8 @@ data class DownloadTask(
     val targetPath: String? = null,
     /** 因切到移动网络被暂停：连回 Wi-Fi（或关闭仅 Wi-Fi）后自动排队续传 */
     val pausedByWifi: Boolean = false,
+    /** 非空表示这是这个包名的应用更新包，下载完成后要先做候选 APK 校验再拉起安装器 */
+    val appUpdatePackage: String? = null,
 )
 
 /** 设置页「本机数据」的统计快照；字节数按占用估算，清理后重算。 */
@@ -261,6 +264,40 @@ data class RepoView(
     val loadMoreError: String? = null,
 )
 
+/** 本地登记的应用：经 MirrorHub 安装、从仓库页登记或手动扫描桌面应用得到。 */
+data class InstalledAppEntry(
+    val packageName: String,
+    val label: String = "",
+    val versionName: String = "",
+    val versionCode: Long = 0,
+    val signerSha256: String? = null,
+    val signerCount: Int = 1,
+    val repoFullName: String? = null,
+    /** mirrorhub / repo / scan */
+    val source: String = "scan",
+    /** true = 系统里查到；false = 未查到；null = 待确认 */
+    val installed: Boolean? = null,
+    val localApkPath: String? = null,
+    val skippedTag: String? = null,
+    val addedAt: Long = 0,
+    val verifiedAt: Long? = null,
+)
+
+/** 一个登记应用的最近一次更新检查/候选校验状态。 */
+data class AppUpdateUi(
+    val packageName: String,
+    val checking: Boolean = false,
+    val candidate: AppUpdatePolicy.UpdateCandidate? = null,
+    val hasUpdate: Boolean = false,
+    val skipped: Boolean = false,
+    val lastCheckedAt: Long? = null,
+    val error: String? = null,
+    val message: String? = null,
+    /** 已完成包名/版本/签名校验，等待系统安装器确认的本地 APK 路径 */
+    val verifiedPath: String? = null,
+    val verifiedNote: String? = null,
+)
+
 data class UiState(
     val tab: Int = TAB_HOME,
     val input: String = "",
@@ -359,6 +396,12 @@ data class UiState(
     val repoView: RepoView? = null,
     /** 当前正在查看的本地 APK 解析结果（文件页弹窗） */
     val apkInspect: ApkInspectUi? = null,
+    /** 已登记应用（应用页）与最近一次更新检查结果 */
+    val apps: List<InstalledAppEntry> = emptyList(),
+    val appUpdates: Map<String, AppUpdateUi> = emptyMap(),
+    val appsChecking: Boolean = false,
+    val appsScanning: Boolean = false,
+    val appsLastCheckedAt: Long? = null,
     /** 按 owner/repo 缓存的 APK 身份信息；检查过本地 APK 后回填仓库页应用详情 */
     val apkCache: Map<String, ApkInfo> = emptyMap(),
     /** 作者页是叠在仓库页上还是首页/列表上；作者页打开仓库时不置位，返回能回到作者页 */
