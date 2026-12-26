@@ -1,6 +1,6 @@
 # 匿名反馈中继
 
-客户端「设置 → 反馈与提交」在配置了中继地址时走匿名中继提交，中继把请求写成仓库 Issue。`relay_urls` 为空时，应用会提示通道未配置，保留表单内容并改用复制或系统分享。
+客户端「设置 → 反馈与提交」在配置了中继地址时走免登录中继提交，中继把请求写成仓库 Issue。`relay_urls` 为空时，应用会提示通道未配置，保留表单内容并改用复制或系统分享。
 
 客户端同时读取 `feedback.json` 与 `feedback.sig`，用内置 Ed25519 数据公钥验签；缺签名、验签失败或被篡改时忽略远端配置，回退安装包内置配置。部署后把地址填入 `feedback.json` 并推送，健康检查工作流会用 `DATA_SIGNING_KEY` 自动生成或更新 `feedback.sig`，客户端验签通过后生效，不需要重新发版。
 
@@ -58,7 +58,7 @@ MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `projec
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `repo` | 是 | 接收 Issue 的仓库 `owner/repo`，只能是服务端白名单内的仓库 |
-| `token_env` | 是 | 保存该仓库 fine-grained token 的环境变量名（大写字母、数字、下划线），不能与 `GITHUB_TOKEN` 或其他项目重复；变量值可以是仅授权该项目仓库的独立 token，也可以是覆盖多个目标仓库的共享长期 token（当前共享站即复用同一长期 token），后续拆分无需改代码 |
+| `token_env` | 是 | 保存该仓库 fine-grained token 的环境变量名（大写字母、数字、下划线），不能与 `GITHUB_TOKEN` 或其他项目重复，也不能占用 `HEALTH_CHECK_TOKEN`、`GITHUB_REPO`、`FEEDBACK_*` 等平台保留变量；变量值可以是仅授权该项目仓库的独立 token，也可以是覆盖多个目标仓库的共享长期 token（当前共享站即复用同一长期 token），后续拆分无需改代码 |
 | `app_name` | 否 | 客户端信息行的产品名，默认使用项目标识 |
 | `source_label` | 否 | Issue「来源」文字，默认 `<app_name> 应用内匿名提交` |
 | `kinds` | 否 | `kind: 标题前缀` 对象或 `kind:前缀` 逗号字符串；默认 `bug:[反馈],node:[新节点]`；请求 `kind` 必须命中 |
@@ -95,9 +95,9 @@ Netlify Functions v2 入口在 `netlify/functions/feedback.mjs`，复用 `worker
 5. 把 `https://<站点域名>` 填进根目录 `feedback.json` 的 `relay_urls`。客户端从中性服务 `/v1/config/feedback.json` 拉取配置与签名，再按数组顺序尝试中继；`PoolRefresh.fetchUrls` 不再把中性服务地址拼到只认 GitHub URL 的镜像节点后面。
 6. 共享中继还需要配置 `FEEDBACK_PROJECTS` 与各项目 `token_env` 对应环境变量；只配置了 `GITHUB_TOKEN` 时其他项目会因缺少项目级 token 返回 `503 relay_not_configured`，不会回退使用 MirrorHub token。
 7. 配置 `HEALTH_CHECK_TOKEN`（Netlify 生产环境与 GitHub Actions Secret 使用同一个随机值），用于 `/v1/health/feedback` 写路径巡检；不要把该值写入仓库。
-8. 共享站点建议同时配置 `FEEDBACK_EXPECTED_PROJECTS`（例如 `mirrorhub,emubox,droiddeck-zh,hoshigal,moonlator`），让健康检查能发现白名单配置被误删或漏项；非敏感配置，可直接放在 Netlify 环境变量。
+8. 共享站点建议同时配置 `FEEDBACK_EXPECTED_PROJECTS`（例如 `mirrorhub,emubox,droiddeck-zh,hoshigal,moonlator`），让健康检查能发现白名单配置被误删或漏项；非敏感配置，可直接放在 Netlify 环境变量。客户端 `scripts/check_service_health.py` 默认内置这 5 个项目并按返回清单核对，缺失即失败，不依赖服务端该变量是否存在；可用 `--expected-projects` 覆盖。
 
-`feedback.mjs` 导出 Netlify 代码级限流规则：`/v1/feedback` 每个域名+IP 每 60 秒最多 5 次请求，由平台在函数前执行，超出返回 HTTP 429；Netlify 平台计数有最多约 10 秒延迟，且所有套餐都支持这种代码规则（UI 高级规则需要 Enterprise 高性能边缘）。函数内内存限流继续保留作第二层。平台按 IP 限流不能阻止分布式来源刷量，因此中继在 GitHub 侧再加一层项目级防刷：
+`feedback.mjs` 导出 Netlify 代码级限流规则：`/v1/feedback` 每个域名+IP 每 60 秒最多 5 次请求，由平台在函数前执行，超出返回 HTTP 429；Netlify 平台计数有最多约 10 秒延迟，且所有套餐都支持这种代码规则（UI 高级规则需要 Enterprise 高性能边缘）。函数内内存限流继续保留作第二层；适配层始终用 Netlify 注入的 `x-nf-client-connection-ip` 覆盖 `CF-Connecting-IP`，不信任客户端传入的 `CF-Connecting-IP` 或 `X-Forwarded-For`。平台按 IP 限流不能阻止分布式来源刷量，因此中继在 GitHub 侧再加一层项目级防刷：
 
 - 每条由中继创建的 Issue 末尾附加隐藏元数据标记（`request_id` 和基于标题/正文的 SHA-256 内容哈希）；提交前用同一项目 token 列出该仓库近 24 小时 Issue，扫描带标记的记录，不需要额外的 KV 或数据库。
 - 同一项目内，相同 `request_id` 或相同内容哈希在 24 小时内视为重复提交，直接返回 `200 {"ok":true}`，不重复建 Issue；人工创建的 Issue、PR 和超过 24 小时记录不计入。
@@ -116,7 +116,7 @@ node services/feedback-relay/test-netlify.mjs
 
 - `/v1/feedback` GET 必须返回 `405` 和 `method_not_allowed` JSON，确认函数已执行且站点没有启用访客登录保护或被重定向；
 - `/v1/config/feedback.json` 与 `/v1/config/feedback.sig` 必须返回 200，且配置能用客户端公钥通过 Ed25519 验签、`relay_urls` 非空；
-- 配置了 `HEALTH_CHECK_TOKEN` 时，脚本带 `Authorization: Bearer` 调用 `/v1/health/feedback`；服务端对每个白名单项目使用空标题 `POST /repos/{repo}/issues` 探针，期望 GitHub 返回 422，验证 token 有效且具备 Issues 写权限，不创建 Issue。
+- 配置了 `HEALTH_CHECK_TOKEN` 时，脚本带 `Authorization: Bearer` 调用 `/v1/health/feedback`；服务端对每个白名单项目使用空标题 `POST /repos/{repo}/issues` 探针，期望 GitHub 返回 422，验证 token 有效且具备 Issues 写权限，不创建 Issue；脚本默认校验 `mirrorhub`、`emubox`、`droiddeck-zh`、`hoshigal`、`moonlator` 均在返回清单中且均正常。
 
 `HEALTH_CHECK_TOKEN` 需要同时配置在 Netlify 生产环境和 GitHub Actions Secret 中；缺失或与 Netlify 不一致时巡检会失败。失败时工作流标红并按 `FEISHU_WEBHOOK` 推送告警。告警后的处理顺序：
 
@@ -235,7 +235,7 @@ node services/feedback-relay/test-netlify.mjs
 
 - 客户端只发送用户填写的反馈内容、可选联系方式、应用版本/构建号、Android API、ABI、可选节点地址和一次提交的随机 `request_id`；不发送账号、设备唯一标识，也不自动上传日志。
 - 中继应用逻辑不写请求日志、不把客户端 IP 写入数据库；Netlify 平台为连接建立、防滥用和按 IP 限流会处理访问者 IP，平台基础设施日志可能保留基础请求元数据。
-- 可选联系方式会随反馈写入目标仓库的 GitHub Issue，可见范围取决于目标仓库权限；如果仓库公开，反馈正文和联系方式也会公开。客户端和接入文案应提醒用户不要填写密码、token、身份证等敏感信息。
+- 可选联系方式会随反馈写入目标仓库的 GitHub Issue，可见范围取决于目标仓库权限；如果仓库公开，反馈正文和联系方式也会公开。客户端提交页、设置页与接入文案已提醒用户不要填写密码、token、身份证等敏感信息。
 
 ## 中性数据与更新入口
 
@@ -243,7 +243,7 @@ Netlify Function `netlify/functions/api.mjs` 还提供只读代理，避免客�
 
 - `GET /v1/config/feedback.json`、`GET /v1/config/feedback.sig`：代理仓库根目录的反馈配置与签名。
 - `GET /v1/data/mirrors.json`、`GET /v1/data/mirrors.sig`、`GET /v1/data/bootstrap.json`：代理节点快照与引导文件；客户端冷启动失败时用内置副本兜底。
-- `GET /v1/app-release`：读取最新正式 Release 并改写资产下载地址，响应不包含 GitHub 仓库地址。
+- `GET /v1/app-release`：读取最新正式 Release 并改写资产下载地址，响应不包含 GitHub 仓库地址；Release 名称与正文中指向个人仓库的 GitHub 链接会替换为 `[已隐藏]`。
 - `GET /v1/app-download/<asset>`：校验资产名后 302 到 GitHub Release 资产地址；客户端下载队列直接跟随，APK 静态内容里只保留中性入口。
 
 服务端使用公开 GitHub API 读取 Release，不依赖 Issues token；更新元数据在函数实例内缓存 5 分钟。
