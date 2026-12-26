@@ -175,6 +175,35 @@ def test_write_health_accepts_all_projects_ok(monkeypatch):
     assert "2 个项目" in detail
 
 
+def test_write_health_reports_missing_expected_project(monkeypatch):
+    monkeypatch.setattr(
+        csh,
+        "fetch",
+        lambda url, timeout=10, headers=None: _resp(
+            200,
+            "application/json",
+            b'{"ok":true,"projects":[{"project":"mirrorhub","ok":true}]}',
+        ),
+    )
+    ok, detail = csh.check_feedback_write_health(
+        "https://svc.example", "secret", expected_projects=["mirrorhub", "emubox"]
+    )
+    assert ok is False
+    assert "emubox" in detail
+
+
+def test_main_checks_default_expected_projects(monkeypatch):
+    captured = {}
+
+    def fake_run_checks(base, **kwargs):
+        captured.update(kwargs)
+        return [("feedback_route", True, "ok")]
+
+    monkeypatch.setattr(csh, "run_checks", fake_run_checks)
+    assert csh.main(["--base-url", "https://svc.example"]) == 0
+    assert captured["expected_projects"] == ",".join(csh.DEFAULT_EXPECTED_PROJECTS)
+
+
 def test_main_notifies_on_failure_and_exits_nonzero(monkeypatch):
     calls = []
     monkeypatch.setattr(

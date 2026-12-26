@@ -21,6 +21,7 @@ from layout import legacy_path, load_platform  # noqa: E402
 from notify_feishu import send_feishu  # noqa: E402
 
 FEEDBACK_FILE = legacy_path("feedback.json")
+DEFAULT_EXPECTED_PROJECTS = ("mirrorhub", "emubox", "droiddeck-zh", "hoshigal", "moonlator")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -129,7 +130,23 @@ def check_feedback_config(base_url, timeout=10, public_key_b64=None):
     return True, f"配置与签名正常（中继 {len(urls)} 个）"
 
 
-def check_feedback_write_health(base_url, health_token, timeout=10):
+def _parse_expected_projects(values):
+    if isinstance(values, str):
+        raw = values.split(",")
+    elif isinstance(values, (list, tuple)):
+        raw = values
+    else:
+        raw = []
+    seen = []
+    for value in raw:
+        project = str(value).strip().lower()
+        if project and project not in seen:
+            seen.append(project)
+    return seen
+
+
+def check_feedback_write_health(base_url, health_token, timeout=10, expected_projects=None):
+    expected = _parse_expected_projects(expected_projects)
     token = (health_token or "").strip()
     if not token:
         return False, "HEALTH_CHECK_TOKEN 未配置"
@@ -148,6 +165,21 @@ def check_feedback_write_health(base_url, health_token, timeout=10):
     if status == 200 and isinstance(doc, dict) and doc.get("ok") is True:
         projects = doc.get("projects")
         count = len(projects) if isinstance(projects, list) else 0
+        if expected:
+            states = {}
+            if isinstance(projects, list):
+                for item in projects:
+                    if isinstance(item, dict) and isinstance(item.get("project"), str):
+                        states[item["project"].strip().lower()] = item.get("ok") is True
+            missing = [project for project in expected if project not in states]
+            failed = [project for project in expected if project in states and not states[project]]
+            problems = []
+            if missing:
+                problems.append("缺少预期项目: " + ", ".join(missing))
+            if failed:
+                problems.append("预期项目异常: " + ", ".join(failed))
+            if problems:
+                return False, "写路径健康检查" + "；".join(problems)
         return True, f"写路径凭据正常（{count} 个项目）"
     if isinstance(doc, dict):
         if doc.get("error") == "health_not_configured":
@@ -166,7 +198,7 @@ def check_feedback_write_health(base_url, health_token, timeout=10):
     return False, f"/v1/health/feedback 返回 HTTP {status}，写路径健康检查未通过"
 
 
-def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2, health_token="", check_write=True):
+def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2, health_token="", check_write=True, expected_projects=None):
     base_url = base_url.strip().rstrip("/")
     if not base_url:
         return [("base_url", False, "未配置中继地址，无法巡检")]
@@ -179,7 +211,10 @@ def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2, health_tok
         ]
         if check_write:
             checks.append(
-                ("feedback_write_health", check_feedback_write_health(base_url, health_token, timeout))
+                (
+                    "feedback_write_health",
+                    check_feedback_write_health(base_url, health_token, timeout, expected_projects),
+                )
             )
         results = [(name, ok, detail) for name, (ok, detail) in checks]
         if all(ok for _, ok, _ in results):
@@ -195,6 +230,11 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=10)
     ap.add_argument("--no-notify", action="store_true", help="只打印结果，不推送飞书")
     ap.add_argument("--skip-write-check", action="store_true", help="跳过写路径凭据检查（仅本地调试）")
+    ap.add_argument(
+        "--expected-projects",
+        default=",".join(DEFAULT_EXPECTED_PROJECTS),
+        help="写路径检查要求存在的项目标识，逗号分隔",
+    )
     args = ap.parse_args(argv)
 
     base_url = args.base_url or default_base_url()
@@ -204,6 +244,7 @@ def main(argv=None):
         timeout=args.timeout,
         health_token=health_token,
         check_write=not args.skip_write_check,
+        expected_projects=args.expected_projects,
     )
     failed = [(name, detail) for name, ok, detail in results if not ok]
     for name, ok, detail in results:
