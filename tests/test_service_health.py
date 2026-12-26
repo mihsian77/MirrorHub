@@ -24,18 +24,32 @@ def test_run_checks_passes_with_valid_route_and_signature(monkeypatch):
     key, pub = _keypair()
     cfg = b'{"relay_urls":["https://relay.example"]}'
     sig = base64.b64encode(key.sign(cfg)).decode().encode()
+    seen_headers = {}
     responses = {
         "https://svc.example/v1/feedback": _resp(
             405, "application/json", b'{"ok":false,"error":"method_not_allowed"}'
         ),
         "https://svc.example/v1/config/feedback.json": _resp(200, "application/json", cfg),
         "https://svc.example/v1/config/feedback.sig": _resp(200, "text/plain", sig),
+        "https://svc.example/v1/health/feedback": _resp(
+            200,
+            "application/json",
+            b'{"ok":true,"projects":[{"project":"mirrorhub","ok":true}]}',
+        ),
     }
-    monkeypatch.setattr(csh, "fetch", lambda url, timeout=10: responses[url])
 
-    results = csh.run_checks("https://svc.example/", public_key_b64=pub)
+    def fake_fetch(url, timeout=10, headers=None):
+        seen_headers[url] = headers
+        return responses[url]
+
+    monkeypatch.setattr(csh, "fetch", fake_fetch)
+
+    results = csh.run_checks("https://svc.example/", public_key_b64=pub, health_token="health-secret")
 
     assert all(ok for _, ok, _ in results), results
+    assert seen_headers["https://svc.example/v1/health/feedback"] == {
+        "Authorization": "Bearer health-secret"
+    }
 
 
 def test_run_checks_retries_transient_failure(monkeypatch):
@@ -44,9 +58,11 @@ def test_run_checks_retries_transient_failure(monkeypatch):
     sig = base64.b64encode(key.sign(cfg)).decode().encode()
     calls = {"sig": 0}
 
-    def fake_fetch(url, timeout=10):
+    def fake_fetch(url, timeout=10, headers=None):
         if url.endswith("/v1/feedback"):
             return _resp(405, "application/json", b'{"ok":false,"error":"method_not_allowed"}')
+        if url.endswith("/v1/health/feedback"):
+            return _resp(200, "application/json", b'{"ok":true,"projects":[{"project":"mirrorhub","ok":true}]}')
         if url.endswith("/v1/config/feedback.json"):
             return _resp(200, "application/json", cfg)
         calls["sig"] += 1
@@ -57,7 +73,12 @@ def test_run_checks_retries_transient_failure(monkeypatch):
     monkeypatch.setattr(csh, "fetch", fake_fetch)
     monkeypatch.setattr(csh.time, "sleep", lambda _: None)
 
-    results = csh.run_checks("https://svc.example", public_key_b64=pub, attempts=2)
+    results = csh.run_checks(
+        "https://svc.example",
+        public_key_b64=pub,
+        attempts=2,
+        health_token="health-secret",
+    )
 
     assert all(ok for _, ok, _ in results), results
     assert calls["sig"] == 2
@@ -114,11 +135,51 @@ def test_config_rejects_empty_relay_list(monkeypatch):
     assert "relay_urls" in detail
 
 
+def test_write_health_requires_token(monkeypatch):
+    def fail_fetch(*args, **kwargs):
+        raise AssertionError("缺少 HEALTH_CHECK_TOKEN 时不应发出请求")
+
+    monkeypatch.setattr(csh, "fetch", fail_fetch)
+    ok, detail = csh.check_feedback_write_health("https://svc.example", "")
+    assert ok is False
+    assert "HEALTH_CHECK_TOKEN" in detail
+
+
+def test_write_health_reports_failed_project(monkeypatch):
+    monkeypatch.setattr(
+        csh,
+        "fetch",
+        lambda url, timeout=10, headers=None: _resp(
+            503,
+            "application/json",
+            b'{"ok":false,"projects":[{"project":"mirrorhub","ok":true},{"project":"emubox","ok":false,"error":"token_invalid"}]}',
+        ),
+    )
+    ok, detail = csh.check_feedback_write_health("https://svc.example", "secret")
+    assert ok is False
+    assert "emubox:token_invalid" in detail
+
+
+def test_write_health_accepts_all_projects_ok(monkeypatch):
+    monkeypatch.setattr(
+        csh,
+        "fetch",
+        lambda url, timeout=10, headers=None: _resp(
+            200,
+            "application/json",
+            b'{"ok":true,"projects":[{"project":"mirrorhub","ok":true},{"project":"emubox","ok":true}]}',
+        ),
+    )
+    ok, detail = csh.check_feedback_write_health("https://svc.example", "secret")
+    assert ok is True
+    assert "2 个项目" in detail
+
+
 def test_main_notifies_on_failure_and_exits_nonzero(monkeypatch):
     calls = []
     monkeypatch.setattr(
         csh, "run_checks",
-        lambda base, timeout=10: [("feedback_route", False, "入口挂了")],
+        lambda base, **kwargs: [("feedback_route", False, "入口挂了")],
     )
     monkeypatch.setattr(csh, "send_feishu", lambda title, lines: calls.append((title, lines)) or True)
 
@@ -130,11 +191,11 @@ def test_main_notifies_on_failure_and_exits_nonzero(monkeypatch):
 def test_main_no_notify_and_success(monkeypatch):
     calls = []
     monkeypatch.setattr(csh, "send_feishu", lambda title, lines: calls.append(title) or True)
-    monkeypatch.setattr(csh, "run_checks", lambda base, timeout=10: [("feedback_route", False, "x")])
+    monkeypatch.setattr(csh, "run_checks", lambda base, **kwargs: [("feedback_route", False, "x")])
     assert csh.main(["--base-url", "https://svc.example", "--no-notify"]) == 1
     assert calls == []
 
-    monkeypatch.setattr(csh, "run_checks", lambda base, timeout=10: [("feedback_route", True, "ok")])
+    monkeypatch.setattr(csh, "run_checks", lambda base, **kwargs: [("feedback_route", True, "ok")])
     assert csh.main(["--base-url", "https://svc.example"]) == 0
     assert calls == []
 

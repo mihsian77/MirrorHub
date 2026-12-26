@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""反馈服务巡检：确认当前匿名中继入口和配置签名长期可用。
+"""反馈服务巡检：确认当前匿名中继入口、配置签名和写路径凭据长期可用。
 
-只做只读 GET 请求，不创建 Issue、不修改仓库数据：
-1. GET /v1/feedback 必须返回 405 JSON，证明 Netlify Function 已执行且未被登录保护拦截；
-2. GET /v1/config/feedback.json 与 /v1/config/feedback.sig 必须匹配并通过 Ed25519 验签。
-
-失败时默认推送飞书告警（配置 FEISHU_WEBHOOK 时），并以非 0 退出让 Actions 标红。
-用法: python3 scripts/check_service_health.py [--base-url URL] [--no-notify]
+写路径检查使用独立 HEALTH_CHECK_TOKEN 调用受保护的 /v1/health/feedback，
+由服务端对各项目 token 做空标题探针（预期 GitHub 422，不创建 Issue）。
+不创建或修改仓库数据；失败时默认推送飞书告警（配置 FEISHU_WEBHOOK 时），并以非 0 退出让 Actions 标红。
+用法: python3 scripts/check_service_health.py [--base-url URL] [--no-notify] [--skip-write-check]
 """
 import argparse
 import base64
@@ -42,13 +40,12 @@ def default_base_url():
     return ""
 
 
-def fetch(url, timeout=10):
+def fetch(url, timeout=10, headers=None):
     """只读 GET，不跟随重定向；返回 (status, content_type, body_bytes, error)。"""
-    req = urllib.request.Request(
-        url,
-        headers={"Accept": "application/json", "User-Agent": "MirrorHub-Service-Health/1.0"},
-        method="GET",
-    )
+    req_headers = {"Accept": "application/json", "User-Agent": "MirrorHub-Service-Health/1.0"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, headers=req_headers, method="GET")
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(req, timeout=timeout) as resp:
@@ -132,7 +129,44 @@ def check_feedback_config(base_url, timeout=10, public_key_b64=None):
     return True, f"配置与签名正常（中继 {len(urls)} 个）"
 
 
-def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2):
+def check_feedback_write_health(base_url, health_token, timeout=10):
+    token = (health_token or "").strip()
+    if not token:
+        return False, "HEALTH_CHECK_TOKEN 未配置"
+    status, content_type, body, error = fetch(
+        f"{base_url}/v1/health/feedback",
+        timeout,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if error:
+        return False, f"GET /v1/health/feedback 请求失败: {error}"
+    if content_type != "application/json":
+        return False, f"/v1/health/feedback Content-Type 为 {content_type or '空'}，预期 application/json"
+    doc = _json_body(body)
+    if status == 401:
+        return False, "写路径健康检查鉴权失败（HEALTH_CHECK_TOKEN 不匹配）"
+    if status == 200 and isinstance(doc, dict) and doc.get("ok") is True:
+        projects = doc.get("projects")
+        count = len(projects) if isinstance(projects, list) else 0
+        return True, f"写路径凭据正常（{count} 个项目）"
+    if isinstance(doc, dict):
+        if doc.get("error") == "health_not_configured":
+            return False, "服务端未配置 HEALTH_CHECK_TOKEN"
+        if doc.get("error") == "relay_not_configured":
+            return False, "中继项目配置或项目 token 缺失"
+        projects = doc.get("projects")
+        if isinstance(projects, list):
+            failed = [
+                f"{item.get('project', '?')}:{item.get('error', 'failed')}"
+                for item in projects
+                if not (isinstance(item, dict) and item.get("ok") is True)
+            ]
+            if failed:
+                return False, "写路径凭据异常: " + ", ".join(failed)
+    return False, f"/v1/health/feedback 返回 HTTP {status}，写路径健康检查未通过"
+
+
+def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2, health_token="", check_write=True):
     base_url = base_url.strip().rstrip("/")
     if not base_url:
         return [("base_url", False, "未配置中继地址，无法巡检")]
@@ -143,6 +177,10 @@ def run_checks(base_url, timeout=10, public_key_b64=None, attempts=2):
             ("feedback_route", check_feedback_route(base_url, timeout)),
             ("feedback_config", check_feedback_config(base_url, timeout, public_key_b64)),
         ]
+        if check_write:
+            checks.append(
+                ("feedback_write_health", check_feedback_write_health(base_url, health_token, timeout))
+            )
         results = [(name, ok, detail) for name, (ok, detail) in checks]
         if all(ok for _, ok, _ in results):
             break
@@ -156,10 +194,17 @@ def main(argv=None):
     ap.add_argument("--base-url", default="", help="巡检的服务根地址，默认取 feedback.json 的第一个中继")
     ap.add_argument("--timeout", type=float, default=10)
     ap.add_argument("--no-notify", action="store_true", help="只打印结果，不推送飞书")
+    ap.add_argument("--skip-write-check", action="store_true", help="跳过写路径凭据检查（仅本地调试）")
     args = ap.parse_args(argv)
 
     base_url = args.base_url or default_base_url()
-    results = run_checks(base_url, timeout=args.timeout)
+    health_token = os.environ.get("HEALTH_CHECK_TOKEN", "")
+    results = run_checks(
+        base_url,
+        timeout=args.timeout,
+        health_token=health_token,
+        check_write=not args.skip_write_check,
+    )
     failed = [(name, detail) for name, ok, detail in results if not ok]
     for name, ok, detail in results:
         print(f"[{'OK' if ok else 'FAIL'}] {name}: {detail}")

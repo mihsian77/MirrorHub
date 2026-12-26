@@ -13,6 +13,7 @@ let calls = 0;
 let lastSent = null;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("[]", { status: 200 });
   calls++;
   const sent = JSON.parse(init.body);
   lastSent = sent;
@@ -44,6 +45,27 @@ assert.equal(validate({ kind: "node", title: "[新节点] https://example.com", 
 assert.equal(normalizeNodeUrl("example.com/"), "https://example.com");
 assert.equal(normalizeNodeUrl("https://user:pass@example.com"), "");
 assert.equal(normalizeNodeUrl("https://example.com/?a=1"), "");
+const normalized = validate({
+  kind: "bug",
+  title: "标题\u200B",
+  body: "第一行\r\n\r\n\r\n\u0007第二行\u200B\u202E",
+});
+assert.equal(normalized.ok, true);
+assert.equal(normalized.title, "标题");
+assert.match(normalized.body, /### 描述\n第一行\n\n第二行\n\n### 客户端信息/);
+assert.equal(normalized.body.includes("\u200B"), false);
+assert.equal(normalized.body.includes("\u202E"), false);
+assert.equal(normalized.body.includes("\r"), false);
+const normalizedExtra = validate({
+  kind: "bug",
+  title: "标题\u2028第二行\u200E",
+  body: `第一行\u2028第二行\u200E\u061C\u00AD\u0085${String.fromCodePoint(0xE0001)}\r\n第三行`,
+});
+assert.equal(normalizedExtra.ok, true);
+assert.equal(normalizedExtra.title, "标题 第二行");
+assert.match(normalizedExtra.body, /### 描述\n第一行\n第二行\n第三行\n\n### 客户端信息/);
+assert.equal(/[\u00AD\u061C\u200E\u200F\u2028\u2029\u0085]/.test(normalizedExtra.body), false);
+assert.equal(validate({ kind: "bug", title: "标题", body: "第一行\r\n\r\n\r\n第二行" }).ok, true);
 
 // 正常提交
 calls = 0;
@@ -56,21 +78,22 @@ let data = await res.json();
 assert.equal(data.ok, true);
 assert.equal("issue_url" in data, false);
 assert.equal(calls, 1);
-assert.equal(
-  lastSent.body,
-  [
-    "### 来源",
-    "MirrorHub 应用内匿名提交",
-    "",
-    "### 描述",
-    "切换 Wi-Fi 后任务没有继续",
-    "",
-    "### 客户端信息",
-    "- MirrorHub v0.4.0 (build 6)",
-    "- Android API 34",
-    "- ABI arm64-v8a",
-  ].join("\n"),
-);
+const expectedBaseBody = [
+  "### 来源",
+  "MirrorHub 应用内匿名提交",
+  "",
+  "### 描述",
+  "切换 Wi-Fi 后任务没有继续",
+  "",
+  "### 客户端信息",
+  "- MirrorHub v0.4.0 (build 6)",
+  "- Android API 34",
+  "- ABI arm64-v8a",
+  "",
+  "",
+].join("\n");
+assert.equal(lastSent.body.startsWith(expectedBaseBody), true);
+assert.match(lastSent.body, /<!-- feedback-relay-meta request_id= content_hash=[0-9a-f]{64} -->$/);
 assert.equal(lastSent.body.split("### 描述").length, 2);
 assert.equal(lastSent.body.includes("### 类型"), false);
 
@@ -137,6 +160,7 @@ assert.notEqual(JSON.stringify(data).includes("secret"), true);
 // 通用模板：产品名、来源文案和反馈类型可由部署环境配置
 const customCalls = [];
 globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("[]", { status: 200 });
   customCalls.push(url);
   lastSent = JSON.parse(init.body);
   return new Response(JSON.stringify({ html_url: "https://github.com/example/app/issues/1" }), { status: 201 });
@@ -190,6 +214,7 @@ const sharedEnv = {
 };
 const sharedCalls = [];
 globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("[]", { status: 200 });
   sharedCalls.push({ url, init, body: JSON.parse(init.body) });
   return new Response("{}", { status: 201 });
 };
@@ -321,6 +346,97 @@ assert.equal(res.status, 200);
 assert.match(limiterKeys[0], /^feedback:emubox:[0-9a-f]{64}$/);
 assert.match(limiterKeys[1], /^feedback:hoshigal:[0-9a-f]{64}$/);
 assert.notEqual(limiterKeys[0], limiterKeys[1]);
+
+// 持久去重与项目配额：扫描同一仓库近 24 小时由中继创建的 Issue
+const marker = (requestId, hash) => `<!-- feedback-relay-meta request_id=${requestId} content_hash=${hash} -->`;
+let guardList = [];
+let guardPosts = [];
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") {
+    assert.match(url, /\/issues\?state=all&since=.*&per_page=100&sort=created&direction=desc$/);
+    assert.equal(init.headers.Authorization, "Bearer test-token");
+    return new Response(JSON.stringify(guardList), { status: 200 });
+  }
+  guardPosts.push(JSON.parse(init.body));
+  return new Response("{}", { status: 201 });
+};
+const guardEnv = { ...env, FEEDBACK_MAX_PER_HOUR: "2", FEEDBACK_MAX_PER_DAY: "3" };
+const nowIso = new Date().toISOString();
+const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+// 同一 request_id 在 24 小时内幂等返回，不重复调用 GitHub 创建接口
+guardList = [{ body: `已有内容\n\n${marker("same-request", "a".repeat(64))}`, created_at: nowIso }];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "重试", body: "同一个请求号重试", request_id: "same-request",
+}), guardEnv);
+assert.equal(res.status, 200);
+assert.equal((await res.json()).ok, true);
+assert.equal(guardPosts.length, 0);
+
+// 相同内容（不同 request_id）24 小时内去重
+guardList = [];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "重复内容", body: "同一段内容只应创建一条 Issue", request_id: "first-request",
+}), guardEnv);
+assert.equal(res.status, 200);
+assert.equal(guardPosts.length, 1);
+assert.match(guardPosts[0].body, /<!-- feedback-relay-meta request_id=first-request content_hash=[0-9a-f]{64} -->$/);
+const createdIssueBody = guardPosts[0].body;
+guardList = [{ body: createdIssueBody, created_at: new Date().toISOString() }];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "重复内容", body: "同一段内容只应创建一条 Issue", request_id: "second-request",
+}), guardEnv);
+assert.equal(res.status, 200);
+assert.equal((await res.json()).ok, true);
+assert.equal(guardPosts.length, 1);
+
+// 小时配额：2 条近期 Issue 后拒绝新内容
+guardList = [
+  { body: `a\n\n${marker("r1", "b".repeat(64))}`, created_at: nowIso },
+  { body: `b\n\n${marker("r2", "c".repeat(64))}`, created_at: nowIso },
+];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "新内容", body: "超过小时配额时应拒绝",
+}), guardEnv);
+assert.equal(res.status, 429);
+assert.equal((await res.json()).error, "rate_limited");
+assert.equal(guardPosts.length, 1);
+
+// 日配额：1 条近期 + 2 条两小时前，小时未满但日配额已满
+guardList = [
+  { body: `a\n\n${marker("r3", "d".repeat(64))}`, created_at: nowIso },
+  { body: `b\n\n${marker("r4", "e".repeat(64))}`, created_at: twoHoursAgo },
+  { body: `c\n\n${marker("r5", "f".repeat(64))}`, created_at: twoHoursAgo },
+];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "日配额", body: "超过日配额时应拒绝",
+}), guardEnv);
+assert.equal(res.status, 429);
+assert.equal(guardPosts.length, 1);
+
+// 人工 Issue、PR 和超过 24 小时的 Issue 不计入配额
+guardList = [
+  { body: "人工创建没有标记", created_at: nowIso },
+  { body: `\n\n${marker("pr1", "1".repeat(64))}`, created_at: nowIso, pull_request: {} },
+  { body: `old\n\n${marker("old", "2".repeat(64))}`, created_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() },
+];
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "正常提交", body: "未被人工和过期 Issue 误伤",
+}), guardEnv);
+assert.equal(res.status, 200);
+assert.equal(guardPosts.length, 2);
+
+// 列表接口异常时放行，不阻断反馈
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === "GET") return new Response("error", { status: 500 });
+  guardPosts.push(JSON.parse(init.body));
+  return new Response("{}", { status: 201 });
+};
+res = await worker.fetch(req("POST", "/v1/feedback", {
+  kind: "bug", title: "列表异常", body: "列表接口异常时仍允许提交",
+}), guardEnv);
+assert.equal(res.status, 200);
+assert.equal(guardPosts.length, 3);
 
 globalThis.fetch = originalFetch;
 console.log("feedback relay tests passed");

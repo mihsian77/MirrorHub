@@ -6,6 +6,13 @@ import worker from "../../worker.js";
 
 export const config = {
   path: "/v1/feedback",
+  // Netlify 平台侧限流（所有套餐支持代码规则）：每个 IP 每 60 秒最多 5 次，按域名+IP 聚合。
+  // 平台计数有最多约 10 秒延迟；函数内内存限流继续保留作第二层。
+  rateLimit: {
+    windowLimit: 5,
+    windowSize: 60,
+    aggregateBy: ["ip", "domain"],
+  },
 };
 
 const localLimiter = createRateLimiter(5, 60_000);
@@ -17,6 +24,11 @@ export default async function handler(request) {
     const clientIp = headers.get("x-nf-client-connection-ip") || forwarded || "unknown";
     headers.set("CF-Connecting-IP", clientIp);
   }
+  return worker.fetch(new Request(request, { headers }), buildWorkerEnv({ FEEDBACK_RATE_LIMITER: localLimiter }));
+}
+
+/** 只把 worker 需要的配置和 FEEDBACK_PROJECTS 声明的 token 环境变量带入，不暴露其他平台环境变量。 */
+export function buildWorkerEnv(extra = {}) {
   const env = {
     GITHUB_TOKEN: process.env.GITHUB_TOKEN || "",
     GITHUB_REPO: process.env.GITHUB_REPO || "mihsian77/MirrorHub",
@@ -25,12 +37,13 @@ export default async function handler(request) {
     SOURCE_LABEL: process.env.SOURCE_LABEL || "",
     FEEDBACK_KINDS: process.env.FEEDBACK_KINDS || "",
     FEEDBACK_PROJECTS: process.env.FEEDBACK_PROJECTS || "",
-    FEEDBACK_RATE_LIMITER: localLimiter,
+    FEEDBACK_EXPECTED_PROJECTS: process.env.FEEDBACK_EXPECTED_PROJECTS || "",
+    ...extra,
   };
   for (const name of projectTokenEnvNames(env.FEEDBACK_PROJECTS)) {
     env[name] = process.env[name] || "";
   }
-  return worker.fetch(new Request(request, { headers }), env);
+  return env;
 }
 
 /** 只复制 FEEDBACK_PROJECTS 声明的 token 环境变量，不把平台上的其他环境变量带进 worker。 */

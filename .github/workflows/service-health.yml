@@ -32,4 +32,5 @@ jobs:
       - name: 检查反馈入口、配置与签名
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }}
         run: python3 scripts/check_service_health.py
