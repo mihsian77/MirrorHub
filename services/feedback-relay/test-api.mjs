@@ -17,8 +17,8 @@ globalThis.fetch = async (url) => {
   if (String(url) === "https://api.github.com/repos/example/repo/releases/latest") {
     return new Response(JSON.stringify({
       tag_name: "v0.4.1",
-      name: "MirrorHub 0.4.1",
-      body: "notes",
+      name: "MirrorHub 0.4.1 https://github.com/example/repo",
+      body: "notes https://github.com/example/repo/releases/tag/v0.4.1，以及 github.com/example/repo。",
       html_url: "https://github.com/example/repo/releases/tag/v0.4.1",
       published_at: "2026-12-25T00:00:00Z",
       draft: false,
@@ -58,6 +58,9 @@ assert.equal(release.tag_name, "v0.4.1");
 assert.equal(release.html_url, null);
 assert.equal(release.assets[0].browser_download_url, `${origin}/v1/app-download/mirrorhub-0.4.1.apk`);
 assert.equal(JSON.stringify(release).includes("github.com"), false);
+assert.equal(JSON.stringify(release).includes("example/repo"), false);
+assert.equal(release.name, "MirrorHub 0.4.1 [已隐藏]");
+assert.equal(release.body, "notes [已隐藏]，以及 [已隐藏]。");
 
 const releaseCalls = calls.length;
 res = await handler(new Request(`${origin}/v1/app-download/mirrorhub-0.4.1.apk`));

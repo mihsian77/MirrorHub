@@ -61,6 +61,7 @@ async function proxyFile(pathname) {
 async function loadLatestRelease() {
   if (releaseCache.data && Date.now() - releaseCache.at < RELEASE_CACHE_MS) return releaseCache.data;
   const repo = (process.env.GITHUB_REPO || "mihsian77/MirrorHub").trim();
+  const owner = repo.includes("/") ? repo.split("/")[0] : "";
   const upstream = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -75,8 +76,8 @@ async function loadLatestRelease() {
   }
   const data = {
     tag_name: release.tag_name,
-    name: typeof release.name === "string" ? release.name : null,
-    body: typeof release.body === "string" ? release.body : null,
+    name: sanitizeReleaseText(typeof release.name === "string" ? release.name : null, owner),
+    body: sanitizeReleaseText(typeof release.body === "string" ? release.body : null, owner),
     published_at: typeof release.published_at === "string" ? release.published_at : null,
     draft: false,
     prerelease: false,
@@ -89,6 +90,18 @@ async function loadLatestRelease() {
   };
   releaseCache = { at: Date.now(), data };
   return data;
+}
+
+function sanitizeReleaseText(value, owner) {
+  if (typeof value !== "string") return null;
+  const safeOwner = (owner || "").trim();
+  if (!safeOwner) return value;
+  const escaped = safeOwner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(
+    `(?:https?:\\/\\/)?(?:www\\.)?(?:github\\.com|raw\\.githubusercontent\\.com)\\/${escaped}(?:\\/[^\\s)\\]<>"'，。；、]*)?`,
+    "gi",
+  );
+  return value.replace(pattern, "[已隐藏]");
 }
 
 async function appRelease(origin) {
