@@ -72,6 +72,25 @@ assert.equal(limited.status, 429);
 assert.equal(limited.data.error, "rate_limited");
 assert.equal(calls, 5);
 
+// 同一 Netlify 连接 IP 伪造不同 CF-Connecting-IP 仍合并到同一限流桶
+calls = 0;
+const spoofedStatuses = [];
+for (let i = 0; i < 6; i++) {
+  res = await handler(new Request(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-nf-client-connection-ip": "203.0.113.88",
+      "CF-Connecting-IP": `198.51.100.${i}`,
+    },
+    body: JSON.stringify({ kind: "bug", title: "伪造头限流测试", body: "正文内容足够长" }),
+  }));
+  spoofedStatuses.push(res.status);
+}
+assert.deepEqual(spoofedStatuses.slice(0, 5), [200, 200, 200, 200, 200]);
+assert.equal(spoofedStatuses[5], 429);
+assert.equal(calls, 5);
+
 // 共享项目路由：适配层把 FEEDBACK_PROJECTS 声明的 token 环境变量传给 worker
 process.env.FEEDBACK_PROJECTS = JSON.stringify({
   emubox: {

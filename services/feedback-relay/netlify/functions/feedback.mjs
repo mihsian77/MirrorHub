@@ -19,11 +19,9 @@ const localLimiter = createRateLimiter(5, 60_000);
 
 export default async function handler(request) {
   const headers = new Headers(request.headers);
-  if (!headers.has("CF-Connecting-IP")) {
-    const forwarded = (headers.get("x-forwarded-for") || "").split(",")[0].trim();
-    const clientIp = headers.get("x-nf-client-connection-ip") || forwarded || "unknown";
-    headers.set("CF-Connecting-IP", clientIp);
-  }
+  // 忽略客户端可伪造的 CF-Connecting-IP / X-Forwarded-For，只使用 Netlify 注入的连接 IP。
+  const clientIp = (headers.get("x-nf-client-connection-ip") || "").trim() || "unknown";
+  headers.set("CF-Connecting-IP", clientIp);
   return worker.fetch(new Request(request, { headers }), buildWorkerEnv({ FEEDBACK_RATE_LIMITER: localLimiter }));
 }
 
