@@ -58,7 +58,7 @@ object Downloader {
     const val DIRECT_ID = DownloadFailure.DIRECT_NODE_ID
 
     /** 节点看到的客户端标识，跟版本号走，避免一直报 0.1 */
-    const val USER_AGENT = "MirrorHub-Android/0.4.0"
+    const val USER_AGENT = "MirrorHub-Android/0.4.2"
 
     private data class RangeProbe(val total: Long?, val etag: String?)
 
