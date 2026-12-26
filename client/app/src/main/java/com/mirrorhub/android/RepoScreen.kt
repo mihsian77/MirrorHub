@@ -137,6 +137,7 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
             ) {
                 item { RepoHeader(repo, state, vm) }
                 repo.info?.let { info ->
+                    item { RepoAppDetail(repo, info, state, vm::inspectApk) }
                     item { Spacer(Modifier.height(6.dp)) }
                     item { RepoMetaBlock(repo, info, state, vm) }
                 }

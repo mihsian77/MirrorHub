@@ -305,6 +305,7 @@ internal fun DownloadsScreen(state: UiState, vm: MainViewModel, modifier: Modifi
                         LedgerLink("用 AppManager 检查", onClick = { exportRow = null; vm.openInAppManager(row.path) })
                     }
                     if (isApk) {
+                        LedgerLink("检查安装包信息", onClick = { exportRow = null; vm.inspectApk(row.path) })
                         LedgerLink("用系统安装器打开", onClick = { exportRow = null; vm.installWithSystem(row.path) })
                     }
                     if (canObtainium || canAppManager || isApk) {

@@ -230,6 +230,16 @@ data class AuthorView(
     val loadMoreError: String? = null,
 )
 
+/** 文件页「检查安装包」的当前结果；只读本地 APK，不联网。 */
+data class ApkInspectUi(
+    val path: String,
+    val fileName: String,
+    val loading: Boolean = false,
+    val info: ApkInfo? = null,
+    val error: String? = null,
+    val repoFullName: String? = null,
+)
+
 /** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */
 data class RepoView(
     val fullName: String,
@@ -347,6 +357,10 @@ data class UiState(
     val repoKind: String = VersionFilter.ALL,
     val authorView: AuthorView? = null,
     val repoView: RepoView? = null,
+    /** 当前正在查看的本地 APK 解析结果（文件页弹窗） */
+    val apkInspect: ApkInspectUi? = null,
+    /** 按 owner/repo 缓存的 APK 身份信息；检查过本地 APK 后回填仓库页应用详情 */
+    val apkCache: Map<String, ApkInfo> = emptyMap(),
     /** 作者页是叠在仓库页上还是首页/列表上；作者页打开仓库时不置位，返回能回到作者页 */
     val authorOnTop: Boolean = false,
     val translations: Map<String, String> = emptyMap(),

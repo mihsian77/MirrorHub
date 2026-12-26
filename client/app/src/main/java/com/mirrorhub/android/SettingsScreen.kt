@@ -165,6 +165,7 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
                         SettingsNote("仓库 README 通过 GitHub API 获取后在本地原生解析渲染，不加载 WebView，不执行其中的脚本；外部链接交给系统浏览器。")
                         SettingsNote("README 图片/徽章按图片地址从所在域名或加速节点加载，不携带 GitHub Token；远端图片会看到你的网络出口 IP。图片缓存在应用 cache 目录，可由系统清理。")
+                        SettingsNote("文件页「检查安装包」只读取本地 APK 的 AndroidManifest 与签名证书，不联网、不上传，也不查询已安装应用列表；解析出的包名、版本、权限与签名摘要缓存在应用私有设置中。")
                         SettingsNote("应用更新从独立服务入口读取发布信息；Token 校验通过 GitHub API 获取。")
                         SettingsNote("私有仓库当前不展示、不收藏、不下载；仅 Wi-Fi 模式切到移动网络会暂停当前任务，连回 Wi-Fi 自动继续。")
                     }

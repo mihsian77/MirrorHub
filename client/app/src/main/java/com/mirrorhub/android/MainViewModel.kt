@@ -38,6 +38,7 @@ internal const val KEY_EXPORT_FAILURES = "export_failures"
 internal const val KEY_PROBE_CACHE = "probe_cache"
 internal const val KEY_TRANSLATIONS = "translation_cache"
 internal const val KEY_RECENT_SEARCH = "recent_searches"
+internal const val KEY_APK_CACHE = "apk_info_cache"
 internal const val KEY_DOWNLOAD_QUEUE = "download_queue"
 internal const val KEY_WIFI_ONLY = "wifi_only"
 internal const val KEY_CONNECTIONS = "connections"
@@ -116,6 +117,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadProbeLowData()
         loadSnapshot()
         loadHistory()
+        loadApkCache()
         loadFavorites()
         loadToken()
         loadExportDir()
@@ -980,6 +982,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun prefs() = getApplication<Application>()
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    internal fun loadApkCache() {
+        val raw = prefs().getString(KEY_APK_CACHE, null) ?: return
+        val cache = decodeApkCache(raw) ?: return
+        _state.update { it.copy(apkCache = cache) }
+    }
+
+    internal fun saveApkCache(cache: Map<String, ApkInfo>) {
+        prefs().edit().putString(KEY_APK_CACHE, encodeApkCache(cache)).apply()
+    }
 
     internal fun loadDownloadQueue() {
         val raw = prefs().getString(KEY_DOWNLOAD_QUEUE, null) ?: return

@@ -70,6 +70,7 @@ fun MirrorHubApp(vm: MainViewModel) {
     }
 
     val dark = isSystemInDarkTheme()
+    val clipboard = LocalClipboardManager.current
     MirrorHubTheme(dark) {
         val p = LocalLedger.current
         val repo = state.repoView
@@ -93,6 +94,16 @@ fun MirrorHubApp(vm: MainViewModel) {
                     else -> NodesScreen(state, vm, content)
                 }
             }
+        }
+        state.apkInspect?.let { inspect ->
+            ApkInspectDialog(
+                inspect = inspect,
+                onCopy = { text ->
+                    clipboard.setText(AnnotatedString(text))
+                    vm.message("安装包信息已复制")
+                },
+                onClose = vm::closeApkInspect,
+            )
         }
     }
 }
