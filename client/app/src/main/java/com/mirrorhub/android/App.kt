@@ -79,6 +79,7 @@ fun MirrorHubApp(vm: MainViewModel) {
             state.settingsOpen -> SettingsScreen(state, vm, snackbar)
             state.authorOnTop && author != null -> AuthorScreen(author, state, vm, snackbar)
             repo != null -> RepoScreen(repo, state, vm, snackbar)
+            state.collectionsOpen -> CollectionsScreen(state, vm, snackbar)
             author != null -> AuthorScreen(author, state, vm, snackbar)
             else -> Scaffold(
                 topBar = { LedgerMasthead() },

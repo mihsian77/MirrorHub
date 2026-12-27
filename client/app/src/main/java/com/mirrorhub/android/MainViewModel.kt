@@ -120,6 +120,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadApkCache()
         loadAppRegistry()
         loadFavorites()
+        loadCollections()
         loadToken()
         loadExportDir()
         loadExportFailures()
@@ -511,16 +512,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 首页输入不是完整链接时，按作者 / 项目名模糊搜索；仓库和作者两路并发拉。 */
-    fun search(raw: String? = null) {
+    fun search(raw: String? = null) = startSearch(raw, remember = true)
+
+    /** 首页主题入口：直接按主题映射的 GitHub 仓库搜索条件查询，不写入最近搜索。 */
+    fun searchTheme(themeId: String) {
+        val theme = StoreCatalog.theme(themeId) ?: return
+        startSearch(theme.query, remember = false)
+    }
+
+    private fun startSearch(raw: String?, remember: Boolean) {
         val query = (raw ?: _state.value.input).trim()
         if (query.isEmpty()) {
-            emit("输入用户名、组织名或项目名再搜", true)
+            emit("输入应用名、owner/repo 或关键词再搜", true)
             return
         }
         val seq = ++searchSeq
-        val recent = (listOf(query) + _state.value.recentSearches.filterNot { it.equals(query, true) })
-            .take(MAX_RECENT_SEARCH)
-        prefs().edit().putString(KEY_RECENT_SEARCH, JSONArray(recent).toString()).apply()
+        val repoOnly = StoreCatalog.isRepoOnlyQuery(query)
+        val recent = if (remember) {
+            (listOf(query) + _state.value.recentSearches.filterNot { it.equals(query, true) })
+                .take(MAX_RECENT_SEARCH)
+                .also { prefs().edit().putString(KEY_RECENT_SEARCH, JSONArray(it).toString()).apply() }
+        } else {
+            _state.value.recentSearches
+        }
         _state.update {
             it.copy(
                 input = query,
@@ -537,6 +551,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchLoadingMore = false,
                 searchLanguage = null,
                 searchSort = SEARCH_SORT_BEST,
+                searchTab = "repos",
                 recentSearches = recent,
             )
         }
@@ -544,24 +559,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val (repos, users) = withContext(Dispatchers.IO) {
                 coroutineScope {
                     val r = async { GitHubApi.searchRepos(query, endpoints, token()) }
-                    val u = async { GitHubApi.searchUsers(query, endpoints, token()) }
-                    r.await() to u.await()
+                    val u = if (repoOnly) null else async { GitHubApi.searchUsers(query, endpoints, token()) }
+                    r.await() to u?.await()
                 }
             }
             if (seq != searchSeq) return@launch
             // 当前版本只展示公开仓库：带 token 的搜索也可能返回私有仓库，这里统一剔除
             val repoItems = (repos?.items ?: emptyList()).filter { it.isPublic }
-            val userItems = users?.items ?: emptyList()
-            val err = if (repos == null && users == null) {
-                "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
-            } else null
+            val userItems = if (repoOnly) emptyList() else users?.items ?: emptyList()
+            val err = when {
+                repos == null && repoOnly ->
+                    "仓库搜索失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+                repos == null && users == null ->
+                    "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+                else -> null
+            }
             _state.update { s ->
                 if (s.searchQuery != query) s else s.copy(
                     searching = false,
                     searchRepos = repoItems,
                     searchUsers = userItems,
                     searchReposHasMore = repos?.truncated == true,
-                    searchUsersHasMore = users?.truncated == true,
+                    searchUsersHasMore = !repoOnly && users?.truncated == true,
                     searchLoadingMore = false,
                     searchError = err,
                 )
@@ -574,7 +593,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val query = s.searchQuery.trim()
         if (query.isEmpty() || s.searching || s.searchLoadingMore) return
-        val reposTab = s.searchTab == "repos"
+        val reposTab = s.searchTab == "repos" || StoreCatalog.isRepoOnlyQuery(query)
         if (reposTab && !s.searchReposHasMore) return
         if (!reposTab && !s.searchUsersHasMore) return
         val nextPage = if (reposTab) s.searchReposPage + 1 else s.searchUsersPage + 1
@@ -961,13 +980,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 翻译接口都不可用时，把原文交给用户自备的翻译应用；系统选择器决定发去哪 */
-    fun shareText(text: String) {
+    fun shareText(text: String, chooserTitle: String = "用其他应用翻译") {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
         runCatching {
-            val chooser = Intent.createChooser(send, "用其他应用翻译")
+            val chooser = Intent.createChooser(send, chooserTitle)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             getApplication<Application>().startActivity(chooser)
         }.onFailure { emit("没有能接收文本的应用，可以先复制原文", true) }

@@ -384,6 +384,9 @@ data class UiState(
     val favorites: List<Favorite> = emptyList(),
     val favChecking: Boolean = false,
     val favMessage: String? = null,
+    /** 本地合集页叠在首页上，不新增底栏；合集只保存在本机 */
+    val collectionsOpen: Boolean = false,
+    val collections: List<LocalCollection> = emptyList(),
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
     val tokenChecking: Boolean = false,

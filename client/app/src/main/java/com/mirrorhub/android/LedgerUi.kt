@@ -516,7 +516,7 @@ fun LedgerProgress(
 // ---------- 底部索引栏 / 子页顶栏 ----------
 
 private val tabIndex = listOf(
-    TAB_HOME to "加速",
+    TAB_HOME to "首页",
     TAB_APPS to "应用",
     TAB_DOWNLOADS to "文件",
     TAB_FAVORITES to "收藏",

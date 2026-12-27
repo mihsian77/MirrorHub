@@ -1935,6 +1935,7 @@ fun main() {
     runAppUpdatePolicyTests()
     runAppUpdateFixtureTests()
     runDirectTests()
+    runStoreCollectionTests()
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

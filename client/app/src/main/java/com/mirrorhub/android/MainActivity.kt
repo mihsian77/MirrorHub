@@ -81,16 +81,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // 设置页、仓库页、作者页叠在标签页上，返回键先退最上面一层，别直接退应用
-            BackHandler(enabled = state.settingsOpen || state.repoView != null || state.authorView != null) {
-                if (state.settingsOpen) {
-                    vm.closeSettings()
-                } else if (state.authorOnTop && state.authorView != null) {
-                    vm.closeAuthor()
-                } else if (state.repoView != null) {
-                    vm.closeRepo()
-                } else {
-                    vm.closeAuthor()
+            // 设置页、仓库页、作者页、合集页叠在标签页上，返回键先退最上面一层，别直接退应用
+            BackHandler(enabled = state.settingsOpen || state.collectionsOpen || state.repoView != null || state.authorView != null) {
+                when {
+                    state.settingsOpen -> vm.closeSettings()
+                    state.authorOnTop && state.authorView != null -> vm.closeAuthor()
+                    state.repoView != null -> vm.closeRepo()
+                    state.collectionsOpen -> vm.closeCollections()
+                    else -> vm.closeAuthor()
                 }
             }
             MirrorHubApp(vm = vm)
