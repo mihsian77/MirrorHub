@@ -288,7 +288,7 @@ internal fun MainViewModel.checkAppUpdates(manual: Boolean = true) {
                             throw IllegalStateException("没拉到 Release 列表")
                         }
                         val versions = GitHubApi.versionEntries(owner, repo, batch.items, emptyList())
-                        AppUpdatePolicy.pickCandidate(versions, _state.value.deviceAbis)
+                        AppUpdatePolicy.pickCandidate(versions, _state.value.deviceAbis, e.packageName)
                     }
                 }
                 e.packageName to result
