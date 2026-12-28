@@ -32,6 +32,7 @@ jobs:
         run: |
           node services/feedback-relay/test.mjs
           node services/feedback-relay/test-netlify.mjs
+          node services/feedback-relay/test-oauth.mjs
           node services/feedback-relay/test-api.mjs
       - name: 配置与签名校验
         run: python3 scripts/validate.py
