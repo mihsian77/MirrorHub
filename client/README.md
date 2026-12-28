@@ -70,14 +70,14 @@ java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainK
 
 ### Android 应用
 
-需要 JDK 17、Android SDK（compileSdk 34）和 Gradle 8.9（与 CI 使用的版本一致）。
+需要 JDK 17 和 Android SDK（compileSdk 34）。项目自带 Gradle Wrapper（Gradle 8.9，与 CI 使用的版本一致），首次运行会下载对应 Gradle 发行包。
 
 ```bash
 cd client
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
-debug APK 在 `client/app/build/outputs/apk/debug/`。构建 release 包需要提供四个环境变量：`MIRRORHUB_RELEASE_STORE_FILE`、`MIRRORHUB_RELEASE_STORE_PASSWORD`、`MIRRORHUB_RELEASE_KEY_ALIAS`、`MIRRORHUB_RELEASE_KEY_PASSWORD`，然后执行 `gradle :app:assembleRelease`；签名文件不要提交到仓库。CI 的 `Client build` 工作流会构建 debug APK 并上传构建产物。
+debug APK 在 `client/app/build/outputs/apk/debug/`。构建 release 包需要提供四个环境变量：`MIRRORHUB_RELEASE_STORE_FILE`、`MIRRORHUB_RELEASE_STORE_PASSWORD`、`MIRRORHUB_RELEASE_KEY_ALIAS`、`MIRRORHUB_RELEASE_KEY_PASSWORD`，然后执行 `./gradlew :app:assembleRelease`；签名文件不要提交到仓库。CI 的 `Client build` 工作流会构建 debug APK 并上传构建产物。
 
 ## 数据从哪来
 
