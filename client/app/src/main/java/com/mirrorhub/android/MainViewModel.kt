@@ -38,6 +38,7 @@ internal const val KEY_EXPORT_FAILURES = "export_failures"
 internal const val KEY_PROBE_CACHE = "probe_cache"
 internal const val KEY_TRANSLATIONS = "translation_cache"
 internal const val KEY_RECENT_SEARCH = "recent_searches"
+internal const val KEY_APK_CACHE = "apk_info_cache"
 internal const val KEY_DOWNLOAD_QUEUE = "download_queue"
 internal const val KEY_WIFI_ONLY = "wifi_only"
 internal const val KEY_CONNECTIONS = "connections"
@@ -89,6 +90,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal var snapshotText: String = ""
     @Volatile internal var refreshing = false
     internal val tokenLock = Any()
+    internal var loginJob: Job? = null
+    /** 当前 Device Flow 设备码，只放内存，不写入状态或磁盘 */
+    internal var pendingDeviceCode: String? = null
+    internal var tokenRefreshJob: Job? = null
+    internal val tokenRefreshMutex = kotlinx.coroutines.sync.Mutex()
+    /** 登录身份代次：换账号、退出或保存新 token 时递增，异步星标结果只允许当前代次落地。 */
+    @Volatile internal var authEpoch = 0
     @Volatile internal var cachedToken: String? = null
     @Volatile internal var tokenLoaded = false
     internal val connectivity by lazy { getApplication<Application>().getSystemService(ConnectivityManager::class.java) }
@@ -116,7 +124,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadProbeLowData()
         loadSnapshot()
         loadHistory()
+        loadApkCache()
+        loadAppRegistry()
         loadFavorites()
+        loadCollections()
         loadToken()
         loadExportDir()
         loadExportFailures()
@@ -152,6 +163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connectivity?.registerNetworkCallback(request, networkCallback)
         }
         refreshFiles()
+        refreshInstalledApps()
     }
 
     override fun onCleared() {
@@ -398,6 +410,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pumpQueue()
             snapshotReady = true
             maybeAutoCheckAppUpdate()
+            maybeAutoCheckAppUpdates()
         }
     }
 
@@ -506,16 +519,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 首页输入不是完整链接时，按作者 / 项目名模糊搜索；仓库和作者两路并发拉。 */
-    fun search(raw: String? = null) {
+    fun search(raw: String? = null) = startSearch(raw, remember = true)
+
+    /** 首页主题入口：直接按主题映射的 GitHub 仓库搜索条件查询，不写入最近搜索。 */
+    fun searchTheme(themeId: String) {
+        val theme = StoreCatalog.theme(themeId) ?: return
+        startSearch(theme.query, remember = false)
+    }
+
+    private fun startSearch(raw: String?, remember: Boolean) {
         val query = (raw ?: _state.value.input).trim()
         if (query.isEmpty()) {
-            emit("输入用户名、组织名或项目名再搜", true)
+            emit("输入应用名、owner/repo 或关键词再搜", true)
             return
         }
         val seq = ++searchSeq
-        val recent = (listOf(query) + _state.value.recentSearches.filterNot { it.equals(query, true) })
-            .take(MAX_RECENT_SEARCH)
-        prefs().edit().putString(KEY_RECENT_SEARCH, JSONArray(recent).toString()).apply()
+        val repoOnly = StoreCatalog.isRepoOnlyQuery(query)
+        val recent = if (remember) {
+            (listOf(query) + _state.value.recentSearches.filterNot { it.equals(query, true) })
+                .take(MAX_RECENT_SEARCH)
+                .also { prefs().edit().putString(KEY_RECENT_SEARCH, JSONArray(it).toString()).apply() }
+        } else {
+            _state.value.recentSearches
+        }
         _state.update {
             it.copy(
                 input = query,
@@ -532,6 +558,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchLoadingMore = false,
                 searchLanguage = null,
                 searchSort = SEARCH_SORT_BEST,
+                searchTab = "repos",
                 recentSearches = recent,
             )
         }
@@ -539,24 +566,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val (repos, users) = withContext(Dispatchers.IO) {
                 coroutineScope {
                     val r = async { GitHubApi.searchRepos(query, endpoints, token()) }
-                    val u = async { GitHubApi.searchUsers(query, endpoints, token()) }
-                    r.await() to u.await()
+                    val u = if (repoOnly) null else async { GitHubApi.searchUsers(query, endpoints, token()) }
+                    r.await() to u?.await()
                 }
             }
             if (seq != searchSeq) return@launch
             // 当前版本只展示公开仓库：带 token 的搜索也可能返回私有仓库，这里统一剔除
             val repoItems = (repos?.items ?: emptyList()).filter { it.isPublic }
-            val userItems = users?.items ?: emptyList()
-            val err = if (repos == null && users == null) {
-                "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
-            } else null
+            val userItems = if (repoOnly) emptyList() else users?.items ?: emptyList()
+            val err = when {
+                repos == null && repoOnly ->
+                    "仓库搜索失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+                repos == null && users == null ->
+                    "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+                else -> null
+            }
             _state.update { s ->
                 if (s.searchQuery != query) s else s.copy(
                     searching = false,
                     searchRepos = repoItems,
                     searchUsers = userItems,
                     searchReposHasMore = repos?.truncated == true,
-                    searchUsersHasMore = users?.truncated == true,
+                    searchUsersHasMore = !repoOnly && users?.truncated == true,
                     searchLoadingMore = false,
                     searchError = err,
                 )
@@ -569,7 +600,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val query = s.searchQuery.trim()
         if (query.isEmpty() || s.searching || s.searchLoadingMore) return
-        val reposTab = s.searchTab == "repos"
+        val reposTab = s.searchTab == "repos" || StoreCatalog.isRepoOnlyQuery(query)
         if (reposTab && !s.searchReposHasMore) return
         if (!reposTab && !s.searchUsersHasMore) return
         val nextPage = if (reposTab) s.searchReposPage + 1 else s.searchUsersPage + 1
@@ -956,13 +987,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 翻译接口都不可用时，把原文交给用户自备的翻译应用；系统选择器决定发去哪 */
-    fun shareText(text: String) {
+    fun shareText(text: String, chooserTitle: String = "用其他应用翻译") {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
         runCatching {
-            val chooser = Intent.createChooser(send, "用其他应用翻译")
+            val chooser = Intent.createChooser(send, chooserTitle)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             getApplication<Application>().startActivity(chooser)
         }.onFailure { emit("没有能接收文本的应用，可以先复制原文", true) }
@@ -980,6 +1011,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun prefs() = getApplication<Application>()
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    internal fun loadApkCache() {
+        val raw = prefs().getString(KEY_APK_CACHE, null) ?: return
+        val cache = decodeApkCache(raw) ?: return
+        _state.update { it.copy(apkCache = cache) }
+    }
+
+    internal fun saveApkCache(cache: Map<String, ApkInfo>) {
+        prefs().edit().putString(KEY_APK_CACHE, encodeApkCache(cache)).apply()
+    }
 
     internal fun loadDownloadQueue() {
         val raw = prefs().getString(KEY_DOWNLOAD_QUEUE, null) ?: return
@@ -1014,6 +1055,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             expectedBytes = o.optLong("expectedBytes", -1L).takeIf { it > 0 },
                             targetPath = o.optString("targetPath").ifBlank { null },
                             pausedByWifi = o.optBoolean("pausedByWifi", false),
+                            appUpdatePackage = o.optString("appUpdatePackage").ifBlank { null },
                         )
                     )
                 }
@@ -1074,6 +1116,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 put("createdAt", t.createdAt)
                 put("targetPath", t.targetPath ?: "")
                 put("pausedByWifi", t.pausedByWifi)
+                put("appUpdatePackage", t.appUpdatePackage ?: "")
             })
         }
         prefs().edit().putString(KEY_DOWNLOAD_QUEUE, arr.toString()).apply()
@@ -1119,7 +1162,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 鉴权只直连 api.github.com，校验当前输入（未输入则用已保存 token）。 */
     fun checkToken() {
         if (_state.value.tokenChecking) return
-        val candidate = _state.value.tokenInput.trim().ifBlank { token().orEmpty() }
+        val input = _state.value.tokenInput.trim()
+        val candidate = input.ifBlank { token().orEmpty() }
         if (candidate.isBlank()) {
             _state.update { it.copy(tokenCheck = GitHubApi.TokenCheck(false, message = "先输入或保存 token")) }
             emit("先输入或保存 token", true)
@@ -1127,9 +1171,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(tokenChecking = true, tokenCheck = null) }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { GitHubApi.checkToken(candidate) }
+            val effective = if (input.isBlank() && _state.value.githubAuthMode == "oauth") {
+                ensureValidGithubToken(notify = true)
+            } else candidate
+            if (effective.isNullOrBlank()) {
+                _state.update {
+                    it.copy(
+                        tokenChecking = false,
+                        tokenCheck = GitHubApi.TokenCheck(false, message = "GitHub 登录已过期，请重新登录"),
+                    )
+                }
+                return@launch
+            }
+            var result = withContext(Dispatchers.IO) { GitHubApi.checkToken(effective) }
+            var refreshedToken: String? = null
+            if (!result.ok && result.unauthorized && input.isBlank() && _state.value.githubAuthMode == "oauth") {
+                refreshedToken = ensureValidGithubToken(notify = true, forceRefresh = true)
+                if (!refreshedToken.isNullOrBlank()) {
+                    result = withContext(Dispatchers.IO) { GitHubApi.checkToken(refreshedToken) }
+                }
+            }
+            if (!result.ok && result.unauthorized && input.isBlank() && _state.value.githubAuthMode == "oauth" &&
+                (token().isNullOrBlank() || refreshedToken != null)
+            ) {
+                _state.update { it.copy(tokenChecking = false) }
+                clearExpiredGithubSession("GitHub 登录已失效，请重新登录")
+                return@launch
+            }
             _state.update { it.copy(tokenChecking = false, tokenCheck = result) }
             if (result.ok) {
+                val stored = token()
+                if (stored != null && effective == stored) {
+                    val mode = if (_state.value.githubAuthMode == "oauth") "oauth" else "pat"
+                    prefs().edit().putString(KEY_GITHUB_AUTH, mode).apply {
+                        if (!result.login.isNullOrBlank()) putString(KEY_GITHUB_LOGIN, result.login) else remove(KEY_GITHUB_LOGIN)
+                    }.apply()
+                    _state.update { it.copy(githubAuthMode = mode, githubLogin = result.login) }
+                    if (!_state.value.starredLoaded && !_state.value.starredLoading) refreshStars()
+                }
                 val quota = if (result.remaining != null && result.limit != null) {
                     "，API 额度 ${result.remaining}/${result.limit}"
                 } else ""
@@ -1268,7 +1347,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun loadToken() {
-        _state.update { it.copy(tokenSaved = !token().isNullOrBlank()) }
+        val has = !token().isNullOrBlank()
+        val p = prefs()
+        val savedMode = p.getString(KEY_GITHUB_AUTH, null).orEmpty()
+        val login = p.getString(KEY_GITHUB_LOGIN, null)
+        val mode = if (!has) "none" else if (savedMode == "oauth" || savedMode == "pat") savedMode else "pat"
+        _state.update {
+            it.copy(
+                tokenSaved = has,
+                githubAuthMode = mode,
+                githubLogin = if (has) login?.takeIf { name -> name.isNotBlank() } else null,
+            )
+        }
+        if (has) refreshStars()
     }
 
     fun onTokenInputChange(value: String) {
@@ -1281,31 +1372,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             clearToken()
             return
         }
+        tokenRefreshJob?.cancel()
+        tokenRefreshJob = null
         if (v.any { it.isWhitespace() }) {
             emit("token 里不能有空格或换行，重新复制一次", true)
             return
         }
-        val ok = TokenStore.save(getApplication(), v)
-        if (!ok) {
+        val saved = synchronized(tokenLock) {
+            if (!TokenStore.save(getApplication(), v)) {
+                false
+            } else {
+                authEpoch += 1
+                cachedToken = v
+                tokenLoaded = true
+                true
+            }
+        }
+        if (!saved) {
             emit("保存失败：系统密钥库不可用，token 没有落盘", true)
             return
         }
-        synchronized(tokenLock) {
-            cachedToken = v
-            tokenLoaded = true
+        prefs().edit().putString(KEY_GITHUB_AUTH, "pat").remove(KEY_GITHUB_LOGIN).apply()
+        _state.update {
+            it.copy(
+                tokenSaved = true,
+                tokenInput = "",
+                tokenCheck = null,
+                githubAuthMode = "pat",
+                githubLogin = null,
+                starred = emptyList(),
+                starredLoaded = false,
+                starredLoading = false,
+                starredTruncated = false,
+                starredError = null,
+                starStates = emptyMap(),
+                starPending = emptySet(),
+            )
         }
-        _state.update { it.copy(tokenSaved = true, tokenInput = "", tokenCheck = null) }
         emit("token 已保存；之后接口请求只直连 api.github.com")
+        refreshStars()
     }
 
     fun clearToken() {
-        TokenStore.clear(getApplication())
+        loginJob?.cancel()
+        loginJob = null
+        pendingDeviceCode = null
+        tokenRefreshJob?.cancel()
+        tokenRefreshJob = null
+        val wasOauth = _state.value.githubAuthMode == "oauth"
         synchronized(tokenLock) {
+            authEpoch += 1
+            TokenStore.clear(getApplication())
             cachedToken = null
             tokenLoaded = true
         }
-        _state.update { it.copy(tokenSaved = false, tokenInput = "", tokenCheck = null) }
-        emit("已清除本机保存的 token")
+        prefs().edit().remove(KEY_GITHUB_LOGIN).remove(KEY_GITHUB_AUTH).apply()
+        _state.update {
+            it.copy(
+                tokenSaved = false,
+                tokenInput = "",
+                tokenCheck = null,
+                githubAuthMode = "none",
+                githubLogin = null,
+                loginOpen = false,
+                loginBusy = false,
+                loginWaiting = false,
+                loginAuthUrl = null,
+                loginCode = null,
+                loginExpiresAt = 0L,
+                loginError = null,
+                starred = emptyList(),
+                starredLoaded = false,
+                starredLoading = false,
+                starredTruncated = false,
+                starredError = null,
+                starStates = emptyMap(),
+                starPending = emptySet(),
+            )
+        }
+        emit(if (wasOauth) "已退出 GitHub，本机凭据已清除" else "已清除本机保存的 token")
     }
 
     fun onFavInputChange(value: String) {

@@ -19,6 +19,10 @@ import javax.crypto.spec.GCMParameterSpec
 object TokenStore {
     private const val SECRET_PREFS = "mirrorhub_token"
     private const val KEY_TOKEN = "token"
+    private const val KEY_REFRESH = "refresh_token"
+    private const val KEY_ACCESS_EXPIRES = "access_expires_at"
+    private const val KEY_REFRESH_EXPIRES = "refresh_expires_at"
+    private const val KEY_PENDING_OAUTH = "oauth_pending" // 仅用于清理旧版网页授权残留
     private const val LEGACY_PREFS = "mirrorhub"
     private const val LEGACY_KEY = "github_token"
     private const val PREFIX = "enc:"
@@ -34,7 +38,7 @@ object TokenStore {
             val token = decrypt(stored.removePrefix(PREFIX))
             if (!token.isNullOrBlank()) return token
             // 密钥丢了或密文坏了，删掉避免每次启动都解一次
-            prefs.edit().remove(KEY_TOKEN).apply()
+            clearOAuthFields(prefs)
         }
 
         val legacy = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
@@ -49,7 +53,7 @@ object TokenStore {
         return null
     }
 
-    /** 存成功返回 true；系统密钥库不可用时返回 false，不退回明文存储。 */
+    /** 存手动 token 或旧的单 token；会清掉 OAuth refresh token 与过期时间。 */
     @Synchronized
     fun save(context: Context, token: String): Boolean {
         val clean = token.trim()
@@ -59,18 +63,82 @@ object TokenStore {
         }
         val encrypted = encrypt(clean) ?: return false
         context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_TOKEN, PREFIX + encrypted).apply()
+            .edit()
+            .putString(KEY_TOKEN, PREFIX + encrypted)
+            .remove(KEY_REFRESH)
+            .remove(KEY_ACCESS_EXPIRES)
+            .remove(KEY_REFRESH_EXPIRES)
+            .apply()
         context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
             .edit().remove(LEGACY_KEY).apply()
         return true
     }
 
+    /** 保存 OAuth access token 与可选的 refresh token/过期时间；全部凭据加密后才写入。 */
     @Synchronized
-    fun clear(context: Context) {
-        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_TOKEN).apply()
+    fun saveOAuth(
+        context: Context,
+        accessToken: String,
+        refreshToken: String?,
+        expiresInSeconds: Long?,
+        refreshExpiresInSeconds: Long?,
+    ): Boolean {
+        val access = accessToken.trim()
+        if (access.isEmpty()) return false
+        val encryptedAccess = encrypt(access) ?: return false
+        val encryptedRefresh = refreshToken?.trim()?.takeIf { it.isNotEmpty() }?.let { encrypt(it) }
+        if (!refreshToken.isNullOrBlank() && encryptedRefresh == null) return false
+        val now = System.currentTimeMillis()
+        val accessExpires = expiresInSeconds?.takeIf { it > 0 }?.let { now + it * 1000L } ?: 0L
+        val refreshExpires = refreshExpiresInSeconds?.takeIf { it > 0 }?.let { now + it * 1000L } ?: 0L
+        val editor = context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_TOKEN, PREFIX + encryptedAccess)
+            .putLong(KEY_ACCESS_EXPIRES, accessExpires)
+            .putLong(KEY_REFRESH_EXPIRES, refreshExpires)
+        if (encryptedRefresh != null) editor.putString(KEY_REFRESH, PREFIX + encryptedRefresh)
+        else editor.remove(KEY_REFRESH)
+        editor.remove(KEY_PENDING_OAUTH)
+        editor.apply()
         context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
             .edit().remove(LEGACY_KEY).apply()
+        return true
+    }
+
+    fun refreshToken(context: Context): String? {
+        val prefs = context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(KEY_REFRESH, null) ?: return null
+        if (!stored.startsWith(PREFIX)) return null
+        val token = decrypt(stored.removePrefix(PREFIX))
+        if (token.isNullOrBlank()) {
+            prefs.edit().remove(KEY_REFRESH).apply()
+            return null
+        }
+        return token
+    }
+
+    fun accessExpiresAt(context: Context): Long =
+        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).getLong(KEY_ACCESS_EXPIRES, 0L)
+
+    fun refreshExpiresAt(context: Context): Long =
+        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).getLong(KEY_REFRESH_EXPIRES, 0L)
+
+    @Synchronized
+    fun clear(context: Context) {
+        clearOAuthFields(context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE))
+        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_PENDING_OAUTH).apply()
+        context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+            .edit().remove(LEGACY_KEY).apply()
+    }
+
+    private fun clearOAuthFields(prefs: android.content.SharedPreferences) {
+        prefs.edit()
+            .remove(KEY_TOKEN)
+            .remove(KEY_REFRESH)
+            .remove(KEY_ACCESS_EXPIRES)
+            .remove(KEY_REFRESH_EXPIRES)
+            .apply()
     }
 
     private fun encrypt(plain: String): String? = runCatching {

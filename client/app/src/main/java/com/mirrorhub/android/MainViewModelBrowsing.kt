@@ -130,6 +130,7 @@ internal fun MainViewModel.openRepo(fullName: String) {
             repoAssetPlatform = null,
         )
     }
+    if (token() != null) refreshStarStatus(fullName)
     viewModelScope.launch {
         val parts = fullName.split('/', limit = 2)
         if (parts.size < 2) {

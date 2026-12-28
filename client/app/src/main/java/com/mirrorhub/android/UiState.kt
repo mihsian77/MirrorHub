@@ -13,6 +13,7 @@ const val TAB_HOME = 0
 const val TAB_DOWNLOADS = 1
 const val TAB_FAVORITES = 2
 const val TAB_NODES = 3
+const val TAB_APPS = 4
 
 data class NodeRow(
     val id: String,
@@ -117,6 +118,8 @@ data class DownloadTask(
     val targetPath: String? = null,
     /** 因切到移动网络被暂停：连回 Wi-Fi（或关闭仅 Wi-Fi）后自动排队续传 */
     val pausedByWifi: Boolean = false,
+    /** 非空表示这是这个包名的应用更新包，下载完成后要先做候选 APK 校验再拉起安装器 */
+    val appUpdatePackage: String? = null,
 )
 
 /** 设置页「本机数据」的统计快照；字节数按占用估算，清理后重算。 */
@@ -230,6 +233,16 @@ data class AuthorView(
     val loadMoreError: String? = null,
 )
 
+/** 文件页「检查安装包」的当前结果；只读本地 APK，不联网。 */
+data class ApkInspectUi(
+    val path: String,
+    val fileName: String,
+    val loading: Boolean = false,
+    val info: ApkInfo? = null,
+    val error: String? = null,
+    val repoFullName: String? = null,
+)
+
 /** 一个项目的仓库页：完整版本表（Release + 只有 tag 的版本），点资产直接下载。 */
 data class RepoView(
     val fullName: String,
@@ -240,7 +253,7 @@ data class RepoView(
     val error: String? = null,
     /** 命中了私有仓库：不展示元信息、版本和下载入口。 */
     val privateBlocked: Boolean = false,
-    /** README 摘要，按需在仓库页显示；null 表示没有或没拉到 */
+    /** README 原文（Markdown），按需拉取后在仓库页原生渲染；null 表示没有或没拉到 */
     val readme: String? = null,
     val loadingMore: Boolean = false,
     val releaseNextPage: Int = 1,
@@ -249,6 +262,40 @@ data class RepoView(
     val tagHasMore: Boolean = false,
     val tagRefs: List<GitHubApi.TagRef> = emptyList(),
     val loadMoreError: String? = null,
+)
+
+/** 本地登记的应用：经 MirrorHub 安装、从仓库页登记或手动扫描桌面应用得到。 */
+data class InstalledAppEntry(
+    val packageName: String,
+    val label: String = "",
+    val versionName: String = "",
+    val versionCode: Long = 0,
+    val signerSha256: String? = null,
+    val signerCount: Int = 1,
+    val repoFullName: String? = null,
+    /** mirrorhub / repo / scan */
+    val source: String = "scan",
+    /** true = 系统里查到；false = 未查到；null = 待确认 */
+    val installed: Boolean? = null,
+    val localApkPath: String? = null,
+    val skippedTag: String? = null,
+    val addedAt: Long = 0,
+    val verifiedAt: Long? = null,
+)
+
+/** 一个登记应用的最近一次更新检查/候选校验状态。 */
+data class AppUpdateUi(
+    val packageName: String,
+    val checking: Boolean = false,
+    val candidate: AppUpdatePolicy.UpdateCandidate? = null,
+    val hasUpdate: Boolean = false,
+    val skipped: Boolean = false,
+    val lastCheckedAt: Long? = null,
+    val error: String? = null,
+    val message: String? = null,
+    /** 已完成包名/版本/签名校验，等待系统安装器确认的本地 APK 路径 */
+    val verifiedPath: String? = null,
+    val verifiedNote: String? = null,
 )
 
 data class UiState(
@@ -337,16 +384,48 @@ data class UiState(
     val favorites: List<Favorite> = emptyList(),
     val favChecking: Boolean = false,
     val favMessage: String? = null,
+    /** 本地合集页叠在首页上，不新增底栏；合集只保存在本机 */
+    val collectionsOpen: Boolean = false,
+    val collections: List<LocalCollection> = emptyList(),
     val tokenInput: String = "",
     val tokenSaved: Boolean = false,
     val tokenChecking: Boolean = false,
     val tokenCheck: GitHubApi.TokenCheck? = null,
+    /** GitHub 原生登录：none=未登录、pat=手动 token、oauth=GitHub 设备码授权登录 */
+    val githubAuthMode: String = "none",
+    val githubLogin: String? = null,
+    val loginOpen: Boolean = false,
+    val loginBusy: Boolean = false,
+    /** 已打开 GitHub 验证页，正在轮询等待用户完成设备码授权 */
+    val loginWaiting: Boolean = false,
+    val loginAuthUrl: String? = null,
+    /** Device Flow 显示给用户的一次性验证码，如 ABCD-1234 */
+    val loginCode: String? = null,
+    val loginExpiresAt: Long = 0L,
+    val loginError: String? = null,
+    val starred: List<GitHubApi.RepoItem> = emptyList(),
+    val starredLoaded: Boolean = false,
+    val starredLoading: Boolean = false,
+    val starredTruncated: Boolean = false,
+    val starredError: String? = null,
+    val starStates: Map<String, Boolean> = emptyMap(),
+    val starPending: Set<String> = emptySet(),
     val repoQuery: String = "",
     /** 作者页列表过滤：all / origin / fork */
     val authorKind: String = "all",
     val repoKind: String = VersionFilter.ALL,
     val authorView: AuthorView? = null,
     val repoView: RepoView? = null,
+    /** 当前正在查看的本地 APK 解析结果（文件页弹窗） */
+    val apkInspect: ApkInspectUi? = null,
+    /** 已登记应用（应用页）与最近一次更新检查结果 */
+    val apps: List<InstalledAppEntry> = emptyList(),
+    val appUpdates: Map<String, AppUpdateUi> = emptyMap(),
+    val appsChecking: Boolean = false,
+    val appsScanning: Boolean = false,
+    val appsLastCheckedAt: Long? = null,
+    /** 按 owner/repo 缓存的 APK 身份信息；检查过本地 APK 后回填仓库页应用详情 */
+    val apkCache: Map<String, ApkInfo> = emptyMap(),
     /** 作者页是叠在仓库页上还是首页/列表上；作者页打开仓库时不置位，返回能回到作者页 */
     val authorOnTop: Boolean = false,
     val translations: Map<String, String> = emptyMap(),
@@ -384,6 +463,9 @@ data class UiState(
     val feedbackSubmitted: Boolean = false,
     val feedbackError: String? = null,
 )
+
+/** 星标状态统一按小写 owner/repo 做 key。 */
+fun starKey(fullName: String): String = fullName.trim().lowercase()
 
 /** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */
 fun looksEnglish(text: String): Boolean {

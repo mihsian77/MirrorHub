@@ -69,9 +69,63 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
         contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item { LedgerScreenHeading("收藏", 3, "WATCHLIST / 收藏与关注") }
+        item { LedgerScreenHeading("收藏", 4, "WATCHLIST / 收藏与关注") }
         item { Spacer(Modifier.height(6.dp)) }
-        item { LedgerSectionLabel("01", "添加关注") }
+        item { LedgerSectionLabel("01", "GitHub 账号") }
+        item { GithubAccountCard(state, vm) }
+        item { Spacer(Modifier.height(8.dp)) }
+        if (state.tokenSaved) {
+            item {
+                LedgerSectionLabel(
+                    index = "02",
+                    title = "我的星标",
+                    action = if (state.starredLoading) "同步中…" else "刷新",
+                    onAction = if (state.starredLoading) null else vm::refreshStars,
+                )
+            }
+            if (state.starredLoading && state.starred.isEmpty()) {
+                item { LedgerEmpty("正在同步星标", "只读取公开仓库；不展示私有星标") }
+            } else if (!state.starredLoaded) {
+                item {
+                    LedgerEmpty(
+                        "尚未同步星标",
+                        if (state.starredError != null) state.starredError else "点「刷新」拉取公开星标",
+                    )
+                }
+            } else if (state.starred.isEmpty()) {
+                item {
+                    LedgerEmpty(
+                        "还没有公开星标",
+                        if (state.starredError != null) state.starredError else "进仓库页点「☆ 星标」后会同步到这里",
+                    )
+                }
+            } else {
+                items(state.starred) { repo ->
+                    Column {
+                        StarRow(repo, state, vm)
+                        LedgerDivider()
+                    }
+                }
+                if (state.starredError != null) {
+                    item {
+                        Text(state.starredError, modifier = Modifier.padding(vertical = 4.dp), color = p.red, fontSize = 10.sp)
+                    }
+                }
+                if (state.starredTruncated) {
+                    item {
+                        Text(
+                            "当前只加载了前 ${state.starred.size} 个公开星标，更多请到 GitHub 查看。",
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = p.muted,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+        item { LedgerSectionLabel("03", "添加关注") }
         item {
             LedgerCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -91,7 +145,7 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
         item { Spacer(Modifier.height(8.dp)) }
         item {
             LedgerSectionLabel(
-                index = "02",
+                index = "04",
                 title = "已收藏",
                 action = if (state.favorites.isNotEmpty()) (if (state.favChecking) "检查中…" else "刷新") else null,
                 onAction = if (state.favorites.isNotEmpty()) vm::refreshFavorites else null,
@@ -106,8 +160,103 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
-        item { LedgerSectionLabel(index = "03", title = "GitHub token（可选）") }
+        item { LedgerSectionLabel(index = "05", title = "GitHub token（高级 / 手动）") }
         item { TokenSection(state, vm) }
+    }
+}
+
+@Composable
+private fun GithubAccountCard(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    LedgerCard {
+        if (!state.tokenSaved) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GitHub 未登录", modifier = Modifier.weight(1f), color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                SquareTag("未登录", p.muted)
+            }
+            Text(
+                "原生 GitHub 登录用于同步和操作星标；不登录也能浏览、下载和收藏。使用 GitHub Device Flow，在浏览器输入应用显示的验证码完成授权，不经过自建中继；凭据由 Android Keystore 加密保存，带 token 的 API 请求只直连 api.github.com。",
+                color = p.muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            LedgerButton(
+                text = "使用 GitHub 登录",
+                onClick = vm::openLogin,
+                modifier = Modifier.fillMaxWidth(),
+                height = 42.dp,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        state.githubLogin?.let { "@$it" } ?: "已连接 GitHub",
+                        color = p.text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        (if (state.githubAuthMode == "oauth") "GitHub 原生登录" else "手动 token") +
+                            " · 公开星标 ${state.starred.size} 个" + if (state.starredTruncated) "（已加载前 ${state.starred.size} 个）" else "",
+                        color = p.muted,
+                        fontSize = 11.sp,
+                    )
+                }
+                SquareTag(if (state.githubAuthMode == "oauth") "已登录" else "token", p.green)
+            }
+            state.starredError?.let {
+                Text(it, color = p.red, fontSize = 10.sp, lineHeight = 14.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LedgerLink(
+                    if (state.starredLoading) "同步中…" else "刷新星标",
+                    enabled = !state.starredLoading,
+                    onClick = vm::refreshStars,
+                )
+                Spacer(Modifier.weight(1f))
+                LedgerLink("退出登录", color = p.red, onClick = vm::clearToken)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarRow(repo: GitHubApi.RepoItem, state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    val pending = state.starPending.contains(starKey(repo.fullName))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).clickable { vm.openRepo(repo.fullName) },
+        ) {
+            Text(
+                repo.fullName,
+                color = p.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                repo.description?.takeIf { it.isNotBlank() } ?: "GitHub 星标 · ${repo.stars} 星",
+                color = p.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        LedgerLink(
+            if (pending) "处理中…" else "取消星标",
+            enabled = !pending,
+            color = p.muted,
+            onClick = { vm.toggleStar(repo.fullName) },
+        )
     }
 }
 
@@ -115,6 +264,12 @@ internal fun FavoritesScreen(state: UiState, vm: MainViewModel, modifier: Modifi
 internal fun TokenSection(state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
     LedgerCard {
+        Text(
+            "推荐使用上面的 GitHub 原生登录；这里保留手动 token，适合只需要提高 API 额度或无法使用原生登录时。",
+            color = p.muted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("状态", modifier = Modifier.weight(1f), color = p.muted, fontSize = 10.sp)
             SquareTag(

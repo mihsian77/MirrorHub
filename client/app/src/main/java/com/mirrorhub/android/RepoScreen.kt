@@ -101,6 +101,35 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
             }
         } else {
             val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
+            val readmeOwner = repo.fullName.substringBefore('/')
+            val readmeRepo = repo.fullName.substringAfter('/', "")
+            val readmeBranch = repo.info?.defaultBranch?.takeIf { it.isNotBlank() } ?: "main"
+            val readmeClipboard = LocalClipboardManager.current
+            val readmeEnv = ReadmeRenderEnv(
+                owner = readmeOwner,
+                repo = readmeRepo,
+                branch = readmeBranch,
+                nodes = state.nodes,
+                openLink = { raw ->
+                    val resolved = MarkdownUrls.resolveLink(raw, readmeOwner, readmeRepo, readmeBranch)
+                    when {
+                        resolved == null -> vm.message("已拦截不安全的链接")
+                        resolved.startsWith("#") -> vm.message("README 页内跳转暂不支持，可在浏览器打开查看")
+                        else -> vm.openInBrowser(resolved)
+                    }
+                },
+                openImage = { raw ->
+                    val resolved = MarkdownUrls.resolveImage(raw, readmeOwner, readmeRepo, readmeBranch)
+                    if (resolved == null) vm.message("图片地址不安全，已拦截") else vm.openInBrowser(resolved)
+                },
+                copy = { text ->
+                    readmeClipboard.setText(AnnotatedString(text))
+                    vm.message("已复制到剪贴板")
+                },
+            )
+            val readmeDoc = remember(repo.readme) {
+                repo.readme?.takeIf { it.isNotBlank() }?.let { Markdown.parse(it) }
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 24.dp),
@@ -108,12 +137,30 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
             ) {
                 item { RepoHeader(repo, state, vm) }
                 repo.info?.let { info ->
+                    item { RepoAppDetail(repo, info, state, vm::inspectApk) { apk -> vm.registerRepoApp(repo.fullName, apk) } }
                     item { Spacer(Modifier.height(6.dp)) }
                     item { RepoMetaBlock(repo, info, state, vm) }
                 }
                 repo.readme?.takeIf { it.isNotBlank() }?.let { readme ->
-                    item { Spacer(Modifier.height(10.dp)) }
-                    item { RepoReadmeBlock(readme, state, vm) }
+                    val doc = readmeDoc
+                    if (doc != null && doc.blocks.isNotEmpty()) {
+                        item(key = "readme-header") {
+                            Spacer(Modifier.height(10.dp))
+                            RepoReadmeHeader(readme, state, vm)
+                        }
+                        itemsIndexed(
+                            items = doc.blocks,
+                            key = { index, _ -> "readme-block-$index" },
+                        ) { index, block ->
+                            ReadmeBlockPanel(
+                                block = block,
+                                first = index == 0,
+                                last = index == doc.blocks.lastIndex,
+                                env = readmeEnv,
+                            )
+                        }
+                        item { Spacer(Modifier.height(4.dp)) }
+                    }
                 }
                 if (repo.versions.isEmpty()) {
                     item {
@@ -281,34 +328,12 @@ internal fun RepoHeader(repo: RepoView, state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-internal fun RepoReadmeBlock(readme: String, state: UiState, vm: MainViewModel) {
-    val p = LocalLedger.current
-    var expanded by remember(readme) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        LedgerSectionLabel("README", "来自默认分支，只读摘要")
-        LedgerCard {
-            TranslatableText(
-                text = readme,
-                state = state,
-                vm = vm,
-                color = p.text,
-                fontSize = 11,
-                lineHeight = 17,
-                maxLines = if (expanded) Int.MAX_VALUE else 8,
-            )
-            if (readme.length > 260) {
-                Spacer(Modifier.height(2.dp))
-                LedgerLink(if (expanded) "收起 README" else "展开 README", onClick = { expanded = !expanded })
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-    }
-}
-
-@Composable
 internal fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiState, vm: MainViewModel) {
     val favorited = state.favorites.any { it.key == "repo:${repo.fullName}" }
     val owner = repo.fullName.substringBefore('/')
+    val key = starKey(repo.fullName)
+    val starred = state.starStates[key]
+    val starPending = state.starPending.contains(key)
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(8.dp))
         RepoMetaGrid(info)
@@ -322,6 +347,25 @@ internal fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiSt
                 onClick = { vm.toggleRepoFavorite(repo.fullName) },
                 height = 42.dp,
             )
+            LedgerButton(
+                text = when {
+                    starPending -> "处理中…"
+                    !state.tokenSaved -> "登录后星标"
+                    starred == true -> "★ 已星标"
+                    else -> "☆ 星标"
+                },
+                onClick = {
+                    if (!state.tokenSaved) vm.openLogin() else vm.toggleStar(repo.fullName)
+                },
+                enabled = !starPending,
+                height = 42.dp,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             LedgerLink("在浏览器打开 ↗", onClick = { vm.openInBrowser("https://github.com/${repo.fullName}") })
             info.homepage?.takeIf { it.isNotBlank() }?.let { home ->
                 val url = if (home.startsWith("http://") || home.startsWith("https://")) home else "https://$home"

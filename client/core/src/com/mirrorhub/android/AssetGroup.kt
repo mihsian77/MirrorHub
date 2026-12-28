@@ -16,6 +16,14 @@ object AssetGroup {
     const val SOURCE = "源码"
     const val OTHER = "其他"
 
+    /** 发布渠道；只在文件名有明确标记时区分，默认渠道不等于 F-Droid。 */
+    const val CHANNEL_DEFAULT = "default"
+    const val CHANNEL_RELEASE = "release"
+    const val CHANNEL_FDROID = "fdroid"
+    const val CHANNEL_GPLAY = "gplay"
+    const val CHANNEL_HUAWEI = "huawei"
+    const val CHANNEL_DEBUG = "debug"
+
     private val order = listOf(ANDROID, WINDOWS, MACOS, LINUX, IOS, SOURCE, OTHER)
 
     private val rules: List<Pair<String, List<String>>> = listOf(
@@ -40,13 +48,29 @@ object AssetGroup {
         val n = name.lowercase()
         return when {
             n.contains("arm64") || n.contains("aarch64") -> "arm64"
-            n.contains("x86_64") || n.contains("amd64") || n.contains("x64") -> "x64"
-            n.contains("armv7") || n.contains("armeabi") -> "armv7"
+            n.contains("x86_64") || n.contains("x86-64") || n.contains("amd64") || hasToken(n, "x64") -> "x64"
+            n.contains("arm32") || n.contains("armv7") || n.contains("armeabi") -> "armv7"
             n.contains("i386") || n.contains("i686") || n.contains("x86") || n.contains("win32") -> "x86"
             n.contains("universal") -> "通用"
             else -> null
         }
     }
+
+    /** 从文件名粗分渠道；debug/fdroid/gplay/huawei 等标记优先于 release 通用词。 */
+    fun channelOf(name: String): String {
+        val n = name.lowercase()
+        return when {
+            n.contains("debug") -> CHANNEL_DEBUG
+            n.contains("fdroid") || n.contains("f-droid") || n.contains("foss") -> CHANNEL_FDROID
+            n.contains("google-play") || n.contains("google_play") || hasToken(n, "gplay") -> CHANNEL_GPLAY
+            n.contains("huawei") || n.contains("appgallery") -> CHANNEL_HUAWEI
+            n.contains("release") || n.contains("signed") || n.contains("stable") -> CHANNEL_RELEASE
+            else -> CHANNEL_DEFAULT
+        }
+    }
+
+    private fun hasToken(name: String, token: String): Boolean =
+        Regex("(^|[^a-z0-9])${Regex.escape(token)}([^a-z0-9]|$)").containsMatchIn(name)
 
     fun group(assets: List<GitHubApi.ReleaseAsset>): List<Section> =
         assets.groupBy { kindOf(it.name) }

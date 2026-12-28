@@ -70,14 +70,17 @@ fun MirrorHubApp(vm: MainViewModel) {
     }
 
     val dark = isSystemInDarkTheme()
+    val clipboard = LocalClipboardManager.current
     MirrorHubTheme(dark) {
         val p = LocalLedger.current
         val repo = state.repoView
         val author = state.authorView
         when {
+            state.loginOpen -> GithubLoginScreen(state, vm, snackbar)
             state.settingsOpen -> SettingsScreen(state, vm, snackbar)
             state.authorOnTop && author != null -> AuthorScreen(author, state, vm, snackbar)
             repo != null -> RepoScreen(repo, state, vm, snackbar)
+            state.collectionsOpen -> CollectionsScreen(state, vm, snackbar)
             author != null -> AuthorScreen(author, state, vm, snackbar)
             else -> Scaffold(
                 topBar = { LedgerMasthead() },
@@ -88,11 +91,22 @@ fun MirrorHubApp(vm: MainViewModel) {
                 val content = Modifier.fillMaxSize().padding(padding).imePadding()
                 when (state.tab) {
                     TAB_HOME -> HomeScreen(state, vm, content)
+                    TAB_APPS -> AppsScreen(state, vm, content)
                     TAB_DOWNLOADS -> DownloadsScreen(state, vm, content)
                     TAB_FAVORITES -> FavoritesScreen(state, vm, content)
                     else -> NodesScreen(state, vm, content)
                 }
             }
+        }
+        state.apkInspect?.let { inspect ->
+            ApkInspectDialog(
+                inspect = inspect,
+                onCopy = { text ->
+                    clipboard.setText(AnnotatedString(text))
+                    vm.message("安装包信息已复制")
+                },
+                onClose = vm::closeApkInspect,
+            )
         }
     }
 }

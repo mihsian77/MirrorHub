@@ -84,10 +84,10 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            LedgerScreenHeading("加速链路", 1, "GITHUB / HTTP(S) → 可用线路 → 本地文件", footer = {
+            LedgerScreenHeading("开源商店", 1, "GITHUB · RELEASE · APK → 本机校验安装", footer = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "本机可验证传输层 · 无账号 · 不收集",
+                        "无账号 · 不收集 · 本机校验安装",
                         modifier = Modifier.weight(1f),
                         color = p.muted,
                         fontSize = 10.sp,
@@ -107,7 +107,7 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
         item {
             LedgerSectionLabel(
                 index = "01",
-                title = "粘贴链接 / 搜用户、组织或项目",
+                title = "搜索开源项目 / 粘贴链接",
                 action = "粘贴",
                 onAction = {
                     val text = clipboard.getText()?.text?.trim().orEmpty()
@@ -139,10 +139,12 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
             item { Spacer(Modifier.height(10.dp)) }
         }
 
+        storeHomeSections(state, vm, startIndex = if (state.downloading) 3 else 2)
+
         item {
             LedgerSectionLabel(
-                index = if (state.downloading) "03" else "02",
-                title = "最近",
+                index = if (state.downloading) "08" else "07",
+                title = "最近下载",
                 action = if (state.history.isNotEmpty()) "全部 →" else null,
                 onAction = if (state.history.isNotEmpty()) ({ vm.selectTab(TAB_DOWNLOADS) }) else null,
             )
@@ -285,7 +287,7 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
             value = state.input,
             onValueChange = vm::onInputChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = "粘贴 GitHub 链接或 HTTP(S) 直链，或输入用户、组织 / 项目名搜索",
+            placeholder = "搜应用名、owner/repo，或粘贴 GitHub / HTTP(S) 链接",
             mono = true,
             singleLine = false,
             maxLines = 3,
@@ -366,7 +368,7 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
             }
         } else if (state.input.isNotBlank()) {
             Text(
-                "不是完整链接：点右边按钮按用户、组织 / 项目名搜索，或粘贴 Release、raw、仓库地址或 HTTP(S) 文件直链",
+                "不是完整链接：点下面按钮搜索开源项目或用户/组织，或粘贴 Release、raw、仓库地址或 HTTP(S) 文件直链",
                 color = p.muted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -381,7 +383,7 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
                     isDirect && previewBlocked -> "不是可下载的直链"
                     parsed != null -> if (state.downloading) "加入下载队列 →" else "开始下载 →"
                     state.searching -> "搜索中…"
-                    else -> "搜索用户、组织 / 项目"
+                    else -> "搜索开源项目"
                 },
                 onClick = {
                     focusManager.clearFocus()
@@ -433,6 +435,8 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
 @Composable
 internal fun SearchSection(state: UiState, vm: MainViewModel) {
     val p = LocalLedger.current
+    val repoOnly = StoreCatalog.isRepoOnlyQuery(state.searchQuery)
+    val activeTab = if (repoOnly) "repos" else state.searchTab
     val languages = state.searchRepos.mapNotNull { it.language }.filter { it.isNotBlank() }.distinct().take(8)
     val filteredRepos = state.searchRepos
         .filter { state.searchLanguage == null || it.language == state.searchLanguage }
@@ -460,21 +464,23 @@ internal fun SearchSection(state: UiState, vm: MainViewModel) {
         Text("只显示公开仓库；私有仓库不会出现在搜索结果里", color = p.muted, fontSize = 10.sp, lineHeight = 14.sp)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LedgerChip("仓库 ${state.searchRepos.size}", state.searchTab == "repos") { vm.setSearchTab("repos") }
-            LedgerChip("用户/组织 ${state.searchUsers.size}", state.searchTab == "users") { vm.setSearchTab("users") }
+            LedgerChip("仓库 ${state.searchRepos.size}", activeTab == "repos") { vm.setSearchTab("repos") }
+            if (!repoOnly) {
+                LedgerChip("用户/组织 ${state.searchUsers.size}", activeTab == "users") { vm.setSearchTab("users") }
+            }
         }
         if (state.searching) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = p.text, strokeWidth = 2.dp)
-                Text("正在搜索仓库、用户和组织…", color = p.muted, fontSize = 11.sp)
+                Text(if (repoOnly) "正在搜索仓库…" else "正在搜索仓库、用户和组织…", color = p.muted, fontSize = 11.sp)
             }
         }
         state.searchError?.let { err ->
             Spacer(Modifier.height(8.dp))
             Text(err, color = p.red, fontSize = 11.sp, lineHeight = 16.sp)
         }
-        if (!state.searching && state.searchTab == "repos") {
+        if (!state.searching && activeTab == "repos") {
             if (languages.size > 1) {
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -494,7 +500,7 @@ internal fun SearchSection(state: UiState, vm: MainViewModel) {
             }
             if (!state.searching && state.searchError == null && state.searchRepos.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("没搜到匹配的仓库，换个项目名或查看用户/组织页", color = p.muted, fontSize = 11.sp)
+                Text(if (repoOnly) "没搜到匹配的仓库，换个主题或直接点开种子应用" else "没搜到匹配的仓库，换个项目名或查看用户/组织页", color = p.muted, fontSize = 11.sp)
             }
             filteredRepos.forEachIndexed { index, repo ->
                 RepoRow(
@@ -521,7 +527,7 @@ internal fun SearchSection(state: UiState, vm: MainViewModel) {
                 }
             }
         }
-        if (!state.searching && state.searchTab == "users") {
+        if (!state.searching && activeTab == "users") {
             if (!state.searching && state.searchError == null && state.searchUsers.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text("没搜到匹配的用户或组织", color = p.muted, fontSize = 11.sp)

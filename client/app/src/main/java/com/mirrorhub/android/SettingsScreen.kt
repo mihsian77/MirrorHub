@@ -160,10 +160,14 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                 item {
                     LedgerCard {
                         SettingsNote("不建账号、不做统计、不自动上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。只有你主动提交反馈时，才会把表单内容、可选联系方式和节点地址、版本 / API / ABI 发给中继；反馈会创建为项目 Issue，公开仓库中正文与联系方式对所有人可见，请勿填写密码、token、身份证等敏感信息。")
-                        SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
+                        SettingsNote("GitHub 原生登录（GitHub Device Flow）只用于查看和操作你的公开星标；请求 public_repo 是星标接口要求的 scope（OAuth App 没有仅星标的细分权限，授权页可能显示为公开仓库完整权限），offline_access 用于换取可续期的 refresh token；应用只调用星标、用户资料与公开仓库读取接口，不会修改仓库内容。点击登录后应用直连 github.com 申请一次性设备码与验证码，验证页由 Custom Tabs 或系统浏览器打开；授权换 token 与续期全部直连 GitHub 官方接口，不经过自建中继或加速节点，应用内不保存 Client Secret；带 token 的 API 请求只直连 api.github.com。access / refresh token 由 Android Keystore 加密保存，不明文落盘，设备码只保存在内存。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
-                        SettingsNote("应用更新从独立服务入口读取发布信息；仓库 README 与 Token 校验通过 GitHub API 获取；只在你点「翻译」时发送对应公开文字。")
+                        SettingsNote("仓库 README 通过 GitHub API 获取后在本地原生解析渲染，不加载 WebView，不执行其中的脚本；外部链接交给系统浏览器。")
+                        SettingsNote("README 图片/徽章按图片地址从所在域名或加速节点加载，不携带 GitHub Token；远端图片会看到你的网络出口 IP。图片缓存在应用 cache 目录，可由系统清理。")
+                        SettingsNote("文件页「检查安装包」只读取本地 APK 的 AndroidManifest 与签名证书，不联网、不上传；解析出的包名、版本、权限与签名摘要缓存在应用私有设置中。")
+                        SettingsNote("应用页只在本机保存登记应用的包名、名称、版本与签名证书；只有点「扫描桌面应用」才读取桌面可见的非系统应用，平时只核对已登记包名。清单不上传、不申请 QUERY_ALL_PACKAGES，不读取无关应用数据。")
+                        SettingsNote("应用更新从独立服务入口读取发布信息；Token 校验通过 GitHub API 获取。")
                         SettingsNote("私有仓库当前不展示、不收藏、不下载；仅 Wi-Fi 模式切到移动网络会暂停当前任务，连回 Wi-Fi 自动继续。")
                     }
                 }
@@ -173,6 +177,7 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                     LedgerCard {
                         SettingsNote("Kotlin、kotlinx.coroutines、kotlinx.serialization — Apache-2.0")
                         SettingsNote("AndroidX Core、Activity Compose、Lifecycle、Compose UI / Material3 — Apache-2.0")
+                        SettingsNote("AndroidSVG — Apache-2.0")
                         SettingsNote("MirrorHub 自身代码与内置节点数据 — MIT License。各组件的版权与许可见其发布仓库。")
                     }
                 }

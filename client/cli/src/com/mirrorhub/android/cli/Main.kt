@@ -1,5 +1,6 @@
 package com.mirrorhub.android.cli
 
+import com.mirrorhub.android.ApkInspector
 import com.mirrorhub.android.Bootstrap
 import com.mirrorhub.android.BootstrapLoader
 import com.mirrorhub.android.CONTRACT_SCHEMA_VERSION
@@ -26,7 +27,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-const val VERSION = "0.4.3"
+const val VERSION = "0.5.0-pre"
 
 private fun usage() {
     println(
@@ -39,6 +40,7 @@ private fun usage() {
           mirrorhub download <url> -o <file> [--bootstrap bootstrap.json]
                              [--connections 4] [--sha256 <hex>] [--receipt receipt.json] [--json]
           mirrorhub verify <receipt.json> [--file <path>] [--json]
+          mirrorhub inspect-apk <file.apk> [--json]
 
         说明:
           bootstrap.json 默认读当前目录；没有就用 --bootstrap 指定 MirrorHub 的线上地址。
@@ -338,12 +340,46 @@ private fun cmdVerify(args: List<String>) {
     if (!check.ok) exitProcess(1)
 }
 
+private fun cmdInspectApk(args: List<String>) {
+    val path = positional(args, emptySet()).firstOrNull()
+    if (path == null) {
+        System.err.println("缺少 APK 文件路径")
+        exitProcess(2)
+    }
+    val result = ApkInspector.inspect(File(path))
+    val info = result.info
+    if (info == null) {
+        System.err.println(result.error ?: "解析 APK 失败")
+        exitProcess(1)
+    }
+    if ("--json" in args) {
+        println(buildJsonObject {
+            put("command", "inspect-apk")
+            put("package_name", info.packageName)
+            putNullable("version_name", info.versionName)
+            put("version_code", info.versionCode?.let(::JsonPrimitive) ?: JsonNull)
+            put("min_sdk", info.minSdk?.let(::JsonPrimitive) ?: JsonNull)
+            put("target_sdk", info.targetSdk?.let(::JsonPrimitive) ?: JsonNull)
+            putNullable("label", info.label)
+            put("size_bytes", info.sizeBytes)
+            putJsonArray("permissions") { info.permissions.forEach { add(JsonPrimitive(it)) } }
+            putJsonArray("native_abis") { info.nativeAbis.forEach { add(JsonPrimitive(it)) } }
+            putJsonArray("signature_schemes") { info.signatureSchemes.forEach { add(JsonPrimitive(it)) } }
+            putNullable("signer_sha256", info.signerSha256)
+            put("signer_count", info.signerCount)
+        }.toString())
+    } else {
+        println(ApkInspector.summary(info))
+    }
+}
+
 fun main(args: Array<String>) {
     when (val cmd = args.firstOrNull()) {
         "link" -> cmdLink(args.drop(1))
         "probe" -> cmdProbe(args.drop(1))
         "download" -> cmdDownload(args.drop(1))
         "verify" -> cmdVerify(args.drop(1))
+        "inspect-apk" -> cmdInspectApk(args.drop(1))
         "-v", "--version", "version" -> println("mirrorhub $VERSION")
         null, "-h", "--help", "help" -> usage()
         else -> {
