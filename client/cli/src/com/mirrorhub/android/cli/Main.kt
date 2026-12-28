@@ -27,7 +27,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-const val VERSION = "0.4.3"
+const val VERSION = "0.5.0-pre"
 
 private fun usage() {
     println(
