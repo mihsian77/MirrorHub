@@ -4,33 +4,57 @@
 
 <h1 align="center">MirrorHub</h1>
 
-<p align="center">GitHub 加速节点池：巡检脚本自动发现、校验内容、测速，输出可以直接接入的 JSON。</p>
+<p align="center">面向 Android 的轻量开源应用商店，同时维护经巡检校验的 GitHub 加速节点池。</p>
 
 <p align="center">
+  <a href="https://github.com/mihsian77/MirrorHub/releases">下载客户端</a> ·
+  <a href="client/README.md">客户端说明</a> ·
   <a href="https://mihsian77.github.io/MirrorHub/">网页版</a> ·
-  <a href="mirrors.json">mirrors.json</a> ·
-  <a href="active-nodes.json">active-nodes.json</a> ·
-  <a href="docs/node-format.md">接入说明</a> ·
-  <a href="client/">Android 客户端</a>
+  <a href="docs/integration.md">节点接入</a> ·
+  <a href="mirrors.json">mirrors.json</a>
 </p>
 
-> 🌐 网页版可以贴链接直接生成加速地址、看节点看板、按仓库拉近期产物：https://mihsian77.github.io/MirrorHub/
+<p align="center">
+  <img src="assets/screenshots/store-home.png" width="240" alt="商店首页">
+  <img src="assets/screenshots/collections.png" width="240" alt="本地合集">
+  <img src="assets/screenshots/app-detail.png" width="240" alt="仓库应用详情">
+</p>
 
-> 📊 数据自动更新于 **2026-12-26T12:31:59Z**，定时刷新。当前公开榜单 ✅ **51** 个节点通过校验 / ⚠️ **2** 不稳定 / ⚰️ **5454** 已失效归档。页面会提示数据是否已经陈旧。
+<p align="center"><sub>界面预览（开发环境渲染）；安装包与测试范围以 <a href="https://github.com/mihsian77/MirrorHub/releases">Releases</a> 为准。</sub></p>
 
-## 核心特性
+MirrorHub 的 Android 客户端用于浏览 GitHub 开源项目、原生查看 README、下载并校验 Release APK、登记已安装应用和检查更新；下载与测速复用仓库维护的加速节点池。节点数据也继续以 JSON 形式提供给其他项目接入。
 
-- **53 个白名单候选节点**，4 大分类；只有通过内容校验的节点进入公开榜单
+## 客户端
+
+- **开源商店**：主题入口、精选仓库、最近更新、已安装/可更新区块、本地合集与收藏；合集只保存在本机，支持 JSON 导入导出。
+- **仓库与 README**：原生 Compose 渲染标题、列表、表格、代码块、引用、折叠块、相对图片与 SVG，不加载 WebView，也不执行脚本；简介、README 与 Release 说明按需在线翻译。
+- **APK 与更新**：本地读取 APK 包名、版本、SDK、权限、ABI 与签名证书 SHA-256；登记已安装应用，检查关联仓库的正式 Release，校验包名、versionCode 递增与签名连续性后交给系统安装器。
+- **下载与文件**：支持 GitHub 链接、公开 HTTP(S) 直链、多节点加速与 Range 分片、暂停续传、失败重试、下载队列持久化、仅 Wi-Fi 下载、SHA-256 校验和系统分享入口。
+- **GitHub 登录**：使用 GitHub Device Flow（一次性验证码 + 官方验证页），不需要 Client Secret 或自建回调中继；access/refresh token 由 Android Keystore 加密保存，可同步与操作公开星标。
+- **隐私**：不建账号、不做统计；带 Token 的 API 请求只直连 `api.github.com`，直链只连源站；诊断摘要仅在本机生成并脱敏。详见 [client/README.md](client/README.md)。
+
+## 下载与构建
+
+- 正式包与测试预发布包统一放在 [Releases](https://github.com/mihsian77/MirrorHub/releases)；预发布版仅供测试，不自动推送给稳定版用户。
+- 最低 Android 8.0（API 26）。0.4.1 起包名为 `com.mirrorhub.android`，与 0.4.3 保持相同 Release 签名，可直接覆盖安装。
+- 源码构建、CLI 用法和客户端模块说明见 [client/README.md](client/README.md)，仓库目录见 [docs/repo-layout.md](docs/repo-layout.md)。
+
+## 节点池数据
+
+MirrorHub 同时维护一套自动巡检的 GitHub 加速节点池，数据继续提供给其他项目接入。
+
+> 数据自动更新于 **2026-12-26T12:31:59Z**。当前公开榜单 ✅ **51** 个在线且通过校验 / ⚠️ **2** 不稳定 / ⚰️ **5454** 已失效归档。
+
+- **候选规模**：白名单候选节点共 **53** 个，4 大分类；只有通过内容校验的节点进入公开榜单
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
-- **自动发现**：从来源仓库同步 + GitHub repo search 探索，新节点自动加入待验证
-- **内容校验**：每轮拉取真实 GitHub 文件并比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
-- **自动清理**：内容校验连续不通过的站点快速退役，网络类失败需连续失败多轮才归档
-- **自动排序**：分段校验通过优先、再按平均延迟排序，接入项目直接选最快的
-- **分段校验**：固定文件发 512KB Range 请求，核对 Content-Range 区间与总长，伪 Range 节点不进入快速清单
-- **飞书推送**：节点状态变化时推送通知（需配置 webhook）
-- **语言无关**：纯 JSON 配置，Kotlin/Python/Shell 等任意语言可接入
+- **自动发现与校验**：从来源仓库同步 + GitHub repo search 探索；每轮拉取真实 GitHub 文件比对返回内容，只返回 HTTP 200 的落地页、软 404 一律判不合格
+- **排序与清理**：分段校验通过优先、再按平均延迟排序；连续失败标记不稳定，内容持续不符或网络连续失败多轮归档
+- **多种接入**：[active-nodes.json](active-nodes.json) 是按注册域精选的接入清单，[mirrors.json](mirrors.json) 提供完整能力矩阵，[bootstrap.json](bootstrap.json) 用于冷启动
 
-## 在线节点排行（分段校验通过优先）
+<details>
+<summary>展开完整在线节点排行与不稳定节点</summary>
+
+### 在线节点排行（分段校验通过优先）
 
 > 仅展示白名单域名内、通过内容校验的节点；仅做网页浏览、未做内容校验的网页镜像不进入榜单。
 
@@ -98,6 +122,9 @@
 | Github (`github-dpik-top`) | 19 次 |
 | Gh (`gh-idayer-com`) | 1 次 |
 
+
+</details>
+
 ## 节点分类
 
 | 分类 | 数量 | 用途 |
@@ -129,22 +156,23 @@
 
 ```
 1. 拉 active-nodes.json（任意下载场景）或 mirrors.json（要区分能力）
-2. 只看 verified 为真的条目；需要分段下载时要求 range_ok 为真，或至少避开 range_ok 为假的节点
-3. 需要特定形态（release / raw / clone / api）先按 capabilities 过滤，镜像与直连同场竞速
-4. 依次尝试，失败切换到下一个；都不优于直连时直接走直连
+2. active-nodes.json 中的节点均通过内容校验；mirrors.json 只收录通过内容校验的节点，直接按 capabilities 过滤
+3. 需要分段下载时要求 range_ok 为 true，至少避开 range_ok 为 false 的节点
+4. 需要特定形态（release / raw / clone / api）先按 capabilities 过滤，镜像与直连同场竞速
+5. 依次尝试，失败切换到下一个；都不优于直连时直接走直连
 ```
 
 ### 3. 拼接 URL
 
 ```
 # 通用代理（release/archive/blob/raw）
-https://gh-proxy.com/https://github.com/owner/repo/releases/download/v1.0/file.zip
+https://<node-url>/https://github.com/owner/repo/releases/download/v1.0/file.zip
 
 # CDN Raw（仅小文件，不支持 release）
 https://cdn.jsdelivr.net/gh/owner/repo@main/file.json
 
 # Git Clone
-git clone https://gitclone.com/github.com/owner/repo.git
+git clone https://<node-url>/github.com/owner/repo.git
 ```
 
 `mirrors.json` 的 `contract` 是通用模板，但**不是每个节点都适用**。每个节点自带 `url_template`，
@@ -160,9 +188,10 @@ git clone https://gitclone.com/github.com/owner/repo.git
 
 - `schema_version`：数据契约版本，结构有不兼容改动才升，接入方可以据此判断要不要重新适配
 - `capabilities`：raw / release / clone / api 的实测结果，按需要的形态过滤，没测到的不在列表里
+- `range_ok`：是否通过 512KB Range 分段校验；`active-nodes.json` 仅收录支持分段的节点，`mirrors.json` 中异常节点仍可用于单流
 - `url_template` / `url_template_policy`：见上一步，决定这个节点怎么拼
 - `attribution_required` / `attribution_text` / `attribution_url`：必现字段，接入方要在设置或关于页显示这段文字
-- `verified_at` / `fail_reason`（status.json）：最近一次通过校验的时间，失败时记录原因
+- `last_verified_at` / `failure_reasons`（active-nodes.json、mirrors.json）：最近一次通过校验的时间与失败原因；完整巡检状态见 status.json
 
 详细接入规范见 [docs/integration.md](docs/integration.md)。
 
@@ -179,10 +208,11 @@ git clone https://gitclone.com/github.com/owner/repo.git
 这里登记使用 MirrorHub 数据的外部项目，目前还没有登记在册的。接入方在设置或关于页
 显示 `attribution_text` 即可，欢迎提 PR 补一行。
 
-## 客户端
+## 开发与测试
 
-`client/` 下是下载客户端的核心实现（Kotlin/JVM）：读 bootstrap、按模板拼加速链接、并发测速、换节点续传下载。
-Android 界面还没接，现阶段可以直接当命令行工具用，编译方式见 `client/README.md`。
+- 客户端源码、Android / CLI 构建与测试命令见 [client/README.md](client/README.md)。
+- 仓库数据与脚本测试：`python3 -m pytest -q`、`node tests/test_web.js`、`node services/feedback-relay/test.mjs`、`python3 scripts/validate.py`。
+- 目录约定见 [docs/repo-layout.md](docs/repo-layout.md)，反馈中继说明见 [docs/feedback-relay.md](docs/feedback-relay.md)。
 
 ## 自动维护机制
 
@@ -196,7 +226,7 @@ Android 界面还没接，现阶段可以直接当命令行工具用，编译方
      - 内容校验连错两轮 → 直接退役进 graveyard（落地页伪装不必等网络超时）
      - 网络类连续失败多轮 → 移入 graveyard
      - 不稳定节点测速成功 → 恢复 online
-  4. 自动重新生成本 README（节点排行实时更新）、active-nodes、mirrors、bootstrap
+  4. 自动重新生成本 README、active-nodes、mirrors、bootstrap
   5. 按平均延迟排序
   6. 状态变化 → 飞书推送
   7. 提交所有更新回仓库
