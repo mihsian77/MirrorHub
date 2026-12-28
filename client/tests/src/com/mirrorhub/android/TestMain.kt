@@ -1936,6 +1936,7 @@ fun main() {
     runAppUpdateFixtureTests()
     runDirectTests()
     runStoreCollectionTests()
+    runGitHubOAuthTests()
 
     println("$passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

@@ -90,6 +90,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal var snapshotText: String = ""
     @Volatile internal var refreshing = false
     internal val tokenLock = Any()
+    internal var loginJob: Job? = null
+    internal var tokenRefreshJob: Job? = null
+    internal val tokenRefreshMutex = kotlinx.coroutines.sync.Mutex()
+    /** 登录身份代次：换账号、退出或保存新 token 时递增，异步星标结果只允许当前代次落地。 */
+    @Volatile internal var authEpoch = 0
     @Volatile internal var cachedToken: String? = null
     @Volatile internal var tokenLoaded = false
     internal val connectivity by lazy { getApplication<Application>().getSystemService(ConnectivityManager::class.java) }
@@ -1155,7 +1160,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 鉴权只直连 api.github.com，校验当前输入（未输入则用已保存 token）。 */
     fun checkToken() {
         if (_state.value.tokenChecking) return
-        val candidate = _state.value.tokenInput.trim().ifBlank { token().orEmpty() }
+        val input = _state.value.tokenInput.trim()
+        val candidate = input.ifBlank { token().orEmpty() }
         if (candidate.isBlank()) {
             _state.update { it.copy(tokenCheck = GitHubApi.TokenCheck(false, message = "先输入或保存 token")) }
             emit("先输入或保存 token", true)
@@ -1163,9 +1169,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(tokenChecking = true, tokenCheck = null) }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { GitHubApi.checkToken(candidate) }
+            val effective = if (input.isBlank() && _state.value.githubAuthMode == "oauth") {
+                ensureValidGithubToken(notify = true)
+            } else candidate
+            if (effective.isNullOrBlank()) {
+                _state.update {
+                    it.copy(
+                        tokenChecking = false,
+                        tokenCheck = GitHubApi.TokenCheck(false, message = "GitHub 登录已过期，请重新登录"),
+                    )
+                }
+                return@launch
+            }
+            var result = withContext(Dispatchers.IO) { GitHubApi.checkToken(effective) }
+            var refreshedToken: String? = null
+            if (!result.ok && result.unauthorized && input.isBlank() && _state.value.githubAuthMode == "oauth") {
+                refreshedToken = ensureValidGithubToken(notify = true, forceRefresh = true)
+                if (!refreshedToken.isNullOrBlank()) {
+                    result = withContext(Dispatchers.IO) { GitHubApi.checkToken(refreshedToken) }
+                }
+            }
+            if (!result.ok && result.unauthorized && input.isBlank() && _state.value.githubAuthMode == "oauth" &&
+                (token().isNullOrBlank() || refreshedToken != null)
+            ) {
+                _state.update { it.copy(tokenChecking = false) }
+                clearExpiredGithubSession("GitHub 登录已失效，请重新登录")
+                return@launch
+            }
             _state.update { it.copy(tokenChecking = false, tokenCheck = result) }
             if (result.ok) {
+                val stored = token()
+                if (stored != null && effective == stored) {
+                    val mode = if (_state.value.githubAuthMode == "oauth") "oauth" else "pat"
+                    prefs().edit().putString(KEY_GITHUB_AUTH, mode).apply {
+                        if (!result.login.isNullOrBlank()) putString(KEY_GITHUB_LOGIN, result.login) else remove(KEY_GITHUB_LOGIN)
+                    }.apply()
+                    _state.update { it.copy(githubAuthMode = mode, githubLogin = result.login) }
+                    if (!_state.value.starredLoaded && !_state.value.starredLoading) refreshStars()
+                }
                 val quota = if (result.remaining != null && result.limit != null) {
                     "，API 额度 ${result.remaining}/${result.limit}"
                 } else ""
@@ -1304,7 +1345,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun loadToken() {
-        _state.update { it.copy(tokenSaved = !token().isNullOrBlank()) }
+        val has = !token().isNullOrBlank()
+        val p = prefs()
+        val savedMode = p.getString(KEY_GITHUB_AUTH, null).orEmpty()
+        val login = p.getString(KEY_GITHUB_LOGIN, null)
+        val mode = if (!has) "none" else if (savedMode == "oauth" || savedMode == "pat") savedMode else "pat"
+        _state.update {
+            it.copy(
+                tokenSaved = has,
+                githubAuthMode = mode,
+                githubLogin = if (has) login?.takeIf { name -> name.isNotBlank() } else null,
+            )
+        }
+        if (has) refreshStars()
     }
 
     fun onTokenInputChange(value: String) {
@@ -1317,31 +1370,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             clearToken()
             return
         }
+        tokenRefreshJob?.cancel()
+        tokenRefreshJob = null
+        TokenStore.clearPendingOAuth(getApplication())
         if (v.any { it.isWhitespace() }) {
             emit("token 里不能有空格或换行，重新复制一次", true)
             return
         }
-        val ok = TokenStore.save(getApplication(), v)
-        if (!ok) {
+        val saved = synchronized(tokenLock) {
+            if (!TokenStore.save(getApplication(), v)) {
+                false
+            } else {
+                authEpoch += 1
+                cachedToken = v
+                tokenLoaded = true
+                true
+            }
+        }
+        if (!saved) {
             emit("保存失败：系统密钥库不可用，token 没有落盘", true)
             return
         }
-        synchronized(tokenLock) {
-            cachedToken = v
-            tokenLoaded = true
+        prefs().edit().putString(KEY_GITHUB_AUTH, "pat").remove(KEY_GITHUB_LOGIN).apply()
+        _state.update {
+            it.copy(
+                tokenSaved = true,
+                tokenInput = "",
+                tokenCheck = null,
+                githubAuthMode = "pat",
+                githubLogin = null,
+                starred = emptyList(),
+                starredLoaded = false,
+                starredLoading = false,
+                starredTruncated = false,
+                starredError = null,
+                starStates = emptyMap(),
+                starPending = emptySet(),
+            )
         }
-        _state.update { it.copy(tokenSaved = true, tokenInput = "", tokenCheck = null) }
         emit("token 已保存；之后接口请求只直连 api.github.com")
+        refreshStars()
     }
 
     fun clearToken() {
-        TokenStore.clear(getApplication())
+        loginJob?.cancel()
+        loginJob = null
+        tokenRefreshJob?.cancel()
+        tokenRefreshJob = null
+        val wasOauth = _state.value.githubAuthMode == "oauth"
         synchronized(tokenLock) {
+            authEpoch += 1
+            TokenStore.clear(getApplication())
             cachedToken = null
             tokenLoaded = true
         }
-        _state.update { it.copy(tokenSaved = false, tokenInput = "", tokenCheck = null) }
-        emit("已清除本机保存的 token")
+        prefs().edit().remove(KEY_GITHUB_LOGIN).remove(KEY_GITHUB_AUTH).apply()
+        _state.update {
+            it.copy(
+                tokenSaved = false,
+                tokenInput = "",
+                tokenCheck = null,
+                githubAuthMode = "none",
+                githubLogin = null,
+                loginOpen = false,
+                loginBusy = false,
+                loginWaiting = false,
+                loginAuthUrl = null,
+                loginExpiresAt = 0L,
+                loginError = null,
+                starred = emptyList(),
+                starredLoaded = false,
+                starredLoading = false,
+                starredTruncated = false,
+                starredError = null,
+                starStates = emptyMap(),
+                starPending = emptySet(),
+            )
+        }
+        emit(if (wasOauth) "已退出 GitHub，本机凭据已清除" else "已清除本机保存的 token")
     }
 
     fun onFavInputChange(value: String) {

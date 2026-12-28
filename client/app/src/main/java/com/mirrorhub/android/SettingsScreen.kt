@@ -160,7 +160,7 @@ internal fun SettingsScreen(state: UiState, vm: MainViewModel, snackbar: Snackba
                 item {
                     LedgerCard {
                         SettingsNote("不建账号、不做统计、不自动上传使用数据；设置与记录只存应用私有目录，系统备份已关闭。只有你主动提交反馈时，才会把表单内容、可选联系方式和节点地址、版本 / API / ABI 发给中继；反馈会创建为项目 Issue，公开仓库中正文与联系方式对所有人可见，请勿填写密码、token、身份证等敏感信息。")
-                        SettingsNote("GitHub Token 仅用于 GitHub API；用 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
+                        SettingsNote("GitHub 原生登录（标准 OAuth 网页授权 + PKCE）只用于查看和操作你的公开星标；请求 public_repo 是星标接口要求的 scope（OAuth App 没有仅星标的细分权限，授权页可能显示为公开仓库完整权限），offline_access 用于换取可续期的 refresh token；应用只调用星标、用户资料与公开仓库读取接口，不会修改仓库内容。授权页由 Custom Tabs 或系统浏览器直连 github.com；授权码换 token 与续期经 HTTPS 发给中性中继 mirrorhub-feedback.netlify.app，Client Secret 只保存在中继服务端，中继不写请求日志、不保存 token；带 token 的 API 请求只直连 api.github.com。access / refresh token 与未完成的登录请求都由 Android Keystore 加密保存，不明文落盘，也不会发给加速节点。")
                         SettingsNote("测速与下载会连接镜像节点和 GitHub；只有你点「翻译」的那段文本（最多 2000 字符）会发给在线翻译服务（MyMemory / Google 翻译）。")
                         SettingsNote("系统分享进来的文本只在本地解析，不整段上传；诊断摘要也只在本机生成，不会自动发送。")
                         SettingsNote("仓库 README 通过 GitHub API 获取后在本地原生解析渲染，不加载 WebView，不执行其中的脚本；外部链接交给系统浏览器。")

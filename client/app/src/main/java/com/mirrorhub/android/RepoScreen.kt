@@ -331,6 +331,9 @@ internal fun RepoHeader(repo: RepoView, state: UiState, vm: MainViewModel) {
 internal fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiState, vm: MainViewModel) {
     val favorited = state.favorites.any { it.key == "repo:${repo.fullName}" }
     val owner = repo.fullName.substringBefore('/')
+    val key = starKey(repo.fullName)
+    val starred = state.starStates[key]
+    val starPending = state.starPending.contains(key)
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(8.dp))
         RepoMetaGrid(info)
@@ -344,6 +347,25 @@ internal fun RepoMetaBlock(repo: RepoView, info: GitHubApi.RepoInfo, state: UiSt
                 onClick = { vm.toggleRepoFavorite(repo.fullName) },
                 height = 42.dp,
             )
+            LedgerButton(
+                text = when {
+                    starPending -> "处理中…"
+                    !state.tokenSaved -> "登录后星标"
+                    starred == true -> "★ 已星标"
+                    else -> "☆ 星标"
+                },
+                onClick = {
+                    if (!state.tokenSaved) vm.openLogin() else vm.toggleStar(repo.fullName)
+                },
+                enabled = !starPending,
+                height = 42.dp,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             LedgerLink("在浏览器打开 ↗", onClick = { vm.openInBrowser("https://github.com/${repo.fullName}") })
             info.homepage?.takeIf { it.isNotBlank() }?.let { home ->
                 val url = if (home.startsWith("http://") || home.startsWith("https://")) home else "https://$home"

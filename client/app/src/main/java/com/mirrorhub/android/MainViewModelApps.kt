@@ -159,6 +159,7 @@ internal fun MainViewModel.refreshInstalledApps(notify: Boolean = false) {
 /** Activity onResume：用户从系统安装器返回后核对已登记应用版本。 */
 fun MainViewModel.onHostResume() {
     refreshInstalledApps()
+    maybeRefreshGithubToken()
 }
 
 /** 用户明确点击才扫描桌面可见应用，并登记到本机清单。 */

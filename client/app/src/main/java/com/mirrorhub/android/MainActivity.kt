@@ -82,8 +82,9 @@ class MainActivity : ComponentActivity() {
             }
 
             // 设置页、仓库页、作者页、合集页叠在标签页上，返回键先退最上面一层，别直接退应用
-            BackHandler(enabled = state.settingsOpen || state.collectionsOpen || state.repoView != null || state.authorView != null) {
+            BackHandler(enabled = state.loginOpen || state.settingsOpen || state.collectionsOpen || state.repoView != null || state.authorView != null) {
                 when {
+                    state.loginOpen -> vm.closeLogin()
                     state.settingsOpen -> vm.closeSettings()
                     state.authorOnTop && state.authorView != null -> vm.closeAuthor()
                     state.repoView != null -> vm.closeRepo()
@@ -108,6 +109,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val data = intent.dataString
+            if (GitHubOAuth.isCallbackUri(data)) {
+                // 清掉回调数据，屏幕旋转/字体变化重建 Activity 时不会重复兑换授权码
+                intent.data = null
+                mainViewModel.handleGithubCallback(data)
+                return
+            }
+        }
         if (intent?.action == AppUpdateCenter.ACTION_UPDATE) {
             val download = intent.getBooleanExtra(AppUpdateCenter.EXTRA_DOWNLOAD, false)
             // 清掉 action 与 extra，屏幕旋转/字体变化重建 Activity 时不会再次触发下载

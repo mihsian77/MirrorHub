@@ -76,6 +76,7 @@ fun MirrorHubApp(vm: MainViewModel) {
         val repo = state.repoView
         val author = state.authorView
         when {
+            state.loginOpen -> GithubLoginScreen(state, vm, snackbar)
             state.settingsOpen -> SettingsScreen(state, vm, snackbar)
             state.authorOnTop && author != null -> AuthorScreen(author, state, vm, snackbar)
             repo != null -> RepoScreen(repo, state, vm, snackbar)

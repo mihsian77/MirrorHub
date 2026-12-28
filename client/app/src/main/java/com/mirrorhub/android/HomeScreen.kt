@@ -143,7 +143,7 @@ internal fun HomeScreen(state: UiState, vm: MainViewModel, modifier: Modifier) {
 
         item {
             LedgerSectionLabel(
-                index = if (state.downloading) "07" else "06",
+                index = if (state.downloading) "08" else "07",
                 title = "最近下载",
                 action = if (state.history.isNotEmpty()) "全部 →" else null,
                 onAction = if (state.history.isNotEmpty()) ({ vm.selectTab(TAB_DOWNLOADS) }) else null,

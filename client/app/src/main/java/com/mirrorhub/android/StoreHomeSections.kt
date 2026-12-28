@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 首页商店入口：已安装/可更新、本地合集与收藏、最近更新、主题。 */
+/** 首页商店入口：已安装/可更新、我的 GitHub 星标、本地合集与收藏、最近更新、主题。 */
 internal fun LazyListScope.storeHomeSections(state: UiState, vm: MainViewModel, startIndex: Int) {
     item {
         Spacer(Modifier.height(10.dp))
@@ -39,20 +39,30 @@ internal fun LazyListScope.storeHomeSections(state: UiState, vm: MainViewModel, 
 
     item {
         Spacer(Modifier.height(10.dp))
-        LedgerSectionLabel(index = "%02d".format(startIndex + 1), title = "本地合集与收藏")
+        LedgerSectionLabel(
+            index = "%02d".format(startIndex + 1),
+            title = "我的 GitHub 星标",
+            caption = if (!state.tokenSaved) "登录后同步" else if (state.starredTruncated) "${state.starred.size}+ 个公开仓库" else "${state.starred.size} 个公开仓库",
+        )
+    }
+    item { StoreStarsCard(state, vm) }
+
+    item {
+        Spacer(Modifier.height(10.dp))
+        LedgerSectionLabel(index = "%02d".format(startIndex + 2), title = "本地合集与收藏")
     }
     item { StoreLocalRow(state, vm) }
 
     item {
         Spacer(Modifier.height(10.dp))
-        LedgerSectionLabel(index = "%02d".format(startIndex + 2), title = "最近更新")
+        LedgerSectionLabel(index = "%02d".format(startIndex + 3), title = "最近更新")
     }
     item { StoreRecentUpdatesCard(state, vm) }
 
     item {
         Spacer(Modifier.height(10.dp))
         LedgerSectionLabel(
-            index = "%02d".format(startIndex + 3),
+            index = "%02d".format(startIndex + 4),
             title = "主题",
             caption = "按 GitHub 搜索条件",
         )
@@ -155,6 +165,125 @@ private fun StoreInstalledCard(state: UiState, vm: MainViewModel) {
                 height = 40.dp,
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun StoreStarsCard(state: UiState, vm: MainViewModel) {
+    val p = LocalLedger.current
+    LedgerCard {
+        if (!state.tokenSaved) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GitHub 未登录", modifier = Modifier.weight(1f), color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                SquareTag("未登录", p.muted)
+            }
+            Text(
+                "使用原生 GitHub 登录后同步你的公开星标；不需要手动填 token。不登录也能正常浏览和下载。",
+                color = p.muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LedgerButton(
+                    text = "GitHub 登录",
+                    onClick = vm::openLogin,
+                    height = 40.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                LedgerOutlineButton(
+                    text = "手动 token",
+                    onClick = { vm.selectTab(TAB_FAVORITES) },
+                    height = 40.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        state.githubLogin?.let { "@$it" } ?: "已连接 GitHub",
+                        color = p.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (state.githubAuthMode == "oauth") "原生 GitHub 登录 · 星标请求只直连 api.github.com" else "手动 token · 星标只直连 api.github.com",
+                        color = p.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                SquareTag(if (state.githubAuthMode == "oauth") "原生登录" else "token", p.green)
+            }
+            when {
+                state.starredLoading && state.starred.isEmpty() -> Text("正在同步星标…", color = p.muted, fontSize = 11.sp)
+                state.starredError != null && state.starred.isEmpty() -> Text(state.starredError, color = p.red, fontSize = 11.sp, lineHeight = 16.sp)
+                !state.starredLoaded -> Text(
+                    "尚未同步星标，点「刷新星标」拉取公开星标。",
+                    color = p.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                state.starred.isEmpty() -> Text(
+                    "还没有公开星标。进仓库页点「☆ 星标」后会同步到这里。",
+                    color = p.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                else -> state.starred.take(3).forEachIndexed { index, repo ->
+                    if (index > 0) LedgerDivider()
+                    StoreUpdateRow(
+                        title = repo.fullName.ifBlank { "未知仓库" },
+                        detail = repo.description?.takeIf { it.isNotBlank() } ?: "GitHub 星标",
+                        tag = "星标",
+                        tagColor = p.blue,
+                        onClick = { vm.openRepo(repo.fullName) },
+                    )
+                }
+            }
+            if (state.starredError != null && state.starred.isNotEmpty()) {
+                Text(state.starredError, color = p.red, fontSize = 10.sp, lineHeight = 14.sp)
+            }
+            if (state.starred.size > 3) {
+                Text(
+                    "还有 ${state.starred.size - 3} 个公开星标，去收藏页查看全部。",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                )
+            }
+            if (state.starredTruncated) {
+                Text(
+                    "当前只加载了前 ${state.starred.size} 个公开星标，更多请到 GitHub 查看。",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LedgerOutlineButton(
+                    text = if (state.starredLoading) "同步中…" else "刷新星标",
+                    onClick = vm::refreshStars,
+                    enabled = !state.starredLoading,
+                    height = 40.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                LedgerOutlineButton(
+                    text = "查看全部",
+                    onClick = { vm.selectTab(TAB_FAVORITES) },
+                    height = 40.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

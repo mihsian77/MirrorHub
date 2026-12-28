@@ -155,7 +155,17 @@ object GitHubApi {
         val limit: Int? = null,
         val remaining: Int? = null,
         val message: String? = null,
+        val unauthorized: Boolean = false,
     )
+
+    /** 带 token 的 API 调用结果：保留 HTTP 状态码，用来区分 401、无权限和网络错误。 */
+    data class AuthApiResult<T>(
+        val code: Int,
+        val value: T? = null,
+    ) {
+        val ok: Boolean get() = code in 200..299
+        val unauthorized: Boolean get() = code == 401
+    }
 
     /** 应用内更新检查用的最新 Release 摘要。 */
     data class AppUpdate(
@@ -516,7 +526,7 @@ object GitHubApi {
                 0 -> "直连 api.github.com 失败，检查网络后重试"
                 else -> "接口返回 HTTP $code"
             }
-            return TokenCheck(false, message = message)
+            return TokenCheck(false, message = message, unauthorized = code == 401)
         }
         val login = runCatching {
             json.parseToJsonElement(body.orEmpty()).jsonObject["login"]?.jsonPrimitive?.contentOrNull
@@ -930,6 +940,139 @@ object GitHubApi {
         }
         return Paged(users, hasMoreSearch(root, items.size, page, perPage))
     }
+
+    // ---------- GitHub OAuth（客户端不持有 Client Secret，走中性中继换 token） ----------
+
+    private fun postOAuthJson(url: String, body: String): Raw {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 15_000
+            conn.doOutput = true
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("User-Agent", "MirrorHub-Client")
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = runCatching {
+                stream?.use { HttpLimits.readText(it, 16_384) }
+            }.getOrNull()
+            Raw(code, text)
+        } catch (e: Exception) {
+            Raw(0, null)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** 用一次性授权码和 PKCE verifier 通过中继换取 token；Client Secret 只在服务端。 */
+    fun exchangeOAuthCode(
+        code: String,
+        codeVerifier: String,
+        redirectUri: String = GitHubOAuth.CALLBACK_URI,
+    ): GitHubOAuth.TokenResult {
+        if (GitHubOAuth.CLIENT_ID.isBlank()) {
+            return GitHubOAuth.TokenResult.Failure("未配置 GitHub OAuth Client ID")
+        }
+        val raw = postOAuthJson(
+            GitHubOAuth.EXCHANGE_URL,
+            GitHubOAuth.exchangeBody(code, codeVerifier, redirectUri),
+        )
+        return GitHubOAuth.parseTokenResponse(raw.code, raw.text)
+    }
+
+    /** 用 refresh token 换新的 access token + refresh token；刷新令牌会轮换，调用方需立即保存。 */
+    fun refreshOAuthToken(refreshToken: String): GitHubOAuth.TokenResult {
+        if (GitHubOAuth.CLIENT_ID.isBlank()) {
+            return GitHubOAuth.TokenResult.Failure("未配置 GitHub OAuth Client ID")
+        }
+        val raw = postOAuthJson(GitHubOAuth.REFRESH_URL, GitHubOAuth.refreshBody(refreshToken))
+        return GitHubOAuth.parseTokenResponse(raw.code, raw.text)
+    }
+
+    // ---------- 星标（需要用户 token，只直连 api.github.com） ----------
+
+    private class DirectResult(val code: Int, val text: String?)
+
+    /** 只直连 api.github.com 的空 body PUT/DELETE；用于星标这种没有返回内容的接口。 */
+    private fun sendDirect(method: String, url: String, token: String): DirectResult {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = method
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("User-Agent", "MirrorHub-Client")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (method == "PUT") {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(0)
+                conn.outputStream.use { }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = runCatching { stream?.use { HttpLimits.readText(it, 16_384) } }.getOrNull()
+            DirectResult(code, text)
+        } catch (e: Exception) {
+            DirectResult(0, null)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** 当前用户是否已星标该仓库：保留 401/网络错误状态码，供登录态层决定续期或退出。 */
+    fun starStatusResult(owner: String, repo: String, token: String): AuthApiResult<Boolean> {
+        if (token.isBlank()) return AuthApiResult(400)
+        val raw = getRaw("$API/user/starred/${enc(owner)}/${enc(repo)}", token)
+        return when (raw.code) {
+            204 -> AuthApiResult(204, true)
+            404 -> AuthApiResult(404, false)
+            else -> AuthApiResult(raw.code)
+        }
+    }
+
+    /** 当前用户是否已星标该仓库：true / false；请求失败或 token 无权限时返回 null。 */
+    fun starStatus(owner: String, repo: String, token: String): Boolean? =
+        starStatusResult(owner, repo, token).value
+
+    /** 星标或取消星标；成功返回 2xx 状态，401 由调用方触发一次续期重试。 */
+    fun setStarResult(owner: String, repo: String, starred: Boolean, token: String): AuthApiResult<Unit> {
+        if (token.isBlank()) return AuthApiResult(400)
+        val method = if (starred) "PUT" else "DELETE"
+        val result = sendDirect(method, "$API/user/starred/${enc(owner)}/${enc(repo)}", token)
+        return AuthApiResult(result.code, if (result.code in 200..299) Unit else null)
+    }
+
+    /** 星标或取消星标；成功返回 true。 */
+    fun setStar(owner: String, repo: String, starred: Boolean, token: String): Boolean =
+        setStarResult(owner, repo, starred, token).ok
+
+    /** 读取当前用户的星标仓库（最多 maxPages 页，每页 perPage 个）；保留失败状态码。 */
+    fun starredReposResult(token: String, perPage: Int = 100, maxPages: Int = 3): AuthApiResult<Paged<RepoItem>> {
+        if (token.isBlank()) return AuthApiResult(400)
+        val items = ArrayList<RepoItem>()
+        var truncated = false
+        var page = 1
+        while (page <= maxPages) {
+            val raw = getRaw("$API/user/starred?per_page=$perPage&page=$page", token)
+            if (raw.code != 200 || raw.text == null) return AuthApiResult(raw.code)
+            val arr = runCatching { json.parseToJsonElement(raw.text).jsonArray }.getOrNull()
+                ?: return AuthApiResult(-1)
+            val parsed = arr.mapNotNull { parseRepoItem(it) }
+            items.addAll(parsed)
+            if (parsed.size < perPage) break
+            if (page == maxPages) truncated = true
+            page++
+        }
+        return AuthApiResult(200, Paged(items, truncated))
+    }
+
+    /** 读取当前用户的星标仓库；失败返回 null。 */
+    fun starredRepos(token: String, perPage: Int = 100, maxPages: Int = 3): Paged<RepoItem>? =
+        starredReposResult(token, perPage, maxPages).value
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 }

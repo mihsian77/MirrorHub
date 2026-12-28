@@ -42,6 +42,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- GitHub OAuth 标准网页授权回调；只接收固定 scheme/host/path -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="com.mirrorhub.android"
+                    android:host="oauth"
+                    android:path="/github/callback" />
+            </intent-filter>
         </activity>
         <service
             android:name=".DownloadKeepAliveService"

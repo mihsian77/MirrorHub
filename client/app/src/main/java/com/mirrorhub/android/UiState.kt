@@ -391,6 +391,23 @@ data class UiState(
     val tokenSaved: Boolean = false,
     val tokenChecking: Boolean = false,
     val tokenCheck: GitHubApi.TokenCheck? = null,
+    /** GitHub 原生登录：none=未登录、pat=手动 token、oauth=OAuth 网页授权登录 */
+    val githubAuthMode: String = "none",
+    val githubLogin: String? = null,
+    val loginOpen: Boolean = false,
+    val loginBusy: Boolean = false,
+    /** 已打开浏览器授权页，正在等 GitHub 回调 */
+    val loginWaiting: Boolean = false,
+    val loginAuthUrl: String? = null,
+    val loginExpiresAt: Long = 0L,
+    val loginError: String? = null,
+    val starred: List<GitHubApi.RepoItem> = emptyList(),
+    val starredLoaded: Boolean = false,
+    val starredLoading: Boolean = false,
+    val starredTruncated: Boolean = false,
+    val starredError: String? = null,
+    val starStates: Map<String, Boolean> = emptyMap(),
+    val starPending: Set<String> = emptySet(),
     val repoQuery: String = "",
     /** 作者页列表过滤：all / origin / fork */
     val authorKind: String = "all",
@@ -444,6 +461,9 @@ data class UiState(
     val feedbackSubmitted: Boolean = false,
     val feedbackError: String? = null,
 )
+
+/** 星标状态统一按小写 owner/repo 做 key。 */
+fun starKey(fullName: String): String = fullName.trim().lowercase()
 
 /** 简介、仓库描述、Release Notes 是否需要露翻译入口；短英文标签（MIT、APK）不凑热闹。 */
 fun looksEnglish(text: String): Boolean {
