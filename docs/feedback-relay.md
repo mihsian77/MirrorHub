@@ -200,7 +200,7 @@ node services/feedback-relay/test-netlify.mjs
   "body": "切换 Wi-Fi 后任务没有继续",
   "node_url": "",
   "contact": "",
-  "app_version": "0.5.0",
+  "app_version": "0.5.0-pre",
   "app_version_code": 10,
   "android_api": 34,
   "abis": "arm64-v8a",
