@@ -22,7 +22,7 @@ object TokenStore {
     private const val KEY_REFRESH = "refresh_token"
     private const val KEY_ACCESS_EXPIRES = "access_expires_at"
     private const val KEY_REFRESH_EXPIRES = "refresh_expires_at"
-    private const val KEY_PENDING_OAUTH = "oauth_pending"
+    private const val KEY_PENDING_OAUTH = "oauth_pending" // 仅用于清理旧版网页授权残留
     private const val LEGACY_PREFS = "mirrorhub"
     private const val LEGACY_KEY = "github_token"
     private const val PREFIX = "enc:"
@@ -98,6 +98,7 @@ object TokenStore {
             .putLong(KEY_REFRESH_EXPIRES, refreshExpires)
         if (encryptedRefresh != null) editor.putString(KEY_REFRESH, PREFIX + encryptedRefresh)
         else editor.remove(KEY_REFRESH)
+        editor.remove(KEY_PENDING_OAUTH)
         editor.apply()
         context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
             .edit().remove(LEGACY_KEY).apply()
@@ -121,42 +122,6 @@ object TokenStore {
 
     fun refreshExpiresAt(context: Context): Long =
         context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).getLong(KEY_REFRESH_EXPIRES, 0L)
-
-    @Synchronized
-    fun savePendingOAuth(context: Context, pending: GitHubOAuth.PendingLogin): Boolean {
-        val payload = "${pending.state}\n${pending.verifier}\n${pending.createdAt}"
-        val encrypted = encrypt(payload) ?: return false
-        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_PENDING_OAUTH, PREFIX + encrypted).apply()
-        return true
-    }
-
-    fun readPendingOAuth(context: Context): GitHubOAuth.PendingLogin? {
-        val prefs = context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(KEY_PENDING_OAUTH, null) ?: return null
-        if (!stored.startsWith(PREFIX)) return null
-        val plain = decrypt(stored.removePrefix(PREFIX)) ?: run {
-            prefs.edit().remove(KEY_PENDING_OAUTH).apply()
-            return null
-        }
-        val parts = plain.split('\n', limit = 3)
-        if (parts.size != 3) {
-            prefs.edit().remove(KEY_PENDING_OAUTH).apply()
-            return null
-        }
-        val createdAt = parts[2].toLongOrNull()
-        if (createdAt == null || parts[0].isBlank() || parts[1].isBlank()) {
-            prefs.edit().remove(KEY_PENDING_OAUTH).apply()
-            return null
-        }
-        return GitHubOAuth.PendingLogin(parts[0], parts[1], createdAt)
-    }
-
-    @Synchronized
-    fun clearPendingOAuth(context: Context) {
-        context.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_PENDING_OAUTH).apply()
-    }
 
     @Synchronized
     fun clear(context: Context) {

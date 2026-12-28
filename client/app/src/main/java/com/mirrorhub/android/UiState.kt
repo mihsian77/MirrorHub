@@ -391,14 +391,16 @@ data class UiState(
     val tokenSaved: Boolean = false,
     val tokenChecking: Boolean = false,
     val tokenCheck: GitHubApi.TokenCheck? = null,
-    /** GitHub 原生登录：none=未登录、pat=手动 token、oauth=OAuth 网页授权登录 */
+    /** GitHub 原生登录：none=未登录、pat=手动 token、oauth=GitHub 设备码授权登录 */
     val githubAuthMode: String = "none",
     val githubLogin: String? = null,
     val loginOpen: Boolean = false,
     val loginBusy: Boolean = false,
-    /** 已打开浏览器授权页，正在等 GitHub 回调 */
+    /** 已打开 GitHub 验证页，正在轮询等待用户完成设备码授权 */
     val loginWaiting: Boolean = false,
     val loginAuthUrl: String? = null,
+    /** Device Flow 显示给用户的一次性验证码，如 ABCD-1234 */
+    val loginCode: String? = null,
     val loginExpiresAt: Long = 0L,
     val loginError: String? = null,
     val starred: List<GitHubApi.RepoItem> = emptyList(),

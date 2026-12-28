@@ -941,9 +941,9 @@ object GitHubApi {
         return Paged(users, hasMoreSearch(root, items.size, page, perPage))
     }
 
-    // ---------- GitHub OAuth（客户端不持有 Client Secret，走中性中继换 token） ----------
+    // ---------- GitHub Device Flow（不需要 Client Secret，直连 github.com） ----------
 
-    private fun postOAuthJson(url: String, body: String): Raw {
+    private fun postGitHubForm(url: String, body: String): Raw {
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "POST"
@@ -952,7 +952,7 @@ object GitHubApi {
             conn.doOutput = true
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
             conn.setRequestProperty("User-Agent", "MirrorHub-Client")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -968,28 +968,36 @@ object GitHubApi {
         }
     }
 
-    /** 用一次性授权码和 PKCE verifier 通过中继换取 token；Client Secret 只在服务端。 */
-    fun exchangeOAuthCode(
-        code: String,
-        codeVerifier: String,
-        redirectUri: String = GitHubOAuth.CALLBACK_URI,
-    ): GitHubOAuth.TokenResult {
-        if (GitHubOAuth.CLIENT_ID.isBlank()) {
-            return GitHubOAuth.TokenResult.Failure("未配置 GitHub OAuth Client ID")
+    /** 申请一次性设备码与用户验证码，返回的验证页固定为 GitHub 官方地址。 */
+    fun requestDeviceCode(scope: String = GitHubOAuth.DEFAULT_SCOPE): GitHubOAuth.DeviceCodeResult {
+        val clientId = GitHubOAuth.CLIENT_ID.trim()
+        if (clientId.isEmpty()) {
+            return GitHubOAuth.DeviceCodeResult.Failure("未配置 GitHub OAuth Client ID")
         }
-        val raw = postOAuthJson(
-            GitHubOAuth.EXCHANGE_URL,
-            GitHubOAuth.exchangeBody(code, codeVerifier, redirectUri),
-        )
-        return GitHubOAuth.parseTokenResponse(raw.code, raw.text)
+        val raw = postGitHubForm(GitHubOAuth.DEVICE_CODE_URL, GitHubOAuth.deviceCodeBody(clientId, scope))
+        return GitHubOAuth.parseDeviceCodeResponse(raw.code, raw.text)
+    }
+
+    /** 轮询一次设备码换 token；返回 Pending 表示用户还在浏览器里授权。 */
+    fun pollDeviceToken(deviceCode: String): GitHubOAuth.DeviceTokenResult {
+        val clientId = GitHubOAuth.CLIENT_ID.trim()
+        if (clientId.isEmpty()) {
+            return GitHubOAuth.DeviceTokenResult.Failure("未配置 GitHub OAuth Client ID", permanent = true)
+        }
+        val raw = postGitHubForm(GitHubOAuth.ACCESS_TOKEN_URL, GitHubOAuth.deviceTokenBody(clientId, deviceCode))
+        return GitHubOAuth.parseDeviceTokenResponse(raw.code, raw.text)
     }
 
     /** 用 refresh token 换新的 access token + refresh token；刷新令牌会轮换，调用方需立即保存。 */
     fun refreshOAuthToken(refreshToken: String): GitHubOAuth.TokenResult {
-        if (GitHubOAuth.CLIENT_ID.isBlank()) {
-            return GitHubOAuth.TokenResult.Failure("未配置 GitHub OAuth Client ID")
+        val clientId = GitHubOAuth.CLIENT_ID.trim()
+        if (clientId.isEmpty()) {
+            return GitHubOAuth.TokenResult.Failure("未配置 GitHub OAuth Client ID", permanent = true)
         }
-        val raw = postOAuthJson(GitHubOAuth.REFRESH_URL, GitHubOAuth.refreshBody(refreshToken))
+        val raw = postGitHubForm(
+            GitHubOAuth.ACCESS_TOKEN_URL,
+            GitHubOAuth.refreshBody(clientId, refreshToken),
+        )
         return GitHubOAuth.parseTokenResponse(raw.code, raw.text)
     }
 

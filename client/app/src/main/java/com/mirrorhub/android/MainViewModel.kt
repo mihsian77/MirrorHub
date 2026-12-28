@@ -91,6 +91,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile internal var refreshing = false
     internal val tokenLock = Any()
     internal var loginJob: Job? = null
+    /** 当前 Device Flow 设备码，只放内存，不写入状态或磁盘 */
+    internal var pendingDeviceCode: String? = null
     internal var tokenRefreshJob: Job? = null
     internal val tokenRefreshMutex = kotlinx.coroutines.sync.Mutex()
     /** 登录身份代次：换账号、退出或保存新 token 时递增，异步星标结果只允许当前代次落地。 */
@@ -1372,7 +1374,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         tokenRefreshJob?.cancel()
         tokenRefreshJob = null
-        TokenStore.clearPendingOAuth(getApplication())
         if (v.any { it.isWhitespace() }) {
             emit("token 里不能有空格或换行，重新复制一次", true)
             return
@@ -1415,6 +1416,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearToken() {
         loginJob?.cancel()
         loginJob = null
+        pendingDeviceCode = null
         tokenRefreshJob?.cancel()
         tokenRefreshJob = null
         val wasOauth = _state.value.githubAuthMode == "oauth"
@@ -1436,6 +1438,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 loginBusy = false,
                 loginWaiting = false,
                 loginAuthUrl = null,
+                loginCode = null,
                 loginExpiresAt = 0L,
                 loginError = null,
                 starred = emptyList(),

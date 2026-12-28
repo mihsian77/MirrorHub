@@ -33,7 +33,7 @@ MirrorHub 的下载客户端。要解决的问题很具体：国内网络下拉 
 - 收藏区分新 tag 与新 Release，显示上次检查时间和已知基线
 - 仓库详情原生渲染 README（标题、列表、表格、代码块、引用、折叠块、相对路径图片与 SVG 徽章；图片懒加载并带内存/磁盘缓存，不加载 WebView）；英文简介、仓库描述、README、Release 日志和更新说明可按需调用在线翻译（只发送用户点开的那段文本），译文缓存到本机；失败时给出明确原因并支持重试或转交其他应用
 - 单节点内支持多连接 Range 分块：先探 `bytes=0-0`，支持且文件不小于 1 MB 才拆段（App 可选 2 / 4 / 8，默认 4；CLI `--connections` 可调）；分片失败保留已完成分片和 `.part.meta`，换节点后继续；不支持 Range 或已有残片时回退单流
-- GitHub 原生登录：优先通过 Custom Tabs（无可用 Custom Tabs 时回退系统浏览器）打开 GitHub 标准 OAuth 网页授权页，带 PKCE 与 state 校验，授权完成后通过自定义回调自动回到应用；支持同步和操作公开星标，access / refresh token 由 Android Keystore 加密保存；授权码换 token 与续期走中性中继，Client Secret 只在服务端，中继不写请求日志、不保存 token。手动 GitHub Token 仍保留在收藏页高级入口，可在设置页一键校验：直连 `api.github.com/user` 显示登录名和剩余 API 额度，401 明确提示无效或过期；Token 仅用于 GitHub API，经 Android Keystore 加密保存
+- GitHub 原生登录：使用 GitHub Device Flow，应用向 `github.com` 申请一次性验证码并通过 Custom Tabs（无可用 Custom Tabs 时回退系统浏览器）打开官方验证页，授权后回到应用自动完成登录；不需要 Client Secret，也不依赖自建中继。支持同步和操作公开星标，access / refresh token 由 Android Keystore 加密保存，续期直连 GitHub 官方接口。手动 GitHub Token 仍保留在收藏页高级入口，可在设置页一键校验：直连 `api.github.com/user` 显示登录名和剩余 API 额度，401 明确提示无效或过期；Token 仅用于 GitHub API，经 Android Keystore 加密保存
 - 下载完成后实算 SHA-256；Release 资产会对照 GitHub 发布的 `digest`，对不上就删掉换节点重下；文件页展示摘要，并可复制/分享下载凭证或复制机器可读的 JSON 凭证
 - 节点清单与下载凭证共用 `schema_version` 数据契约；`active-nodes.json`、`mirrors.json`、`bootstrap.json` 当前都是 `1`
 - 作者页显示头像、简介和公开仓库信息；英文简介、仓库描述和 Release 日志可按需调用在线翻译（只发送用户点开的那段文本）
@@ -91,7 +91,7 @@ java -cp "client/build/mirrorhub-cli.jar:libs/*" com.mirrorhub.android.cli.MainK
 
 - 设置页在首页标题下方进入，分「关于与隐私」和「数据与诊断」两页；设置页本身叠在首页上，不占底栏。
 - 不建账号、不做统计、不上传使用数据；设置与记录只存应用私有目录，Manifest 关闭了系统备份。
-- GitHub 原生登录与手动 token 只用于 GitHub API；原生登录授权页直连 `github.com`，授权码换 token / 续期经 HTTPS 发给中性中继 `mirrorhub-feedback.netlify.app`，带 token 的 API 请求只直连 `api.github.com`，不经过加速节点；access / refresh token 与手动 token 都由 Android Keystore 加密保存，不明文落盘。
+- GitHub 原生登录与手动 token 只用于 GitHub API；Device Flow 的设备码申请、授权换 token 与续期全部直连 `github.com`，不经过自建中继或加速节点；带 token 的 API 请求只直连 `api.github.com`；access / refresh token 与手动 token 都由 Android Keystore 加密保存，不明文落盘，设备码只保存在内存。
 - 测速与下载会连接镜像节点和 GitHub；HTTP(S) 直链只连接用户粘贴的源站，不会交给镜像节点，也不会带 GitHub token。直链识别卡片、队列、文件页、下载凭证和诊断摘要只显示 host 与文件名，不显示 query；首页输入框保留用户粘贴的原文。带签名的完整链接只保存在本机队列与历史记录里，用于续传和重试。在线翻译只发送用户点开的那段文本（最多 2000 字符）到 MyMemory / Google 翻译。
 - 系统分享进来的文本只在本地解析，不整段上传；私有仓库当前不展示、不收藏、不下载。
 - 仓库 README 在本地原生渲染，不加载 WebView，也不执行其中的脚本；README 图片/徽章按图片地址从所在域名或镜像节点加载，不携带 GitHub token，远端图片会看到用户网络出口 IP，图片缓存在应用 cache 目录，可由系统清理。

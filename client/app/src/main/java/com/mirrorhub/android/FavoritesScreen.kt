@@ -175,7 +175,7 @@ private fun GithubAccountCard(state: UiState, vm: MainViewModel) {
                 SquareTag("未登录", p.muted)
             }
             Text(
-                "原生 GitHub 登录用于同步和操作星标；不登录也能浏览、下载和收藏。走标准 OAuth 网页授权，凭据由 Android Keystore 加密保存；授权码换 token 走中性中继，带 token 的 API 请求只直连 api.github.com。",
+                "原生 GitHub 登录用于同步和操作星标；不登录也能浏览、下载和收藏。使用 GitHub Device Flow，在浏览器输入应用显示的验证码完成授权，不经过自建中继；凭据由 Android Keystore 加密保存，带 token 的 API 请求只直连 api.github.com。",
                 color = p.muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,

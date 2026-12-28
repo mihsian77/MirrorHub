@@ -67,24 +67,6 @@ MirrorHub 自身的 `project` 是 `mirrorhub`，兼容旧客户端未传 `projec
 
 部署时在站点环境变量中配置 `FEEDBACK_PROJECTS`，并为每个 `token_env` 配置对应的 fine-grained token 值（至少给目标仓库 `Issues: Read and write`，私有仓库同样适用）。多个项目可复用同一枚覆盖这些目标仓库的长期 token，也可按项目拆分成独立 token；这两种方式只影响站点环境变量，不改代码。另配置 `HEALTH_CHECK_TOKEN` 供写路径巡检使用；不要把任何 token 写进客户端、仓库或构建产物。
 
-### GitHub 原生登录中继（OAuth App）
-
-`netlify/functions/oauth.mjs` 提供标准 GitHub OAuth 网页授权的 token 换取与续期，客户端不持有 Client Secret：
-
-- `POST /v1/oauth/github/exchange`：客户端提交 `code`、`redirect_uri`、`code_verifier`；中继使用服务端保存的 `client_id` / `client_secret` 向 GitHub `https://github.com/login/oauth/access_token` 换取 token。
-- `POST /v1/oauth/github/refresh`：客户端提交 `refresh_token`；中继带 `grant_type=refresh_token` 换新的 access token 与轮换后的 refresh token。
-
-站点环境变量：
-
-| 环境变量 | 说明 |
-|---|---|
-| `GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth App 的公开 Client ID，与客户端 `GitHubOAuth.CLIENT_ID` 一致 |
-| `GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth App 的 Client Secret，只配置在 Netlify 生产环境，不进入客户端、仓库或构建产物 |
-
-GitHub OAuth App 的 Authorization callback URL 填写 `com.mirrorhub.android://oauth/github/callback`（与客户端 `GitHubOAuth.CALLBACK_URI` 一致）；不需要启用 Device Flow。客户端请求 `public_repo offline_access`；`public_repo` 用于公开仓库星标，GitHub 没有更细的星标 scope，`offline_access` 让新 OAuth App 返回可续期的 refresh token（新应用 access token 默认有有效期）。
-
-中继只做白名单 JSON 转发：不写请求日志、不保存 token；按客户端 IP 限制 10 次 / 60 秒，请求体上限 8 KB，只接受 `application/json`，`redirect_uri` 固定校验，错误响应不回传 GitHub 原始错误描述或 Client Secret。中继不可用时客户端只提示登录服务暂不可用，不会退回明文或手动 token 流程。
-
 ### 项目接入步骤
 
 1. 由中继管理员把项目标识、仓库、允许的 `kind` 和 `token_env` 加入共享站点的 `FEEDBACK_PROJECTS`，配置对应 token 并重新部署。

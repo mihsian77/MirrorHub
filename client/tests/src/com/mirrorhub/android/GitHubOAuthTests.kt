@@ -1,116 +1,149 @@
 package com.mirrorhub.android
 
-/** GitHub 标准 OAuth 网页授权（authorization code + PKCE）与 token 解析回归。 */
+/** GitHub Device Flow 请求体与响应解析回归。 */
 internal fun runGitHubOAuthTests() {
-    // RFC 7636 示例向量
-    eq(
-        "oauth.pkce.vector",
-        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-        GitHubOAuth.codeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+    val codeBody = GitHubOAuth.deviceCodeBody(" client 123 ", "public_repo offline_access")
+    check("oauth.device.code.client", codeBody.contains("client_id=client%20123"), codeBody)
+    check("oauth.device.code.scope", codeBody.contains("scope=public_repo%20offline_access"), codeBody)
+    check("oauth.device.code.no.secret", !codeBody.contains("client_secret"), codeBody)
+
+    val deviceTokenBody = GitHubOAuth.deviceTokenBody("client-1", "dev+code/1")
+    check("oauth.device.token.client", deviceTokenBody.contains("client_id=client-1"), deviceTokenBody)
+    check("oauth.device.token.code", deviceTokenBody.contains("device_code=dev%2Bcode%2F1"), deviceTokenBody)
+    check(
+        "oauth.device.token.grant",
+        deviceTokenBody.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"),
+        deviceTokenBody,
     )
-    val state = GitHubOAuth.generateState()
-    val verifier = GitHubOAuth.generateCodeVerifier()
-    eq("oauth.state.len", 43, state.length)
-    eq("oauth.verifier.len", 43, verifier.length)
-    check("oauth.state.chars", state.matches(Regex("[A-Za-z0-9_-]+")), state)
-    check("oauth.verifier.chars", verifier.matches(Regex("[A-Za-z0-9._~-]+")), verifier)
-    check("oauth.state.unique", state != GitHubOAuth.generateState(), state)
+    check("oauth.device.token.no.secret", !deviceTokenBody.contains("client_secret"), deviceTokenBody)
 
-    val authorize = GitHubOAuth.authorizeUrl(
-        clientId = " client 123 ",
-        state = state,
-        codeChallenge = GitHubOAuth.codeChallenge(verifier),
+    val refreshBody = GitHubOAuth.refreshBody("client-1", "ghr_1")
+    check("oauth.refresh.client", refreshBody.contains("client_id=client-1"), refreshBody)
+    check("oauth.refresh.grant", refreshBody.contains("grant_type=refresh_token"), refreshBody)
+    check("oauth.refresh.token", refreshBody.contains("refresh_token=ghr_1"), refreshBody)
+    check("oauth.refresh.no.secret", !refreshBody.contains("client_secret"), refreshBody)
+
+    val deviceCodeJson = """
+        {
+          "device_code":"3584e4ee4fd4f5a2d4b8a9f5f0f1234567890abc",
+          "user_code":"ABCD-1234",
+          "verification_uri":"https://github.com/login/device",
+          "expires_in":900,
+          "interval":5
+        }
+    """.trimIndent()
+    val code = GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson)
+    check("oauth.device.code.ok", code is GitHubOAuth.DeviceCodeResult.Success, code.toString())
+    code as GitHubOAuth.DeviceCodeResult.Success
+    eq("oauth.device.code.device", "3584e4ee4fd4f5a2d4b8a9f5f0f1234567890abc", code.code.deviceCode)
+    eq("oauth.device.code.user", "ABCD-1234", code.code.userCode)
+    eq("oauth.device.code.verify", GitHubOAuth.VERIFY_URL, code.code.verificationUri)
+    eq("oauth.device.code.expires", 900L, code.code.expiresInSeconds)
+    eq("oauth.device.code.interval", 5L, code.code.intervalSeconds)
+
+    val badInterval = GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("\"interval\":5", "\"interval\":1"))
+    check(
+        "oauth.device.code.interval.min",
+        badInterval is GitHubOAuth.DeviceCodeResult.Success && badInterval.code.intervalSeconds == 5L,
+        badInterval.toString(),
     )
-    check("oauth.authorize.base", authorize.startsWith("https://github.com/login/oauth/authorize?"), authorize)
-    check("oauth.authorize.client", authorize.contains("client_id=client%20123"), authorize)
-    check("oauth.authorize.redirect", authorize.contains("redirect_uri=com.mirrorhub.android%3A%2F%2Foauth%2Fgithub%2Fcallback"), authorize)
-    check("oauth.authorize.scope", authorize.contains("scope=public_repo%20offline_access"), authorize)
-    check("oauth.authorize.state", authorize.contains("state=$state"), authorize)
-    check("oauth.authorize.pkce", authorize.contains("code_challenge=${GitHubOAuth.codeChallenge(verifier)}&code_challenge_method=S256"), authorize)
-    check("oauth.authorize.prompt", authorize.endsWith("&prompt=select_account"), authorize)
-
-    val exchange = GitHubOAuth.exchangeBody("code-1", verifier)
-    check("oauth.exchange.code", exchange.contains("\"code\":\"code-1\""), exchange)
-    check("oauth.exchange.redirect", exchange.contains("\"redirect_uri\":\"${GitHubOAuth.CALLBACK_URI}\""), exchange)
-    check("oauth.exchange.verifier", exchange.contains("\"code_verifier\":\"$verifier\""), exchange)
-    check("oauth.exchange.no.secret", !exchange.contains("client_secret"), exchange)
-    val refresh = GitHubOAuth.refreshBody("ghr_1")
-    check("oauth.refresh.token", refresh.contains("\"refresh_token\":\"ghr_1\""), refresh)
-    check("oauth.refresh.no.secret", !refresh.contains("client_secret"), refresh)
-
-    val callbackUri = "com.mirrorhub.android://oauth/github/callback?code=abc123&state=s1"
-    check("oauth.callback.match", GitHubOAuth.isCallbackUri(callbackUri))
-    check("oauth.callback.match.query", GitHubOAuth.isCallbackUri("$callbackUri&x=y"))
-    check("oauth.callback.reject.scheme", !GitHubOAuth.isCallbackUri("https://oauth/github/callback?code=1&state=2"))
-    check("oauth.callback.reject.host", !GitHubOAuth.isCallbackUri("com.mirrorhub.android://evil/github/callback?code=1&state=2"))
-    check("oauth.callback.reject.path", !GitHubOAuth.isCallbackUri("com.mirrorhub.android://oauth/github/other?code=1&state=2"))
-    check("oauth.callback.reject.fragment", !GitHubOAuth.isCallbackUri("$callbackUri#frag"))
-    check("oauth.callback.reject.null", !GitHubOAuth.isCallbackUri(null))
-
-    val ok = GitHubOAuth.parseCallback(callbackUri)
-    check("oauth.callback.ok", ok is GitHubOAuth.CallbackResult.Code, ok.toString())
-    eq("oauth.callback.code", "abc123", (ok as GitHubOAuth.CallbackResult.Code).code)
-    eq("oauth.callback.state", "s1", ok.state)
-
-    val denied = GitHubOAuth.parseCallback("com.mirrorhub.android://oauth/github/callback?error=access_denied")
-    check("oauth.callback.denied", denied is GitHubOAuth.CallbackResult.Error && denied.message.contains("取消"), denied.toString())
-    check("oauth.callback.missing", GitHubOAuth.parseCallback("com.mirrorhub.android://oauth/github/callback?code=1") is GitHubOAuth.CallbackResult.Error)
-    check("oauth.callback.bad", GitHubOAuth.parseCallback("https://evil.example/") is GitHubOAuth.CallbackResult.Error)
-    val longState = GitHubOAuth.parseCallback("com.mirrorhub.android://oauth/github/callback?code=1&state=${"s".repeat(300)}")
-    check("oauth.callback.long.state", longState is GitHubOAuth.CallbackResult.Error, longState.toString())
-
-    check("oauth.state.match", GitHubOAuth.stateMatches("state-1", "state-1"))
-    check("oauth.state.mismatch", !GitHubOAuth.stateMatches("state-1", "state-2"))
-    check("oauth.state.empty", !GitHubOAuth.stateMatches("", ""))
-
-    val token = GitHubOAuth.parseTokenResponse(
-        200,
-        """{"access_token":"gho_test","token_type":"bearer","scope":"public_repo,offline_access","expires_in":28800,"refresh_token":"ghr_test","refresh_token_expires_in":15897600,"unexpected":"x"}""",
+    val hugeInterval = GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("\"interval\":5", "\"interval\":999"))
+    check(
+        "oauth.device.code.interval.max",
+        hugeInterval is GitHubOAuth.DeviceCodeResult.Success && hugeInterval.code.intervalSeconds == 60L,
+        hugeInterval.toString(),
     )
-    check("oauth.token.ok", token is GitHubOAuth.TokenResult.Success, token.toString())
-    token as GitHubOAuth.TokenResult.Success
-    eq("oauth.token.access", "gho_test", token.credentials.accessToken)
-    eq("oauth.token.refresh", "ghr_test", token.credentials.refreshToken)
-    eq("oauth.token.expires", 28800L, token.credentials.expiresIn)
-    eq("oauth.token.refresh.expires", 15897600L, token.credentials.refreshTokenExpiresIn)
-    eq("oauth.token.scope", "public_repo,offline_access", token.credentials.scope)
+    check("oauth.device.code.missing.expires", GitHubOAuth.parseDeviceCodeResponse(200, """{"device_code":"d","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device"}""") is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.bad.expires", GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("900", "0")) is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.missing.device", GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("\"device_code\":\"3584e4ee4fd4f5a2d4b8a9f5f0f1234567890abc\",", "")) is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.long.device", GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("3584e4ee4fd4f5a2d4b8a9f5f0f1234567890abc", "d".repeat(600))) is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.bad.user", GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("ABCD-1234", "ABCD 1234")) is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.empty.body", GitHubOAuth.parseDeviceCodeResponse(200, "") is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.http", GitHubOAuth.parseDeviceCodeResponse(500, null) is GitHubOAuth.DeviceCodeResult.Failure)
+    check("oauth.device.code.network", GitHubOAuth.parseDeviceCodeResponse(0, null) is GitHubOAuth.DeviceCodeResult.Failure)
+
+    val untrustedUris = listOf(
+        "http://github.com/login/device",
+        "https://evil.com/login/device",
+        "https://github.com.evil.com/login/device",
+        "https://github.com:443/login/device",
+        "https://github.com/login/device?next=evil",
+        "https://github.com/login/device#frag",
+        "https://user@github.com/login/device",
+        "https://github.com/login/device/extra",
+    )
+    untrustedUris.forEachIndexed { index, uri ->
+        val r = GitHubOAuth.parseDeviceCodeResponse(200, deviceCodeJson.replace("https://github.com/login/device", uri))
+        check("oauth.device.code.untrusted.$index", r is GitHubOAuth.DeviceCodeResult.Failure, r.toString())
+    }
+
+    val disabled = GitHubOAuth.parseDeviceCodeResponse(400, """{"error":"device_flow_disabled","error_description":"Device flow is disabled"}""")
+    check("oauth.device.code.disabled", disabled is GitHubOAuth.DeviceCodeResult.Failure && disabled.message.contains("Device Flow"), disabled.toString())
+    val rate = GitHubOAuth.parseDeviceCodeResponse(429, """{"error":"rate_limited"}""")
+    check("oauth.device.code.rate", rate is GitHubOAuth.DeviceCodeResult.Failure && rate.message.contains("频繁"), rate.toString())
+
+    val pending = GitHubOAuth.parseDeviceTokenResponse(200, """{"error":"authorization_pending"}""")
+    check("oauth.device.poll.pending", pending is GitHubOAuth.DeviceTokenResult.Pending && !pending.slowDown, pending.toString())
+    val slow = GitHubOAuth.parseDeviceTokenResponse(200, """{"error":"slow_down"}""")
+    check("oauth.device.poll.slow", slow is GitHubOAuth.DeviceTokenResult.Pending && slow.slowDown, slow.toString())
+    val expired = GitHubOAuth.parseDeviceTokenResponse(400, """{"error":"expired_token"}""")
+    check("oauth.device.poll.expired", expired is GitHubOAuth.DeviceTokenResult.Failure && expired.permanent && expired.message.contains("过期"), expired.toString())
+    val denied = GitHubOAuth.parseDeviceTokenResponse(400, """{"error":"access_denied"}""")
+    check("oauth.device.poll.denied", denied is GitHubOAuth.DeviceTokenResult.Failure && denied.permanent && denied.message.contains("取消"), denied.toString())
+    val disabledToken = GitHubOAuth.parseDeviceTokenResponse(400, """{"error":"device_flow_disabled"}""")
+    check("oauth.device.poll.disabled", disabledToken is GitHubOAuth.DeviceTokenResult.Failure && disabledToken.permanent, disabledToken.toString())
+    val badClient = GitHubOAuth.parseDeviceTokenResponse(401, """{"error":"incorrect_client_credentials"}""")
+    check("oauth.device.poll.client", badClient is GitHubOAuth.DeviceTokenResult.Failure && badClient.permanent && badClient.message.contains("Client ID"), badClient.toString())
+    val ratePoll = GitHubOAuth.parseDeviceTokenResponse(429, """{"error":"rate_limited"}""")
+    check("oauth.device.poll.rate", ratePoll is GitHubOAuth.DeviceTokenResult.Failure && !ratePoll.permanent && ratePoll.message.contains("频繁"), ratePoll.toString())
+    check("oauth.device.poll.network", GitHubOAuth.parseDeviceTokenResponse(0, null) is GitHubOAuth.DeviceTokenResult.Failure)
+    check("oauth.device.poll.bad.json", GitHubOAuth.parseDeviceTokenResponse(200, "no") is GitHubOAuth.DeviceTokenResult.Failure)
+    check("oauth.device.poll.http", GitHubOAuth.parseDeviceTokenResponse(500, null) is GitHubOAuth.DeviceTokenResult.Failure)
+    check("oauth.device.poll.missing.token", GitHubOAuth.parseDeviceTokenResponse(200, "{}") is GitHubOAuth.DeviceTokenResult.Failure)
+
+    val tokenJson = """
+        {
+          "access_token":"gho_test",
+          "token_type":"bearer",
+          "scope":"public_repo,offline_access",
+          "expires_in":28800,
+          "refresh_token":"ghr_test",
+          "refresh_token_expires_in":15897600,
+          "unexpected":"x"
+        }
+    """.trimIndent()
+    val token = GitHubOAuth.parseDeviceTokenResponse(200, tokenJson)
+    check("oauth.device.poll.token", token is GitHubOAuth.DeviceTokenResult.Success, token.toString())
+    token as GitHubOAuth.DeviceTokenResult.Success
+    eq("oauth.device.poll.access", "gho_test", token.credentials.accessToken)
+    eq("oauth.device.poll.refresh", "ghr_test", token.credentials.refreshToken)
+    eq("oauth.device.poll.expires", 28800L, token.credentials.expiresIn)
+    eq("oauth.device.poll.refresh.expires", 15897600L, token.credentials.refreshTokenExpiresIn)
+    eq("oauth.device.poll.scope", "public_repo,offline_access", token.credentials.scope)
 
     // 非过期型 OAuth App 不返回 expires_in/refresh_token，也应正常登录。
-    val simple = GitHubOAuth.parseTokenResponse(200, """{"access_token":"gho_simple","scope":"public_repo"}""")
-    check("oauth.token.simple", simple is GitHubOAuth.TokenResult.Success && simple.credentials.refreshToken == null, simple.toString())
-    check("oauth.token.missing", GitHubOAuth.parseTokenResponse(200, "{}") is GitHubOAuth.TokenResult.Failure)
-    check("oauth.token.bad.json", GitHubOAuth.parseTokenResponse(200, "no") is GitHubOAuth.TokenResult.Failure)
-    check("oauth.token.http", GitHubOAuth.parseTokenResponse(500, null) is GitHubOAuth.TokenResult.Failure)
-    check("oauth.token.bad.type", GitHubOAuth.parseTokenResponse(200, """{"access_token":{}}""") is GitHubOAuth.TokenResult.Failure)
-    check("oauth.token.too.long", GitHubOAuth.parseTokenResponse(200, """{"access_token":"${"a".repeat(2000)}"}""") is GitHubOAuth.TokenResult.Failure)
+    val simple = GitHubOAuth.parseDeviceTokenResponse(200, """{"access_token":"gho_simple","scope":"public_repo"}""")
+    check("oauth.device.poll.simple", simple is GitHubOAuth.DeviceTokenResult.Success && simple.credentials.refreshToken == null, simple.toString())
+    check("oauth.device.poll.bad.type", GitHubOAuth.parseDeviceTokenResponse(200, """{"access_token":{}}""") is GitHubOAuth.DeviceTokenResult.Failure)
+    check("oauth.device.poll.too.long", GitHubOAuth.parseDeviceTokenResponse(200, """{"access_token":"${"a".repeat(2000)}"}""") is GitHubOAuth.DeviceTokenResult.Failure)
 
-    val expired = GitHubOAuth.parseTokenResponse(400, """{"error":"invalid_grant"}""")
-    check("oauth.token.invalid.grant", expired is GitHubOAuth.TokenResult.Failure && expired.permanent, expired.toString())
+    val refreshed = GitHubOAuth.parseTokenResponse(200, tokenJson)
+    check("oauth.refresh.ok", refreshed is GitHubOAuth.TokenResult.Success, refreshed.toString())
+    refreshed as GitHubOAuth.TokenResult.Success
+    eq("oauth.refresh.access", "gho_test", refreshed.credentials.accessToken)
     val badRefresh = GitHubOAuth.parseTokenResponse(400, """{"error":"bad_refresh_token"}""")
-    check("oauth.token.bad.refresh", badRefresh is GitHubOAuth.TokenResult.Failure && badRefresh.permanent, badRefresh.toString())
-    val notConfigured = GitHubOAuth.parseTokenResponse(503, """{"ok":false,"error":"oauth_not_configured"}""")
-    check(
-        "oauth.token.not.configured",
-        notConfigured is GitHubOAuth.TokenResult.Failure && !notConfigured.permanent && notConfigured.message.contains("配置"),
-        notConfigured.toString(),
-    )
-    val mismatch = GitHubOAuth.parseTokenResponse(400, """{"ok":false,"error":"redirect_uri_mismatch"}""")
-    check(
-        "oauth.token.redirect.mismatch",
-        mismatch is GitHubOAuth.TokenResult.Failure && mismatch.message.contains(GitHubOAuth.CALLBACK_URI),
-        mismatch.toString(),
-    )
-    val rate = GitHubOAuth.parseTokenResponse(429, """{"ok":false,"error":"rate_limited"}""")
-    check("oauth.token.rate", rate is GitHubOAuth.TokenResult.Failure && rate.message.contains("频繁"), rate.toString())
-    val badJsonWrapper = GitHubOAuth.parseTokenResponse(200, """{"ok":false,"error":"upstream_error"}""")
-    check("oauth.token.upstream", badJsonWrapper is GitHubOAuth.TokenResult.Failure, badJsonWrapper.toString())
+    check("oauth.refresh.invalid", badRefresh is GitHubOAuth.TokenResult.Failure && badRefresh.permanent, badRefresh.toString())
+    val badGrant = GitHubOAuth.parseTokenResponse(400, """{"error":"invalid_grant"}""")
+    check("oauth.refresh.grant", badGrant is GitHubOAuth.TokenResult.Failure && badGrant.permanent, badGrant.toString())
+    val notConfigured = GitHubOAuth.parseTokenResponse(401, """{"error":"incorrect_client_credentials"}""")
+    check("oauth.refresh.client", notConfigured is GitHubOAuth.TokenResult.Failure && notConfigured.message.contains("Client ID"), notConfigured.toString())
+    check("oauth.refresh.missing", GitHubOAuth.parseTokenResponse(200, "{}") is GitHubOAuth.TokenResult.Failure)
+    check("oauth.refresh.bad.json", GitHubOAuth.parseTokenResponse(200, "no") is GitHubOAuth.TokenResult.Failure)
+    check("oauth.refresh.http", GitHubOAuth.parseTokenResponse(500, null) is GitHubOAuth.TokenResult.Failure)
 
-    // 客户端不能持有 Client Secret；固定端点与回调地址。
-    eq("oauth.endpoint.authorize", "https://github.com/login/oauth/authorize", GitHubOAuth.AUTHORIZE_URL)
+    eq("oauth.endpoint.device", "https://github.com/login/device/code", GitHubOAuth.DEVICE_CODE_URL)
     eq("oauth.endpoint.token", "https://github.com/login/oauth/access_token", GitHubOAuth.ACCESS_TOKEN_URL)
-    eq("oauth.endpoint.exchange", "https://mirrorhub-feedback.netlify.app/v1/oauth/github/exchange", GitHubOAuth.EXCHANGE_URL)
-    eq("oauth.endpoint.refresh", "https://mirrorhub-feedback.netlify.app/v1/oauth/github/refresh", GitHubOAuth.REFRESH_URL)
-    eq("oauth.endpoint.callback", "com.mirrorhub.android://oauth/github/callback", GitHubOAuth.CALLBACK_URI)
+    eq("oauth.endpoint.verify", "https://github.com/login/device", GitHubOAuth.VERIFY_URL)
     check("oauth.scope.public.repo", GitHubOAuth.DEFAULT_SCOPE.split(' ').contains("public_repo"))
     check("oauth.scope.offline", GitHubOAuth.DEFAULT_SCOPE.split(' ').contains("offline_access"))
 }

@@ -17,15 +17,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 原生 GitHub 登录页：标准 OAuth 网页授权 + PKCE，回调自动回到应用，不需要复制验证码。 */
+/** 原生 GitHub 登录页：GitHub Device Flow，在浏览器输入一次性验证码，不依赖自建中继。 */
 @Composable
 internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: SnackbarHostState) {
     BackHandler { vm.closeLogin() }
     val p = LocalLedger.current
+    val clipboard = LocalClipboardManager.current
     val waiting = state.loginWaiting && !state.loginAuthUrl.isNullOrBlank()
 
     Scaffold(
@@ -49,7 +52,7 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                 LedgerScreenHeading(
                     title = "GitHub 登录",
                     number = 0,
-                    subtitle = "GITHUB OAUTH / WEB AUTHORIZATION",
+                    subtitle = "GITHUB DEVICE FLOW",
                     numberLabel = "账号",
                 )
             }
@@ -59,9 +62,9 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                 LedgerCard {
                     when {
                         state.loginBusy -> {
-                            Text("正在完成 GitHub 登录…", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("正在向 GitHub 申请验证码…", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "已收到 GitHub 的一次性授权码，正在通过中继换取 token。请稍候。",
+                                "正在连接 github.com，请稍候。",
                                 color = p.muted,
                                 fontSize = 11.sp,
                                 lineHeight = 17.sp,
@@ -70,23 +73,49 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                         waiting -> {
                             Text("等待 GitHub 授权", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "已打开 GitHub 官方授权页，会复用浏览器里已登录的 GitHub 会话；登录并点击授权后自动回到 MirrorHub，不用复制验证码。",
+                                "验证码已复制到剪贴板，并已尝试打开 GitHub 官方验证页。在浏览器里登录后粘贴验证码并确认授权；回到 MirrorHub 会自动完成登录，不用手动复制 token。浏览器没有自动打开时，点下面的按钮。",
                                 color = p.muted,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                             )
+                            if (!state.loginCode.isNullOrBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        state.loginCode,
+                                        color = p.text,
+                                        fontFamily = LedgerMono,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    LedgerLink(
+                                        "复制验证码",
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(state.loginCode))
+                                            vm.emit("已复制验证码")
+                                        },
+                                    )
+                                }
+                                Text(
+                                    "在 ${GitHubOAuth.VERIFY_URL.removePrefix("https://")} 输入上面的验证码。",
+                                    color = p.muted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
                             Spacer(Modifier.height(4.dp))
                             LedgerButton(
-                                text = "打开 GitHub 授权页 ↗",
+                                text = "打开 GitHub 验证页 ↗",
                                 onClick = vm::openGithubAuthPage,
                                 modifier = Modifier.fillMaxWidth(),
                                 height = 44.dp,
                             )
                             Spacer(Modifier.height(4.dp))
-                            LedgerLink("换一个浏览器授权（如 Opera）", onClick = vm::openGithubAuthInChooser)
+                            LedgerLink("换一个浏览器打开（如 Opera）", onClick = vm::openGithubAuthInChooser)
                             if (state.loginExpiresAt > 0L) {
                                 Text(
-                                    "本次授权请求有效期至 ${fmtTime(state.loginExpiresAt)}，过期后重新发起。",
+                                    "本次验证码有效期至 ${fmtTime(state.loginExpiresAt)}，过期后重新获取。",
                                     color = p.muted,
                                     fontSize = 10.sp,
                                 )
@@ -95,7 +124,7 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                                 Text(state.loginError, color = p.red, fontSize = 11.sp, lineHeight = 16.sp)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                LedgerLink("重新发起授权", onClick = vm::startGithubLogin)
+                                LedgerLink("重新获取验证码", onClick = vm::startGithubLogin)
                                 Spacer(Modifier.weight(1f))
                                 LedgerLink("取消登录", color = p.muted, onClick = vm::closeLogin)
                             }
@@ -110,7 +139,7 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        if (state.githubAuthMode == "oauth") "已通过 GitHub 网页授权登录" else "当前使用手动保存的 token",
+                                        if (state.githubAuthMode == "oauth") "已通过 GitHub 设备码流程登录" else "当前使用手动保存的 token",
                                         color = p.muted,
                                         fontSize = 11.sp,
                                     )
@@ -133,7 +162,7 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                         !GitHubOAuth.isConfigured() -> {
                             Text("当前构建尚未配置 GitHub OAuth Client ID", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "需要在 GitHub 注册一个 OAuth App，把回调地址设为 ${GitHubOAuth.CALLBACK_URI}，再把公开的 Client ID 填入应用配置。Client Secret 只放中继服务端，不进入应用。",
+                                "需要在 GitHub 注册 OAuth App 并开启 Device Flow，再把公开的 Client ID 填入应用配置（GitHubOAuth.CLIENT_ID）。Device Flow 不需要 Client Secret，也不依赖自建中继。",
                                 color = p.muted,
                                 fontSize = 11.sp,
                                 lineHeight = 17.sp,
@@ -145,7 +174,7 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                         else -> {
                             Text("使用 GitHub 账号登录", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "点击后通过 Custom Tabs（不可用时回退系统浏览器）打开 GitHub 官方授权页；浏览器里已登录的 GitHub 会话、通行密钥或 2FA 都可直接使用。确认后自动回到 MirrorHub，不需要输入或复制验证码，客户端也不接触密码。",
+                                "点击后向 GitHub 申请一次性验证码并打开官方验证页（Custom Tabs，不可用时回退系统浏览器）；可直接复用浏览器里已登录的 GitHub 会话、通行密钥或 2FA。确认授权后回到 MirrorHub 自动完成登录，客户端不接触密码，也不需要 Client Secret。",
                                 color = p.muted,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
@@ -170,8 +199,8 @@ internal fun GithubLoginScreen(state: UiState, vm: MainViewModel, snackbar: Snac
                     Text("授权范围与隐私", color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "• 请求 public_repo + offline_access：public_repo 用于星标公开仓库（GitHub 没有更细的星标权限，授权页可能显示为公开仓库完整权限）；offline_access 让 GitHub 签发可续期的 refresh token，避免 8 小时后突然掉登录。应用只调用星标/取消星标、读取用户资料和公开仓库数据，不修改仓库内容，不请求私有仓库权限。\n" +
-                            "• 授权页由 Custom Tabs 或系统浏览器直连 github.com；授权完成后 GitHub 通过 ${GitHubOAuth.CALLBACK_URI} 把一次性授权码交给应用。应用带 PKCE verifier 把授权码发给中性中继 ${GitHubOAuth.EXCHANGE_URL} 换取 token，Client Secret 只保存在中继服务端；中继不写请求日志、不保存 token。\n" +
-                            "• 登录凭据（access / refresh token）由 Android Keystore 加密保存；access token 到期前自动续期，接口返回 401 时只强制续期并重试一次；带 token 的 GitHub API 请求只直连 api.github.com，不经过加速节点。\n" +
+                            "• 登录走 GitHub Device Flow：应用直连 github.com 申请一次性设备码与验证码，验证页由 Custom Tabs 或系统浏览器打开；授权与 token 续期只连接 GitHub 官方接口，不经过任何自建中继或加速节点。应用内不保存 Client Secret。\n" +
+                            "• 登录凭据（access / refresh token）由 Android Keystore 加密保存；access token 到期前自动续期，接口返回 401 时只强制续期并重试一次；带 token 的 GitHub API 请求只直连 api.github.com，不经过加速节点。设备码只保存在内存，关闭登录页或退出后丢弃。\n" +
                             "• 退出登录会清除本机凭据与星标缓存；不登录也能正常浏览和下载公开仓库。",
                         color = p.muted,
                         fontSize = 11.sp,

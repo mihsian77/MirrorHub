@@ -1,13 +1,18 @@
 package com.mirrorhub.android
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -16,35 +21,37 @@ internal const val KEY_GITHUB_LOGIN = "github_login"
 internal const val KEY_GITHUB_AUTH = "github_auth"
 private const val TOKEN_REFRESH_WINDOW_MS = 5 * 60 * 1000L
 
-/** 打开原生 GitHub 登录页（标准 OAuth 网页授权）。 */
+/** 打开原生 GitHub 登录页（Device Flow）。 */
 fun MainViewModel.openLogin() {
     _state.update { it.copy(loginOpen = true, loginError = null) }
 }
 
-/** 关闭登录页并清除未完成的授权请求。 */
+/** 关闭登录页并停止未完成的设备码轮询。 */
 fun MainViewModel.closeLogin() {
     loginJob?.cancel()
     loginJob = null
-    TokenStore.clearPendingOAuth(getApplication<Application>())
+    pendingDeviceCode = null
     _state.update {
         it.copy(
             loginOpen = false,
             loginBusy = false,
             loginWaiting = false,
             loginAuthUrl = null,
+            loginCode = null,
             loginExpiresAt = 0L,
             loginError = null,
         )
     }
 }
 
-/** 重新打开已经生成的 GitHub 授权页；请求过期或不存在时重新发起。 */
+/** 重新打开 GitHub 验证页；验证码过期或不存在时重新申请。 */
 fun MainViewModel.openGithubAuthPage() {
     val url = _state.value.loginAuthUrl
     val expiresAt = _state.value.loginExpiresAt
-    if (!url.isNullOrBlank() && url.startsWith("${GitHubOAuth.AUTHORIZE_URL}?") &&
+    if (_state.value.loginWaiting && url == GitHubOAuth.VERIFY_URL &&
         expiresAt > System.currentTimeMillis()
     ) {
+        _state.value.loginCode?.let { copyGithubCode(it) }
         openGithubAuthTab(url)
     } else {
         startGithubLogin()
@@ -55,12 +62,13 @@ fun MainViewModel.openGithubAuthPage() {
 fun MainViewModel.openGithubAuthInChooser() {
     val url = _state.value.loginAuthUrl
     val expiresAt = _state.value.loginExpiresAt
-    if (url.isNullOrBlank() || !url.startsWith("${GitHubOAuth.AUTHORIZE_URL}?") ||
+    if (!_state.value.loginWaiting || url != GitHubOAuth.VERIFY_URL ||
         expiresAt <= System.currentTimeMillis()
     ) {
         startGithubLogin()
         return
     }
+    _state.value.loginCode?.let { copyGithubCode(it) }
     try {
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -73,7 +81,7 @@ fun MainViewModel.openGithubAuthInChooser() {
 }
 
 /**
- * 优先用 Custom Tabs 打开 GitHub 授权页（更贴近应用内登录、可复用默认浏览器登录态）；
+ * 优先用 Custom Tabs 打开 GitHub 验证页（可复用默认浏览器登录态）；
  * 设备没有可用 Custom Tabs 时回退到普通系统浏览器 Intent。
  */
 private fun MainViewModel.openGithubAuthTab(url: String) {
@@ -90,118 +98,118 @@ private fun MainViewModel.openGithubAuthTab(url: String) {
     }
 }
 
+private fun MainViewModel.copyGithubCode(code: String) {
+    runCatching {
+        val cm = getApplication<Application>()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("GitHub 验证码", code))
+    }
+}
+
 /**
- * 发起标准 GitHub OAuth 网页授权：生成 state 与 PKCE，打开浏览器授权页，
- * 授权完成后 GitHub 通过自定义回调回到 MainActivity，再由中继换取 token。
+ * 发起 GitHub Device Flow：向 github.com 申请设备码，把用户验证码复制到剪贴板并打开官方验证页，
+ * 同时在后台轮询换取 token；全程不需要 Client Secret，也不依赖自建中继。
  */
 fun MainViewModel.startGithubLogin() {
     if (_state.value.loginBusy) return
-    val clientId = GitHubOAuth.CLIENT_ID.trim()
-    if (clientId.isEmpty()) {
+    if (!GitHubOAuth.isConfigured()) {
         _state.update {
             it.copy(
                 loginOpen = true,
                 loginBusy = false,
                 loginWaiting = false,
                 loginAuthUrl = null,
+                loginCode = null,
+                loginExpiresAt = 0L,
                 loginError = "当前构建尚未配置 GitHub OAuth Client ID，无法发起 GitHub 登录。",
             )
         }
         return
     }
-    val state = GitHubOAuth.generateState()
-    val verifier = GitHubOAuth.generateCodeVerifier()
-    val pending = GitHubOAuth.PendingLogin(
-        state = state,
-        verifier = verifier,
-        createdAt = System.currentTimeMillis(),
-    )
-    val app = getApplication<Application>()
-    if (!TokenStore.savePendingOAuth(app, pending)) {
-        _state.update {
-            it.copy(
-                loginOpen = true,
-                loginBusy = false,
-                loginWaiting = false,
-                loginAuthUrl = null,
-                loginError = "系统密钥库不可用，无法保存本次登录请求。",
-            )
-        }
-        return
-    }
-    val url = GitHubOAuth.authorizeUrl(
-        clientId = clientId,
-        state = state,
-        codeChallenge = GitHubOAuth.codeChallenge(verifier),
-    )
     loginJob?.cancel()
     loginJob = null
+    pendingDeviceCode = null
     _state.update {
         it.copy(
             loginOpen = true,
-            loginBusy = false,
-            loginWaiting = true,
-            loginAuthUrl = url,
-            loginExpiresAt = pending.createdAt + GitHubOAuth.STATE_TTL_MS,
+            loginBusy = true,
+            loginWaiting = false,
+            loginAuthUrl = null,
+            loginCode = null,
+            loginExpiresAt = 0L,
             loginError = null,
         )
     }
-    openGithubAuthTab(url)
+    loginJob = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) { GitHubApi.requestDeviceCode() }
+        when (result) {
+            is GitHubOAuth.DeviceCodeResult.Failure -> stopGithubLogin(result.message)
+            is GitHubOAuth.DeviceCodeResult.Success -> {
+                val device = result.code
+                pendingDeviceCode = device.deviceCode
+                val expiresAt = System.currentTimeMillis() + device.expiresInSeconds * 1000L
+                _state.update { s ->
+                    if (!s.loginOpen) s else s.copy(
+                        loginBusy = false,
+                        loginWaiting = true,
+                        loginAuthUrl = device.verificationUri,
+                        loginCode = device.userCode,
+                        loginExpiresAt = expiresAt,
+                        loginError = null,
+                    )
+                }
+                if (!_state.value.loginOpen) {
+                    pendingDeviceCode = null
+                    return@launch
+                }
+                copyGithubCode(device.userCode)
+                openGithubAuthTab(device.verificationUri)
+                pollDeviceToken(device)
+            }
+        }
+    }
 }
 
-/** 处理 GitHub 自定义 scheme 回调；校验 state 后用一次性 code + PKCE verifier 换取 token。 */
-fun MainViewModel.handleGithubCallback(uri: String?) {
-    if (!GitHubOAuth.isCallbackUri(uri)) return
-    // 页面重建或浏览器重复投递回调时不要打断正在兑换的授权码。
-    if (_state.value.loginBusy || loginJob?.isActive == true) return
-    val app = getApplication<Application>()
-    val pending = TokenStore.readPendingOAuth(app)
-    val parsed = GitHubOAuth.parseCallback(uri)
-    when (parsed) {
-        is GitHubOAuth.CallbackResult.Error -> {
-            if (pending == null && !_state.value.loginOpen) return
-            failGithubLogin(parsed.message)
+private suspend fun MainViewModel.pollDeviceToken(device: GitHubOAuth.DeviceCode) {
+    var intervalMs = device.intervalSeconds * 1000L
+    val deadline = System.currentTimeMillis() + device.expiresInSeconds * 1000L
+    var lastTransientError: String? = null
+    while (currentCoroutineContext().isActive) {
+        val remaining = deadline - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            stopGithubLogin("GitHub 授权已过期，请重新获取验证码")
+            return
         }
-        is GitHubOAuth.CallbackResult.Code -> {
-            if (pending == null) {
-                if (_state.value.loginOpen) failGithubLogin("登录请求不存在或已完成，请重新登录")
+        delay(minOf(intervalMs, remaining).coerceAtLeast(1_000L))
+        if (System.currentTimeMillis() >= deadline) {
+            stopGithubLogin("GitHub 授权已过期，请重新获取验证码")
+            return
+        }
+        val result = withContext(Dispatchers.IO) { GitHubApi.pollDeviceToken(device.deviceCode) }
+        when (result) {
+            is GitHubOAuth.DeviceTokenResult.Success -> {
+                if (pendingDeviceCode != device.deviceCode || !_state.value.loginOpen) return
+                pendingDeviceCode = null
+                completeGithubLogin(result.credentials)
                 return
             }
-            val now = System.currentTimeMillis()
-            if (now - pending.createdAt > GitHubOAuth.STATE_TTL_MS || pending.createdAt > now + 60_000L) {
-                failGithubLogin("登录授权已过期，请重新登录")
-                return
-            }
-            if (!GitHubOAuth.stateMatches(pending.state, parsed.state)) {
-                failGithubLogin("登录校验失败，请重新登录")
-                return
-            }
-            TokenStore.clearPendingOAuth(app)
-            loginJob?.cancel()
-            _state.update {
-                it.copy(
-                    loginOpen = true,
-                    loginBusy = true,
-                    loginWaiting = false,
-                    loginAuthUrl = null,
-                    loginExpiresAt = 0L,
-                    loginError = null,
-                )
-            }
-            loginJob = viewModelScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    GitHubApi.exchangeOAuthCode(parsed.code, pending.verifier)
+            is GitHubOAuth.DeviceTokenResult.Pending -> {
+                if (result.slowDown) intervalMs = (intervalMs + 5_000L).coerceAtMost(60_000L)
+                if (lastTransientError != null) {
+                    lastTransientError = null
+                    _state.update { s -> if (!s.loginWaiting) s else s.copy(loginError = null) }
                 }
-                when (result) {
-                    is GitHubOAuth.TokenResult.Success -> completeGithubLogin(result.credentials)
-                    is GitHubOAuth.TokenResult.Failure -> {
-                        _state.update { s ->
-                            if (!s.loginOpen) s else s.copy(
-                                loginBusy = false,
-                                loginWaiting = false,
-                                loginError = result.message,
-                            )
-                        }
+            }
+            is GitHubOAuth.DeviceTokenResult.Failure -> {
+                if (result.permanent) {
+                    stopGithubLogin(result.message)
+                    return
+                }
+                intervalMs = (intervalMs + 2_000L).coerceAtMost(60_000L)
+                if (lastTransientError != result.message) {
+                    lastTransientError = result.message
+                    _state.update { s ->
+                        if (!s.loginWaiting) s else s.copy(loginError = "${result.message}，正在重试…")
                     }
                 }
             }
@@ -209,16 +217,14 @@ fun MainViewModel.handleGithubCallback(uri: String?) {
     }
 }
 
-private fun MainViewModel.failGithubLogin(message: String) {
-    TokenStore.clearPendingOAuth(getApplication<Application>())
-    loginJob?.cancel()
-    loginJob = null
-    _state.update {
-        it.copy(
-            loginOpen = true,
+private fun MainViewModel.stopGithubLogin(message: String) {
+    pendingDeviceCode = null
+    _state.update { s ->
+        if (!s.loginOpen) s else s.copy(
             loginBusy = false,
             loginWaiting = false,
             loginAuthUrl = null,
+            loginCode = null,
             loginExpiresAt = 0L,
             loginError = message,
         )
@@ -254,7 +260,6 @@ private suspend fun MainViewModel.completeGithubLogin(credentials: GitHubOAuth.T
         }
         return
     }
-    TokenStore.clearPendingOAuth(app)
     // 先落地登录态，后续 /user 校验失败或被用户取消也不会留下“已保存 token 但界面未登录”的半状态。
     prefs().edit()
         .putString(KEY_GITHUB_AUTH, "oauth")
@@ -271,6 +276,7 @@ private suspend fun MainViewModel.completeGithubLogin(credentials: GitHubOAuth.T
             loginBusy = false,
             loginWaiting = false,
             loginAuthUrl = null,
+            loginCode = null,
             loginExpiresAt = 0L,
             loginError = null,
             starred = emptyList(),
@@ -408,6 +414,7 @@ internal fun MainViewModel.clearExpiredGithubSession(message: String) {
             loginBusy = false,
             loginWaiting = false,
             loginAuthUrl = null,
+            loginCode = null,
             loginExpiresAt = 0L,
             loginError = if (it.loginOpen) message else null,
             starred = emptyList(),
