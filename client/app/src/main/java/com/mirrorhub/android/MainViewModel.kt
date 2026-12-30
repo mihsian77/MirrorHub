@@ -581,6 +581,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     "仓库搜索失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
                 repos == null && users == null ->
                     "没搜到结果：接口请求失败或触发限流；可在「收藏」页填 GitHub token 提高额度"
+                repos == null ->
+                    "仓库搜索失败或触发限流；用户/组织结果已保留"
+                users == null && !repoOnly ->
+                    "用户/组织搜索失败或触发限流；仓库结果已保留"
                 else -> null
             }
             _state.update { s ->

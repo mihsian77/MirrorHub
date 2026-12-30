@@ -114,8 +114,8 @@ internal fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel
             }
             author.repos.isEmpty() -> item {
                 LedgerEmpty(
-                    "这个用户或组织没有公开仓库",
-                    "接口是通的，只是 ${author.name} 名下没有公开仓库或全部是私有仓库",
+                    "当前没有可展示的公开仓库",
+                    "接口是通的；可能 ${author.name} 名下没有公开仓库，或仓库不在 MirrorHub 当前开放范围内",
                 )
             }
             else -> {
@@ -123,8 +123,8 @@ internal fun AuthorContent(author: AuthorView, state: UiState, vm: MainViewModel
                     Spacer(Modifier.height(8.dp))
                     Text(
                         buildString {
-                            append("共 ${author.repos.size} 个仓库，按最近提交排序")
-                            if (author.truncated) append("；只显示前 ${author.repos.size} 个")
+                            append("已加载 ${author.repos.size} 个开放仓库，按最近提交排序")
+                            if (author.truncated) append("；还有更多可加载")
                         },
                         color = p.muted,
                         fontSize = 10.sp,

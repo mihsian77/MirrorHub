@@ -766,6 +766,7 @@ object GitHubApi {
     /**
      * 搜索接口同样按策略过滤；空页且还有后续页时继续翻，直到拿到可见结果或没有下一页。
      * 返回的 page 是实际取到的页号，调用方下一次加载更多从 page + 1 开始。
+     * 任意一页请求失败都返回 null，不能把失败伪装成成功空结果。
      */
     fun <T> scanAllowedPages(
         startPage: Int,
@@ -776,7 +777,7 @@ object GitHubApi {
         var page = startPage.coerceAtLeast(1)
         var last: Paged<T>? = null
         repeat(maxPages.coerceAtLeast(1)) {
-            val loaded = load(page) ?: return last ?: return null
+            val loaded = load(page) ?: return null
             val kept = loaded.items.filter(allowed)
             val result = loaded.copy(items = kept, page = page)
             if (kept.isNotEmpty() || !loaded.truncated) return result

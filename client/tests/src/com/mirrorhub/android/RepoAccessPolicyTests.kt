@@ -134,6 +134,23 @@ internal fun runRepoAccessPolicyTests() {
         allowed = { RepoAccessPolicy.isAllowedFullName(it.fullName) },
     )
     eq("policy.search.scan.exhausted", false, exhausted?.truncated)
+    val failedAfterFilter = GitHubApi.scanAllowedPages(
+        1,
+        maxPages = 5,
+        load = { p ->
+            if (p == 1) GitHubApi.Paged(listOf(blockedRepo), true, page = 1)
+            else null
+        },
+        allowed = { RepoAccessPolicy.isAllowedFullName(it.fullName) },
+    )
+    eq("policy.search.scan.failed.after.filter", null, failedAfterFilter)
+    val firstPageFailed = GitHubApi.scanAllowedPages<GitHubApi.RepoItem>(
+        1,
+        maxPages = 5,
+        load = { null },
+        allowed = { RepoAccessPolicy.isAllowedFullName(it.fullName) },
+    )
+    eq("policy.search.scan.failed.first", null, firstPageFailed)
 
     val authorBatch = GitHubApi.collectAllowedPageBatch(
         1,
