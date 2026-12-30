@@ -72,6 +72,10 @@ jobs:
         working-directory: client
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
+      - name: 跑 Android 入口单测
+        working-directory: client
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: mirrorhub-debug-apk
