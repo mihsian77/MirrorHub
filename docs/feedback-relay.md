@@ -121,7 +121,7 @@ node services/feedback-relay/test-netlify.mjs
 
 `HEALTH_CHECK_TOKEN` 需要同时配置在 Netlify 生产环境和 GitHub Actions Secret 中；缺失或与 Netlify 不一致时巡检会失败。失败时工作流标红并按 `FEISHU_WEBHOOK` 推送告警。告警后的处理顺序：
 
-1. 先确认 `https://mirrorhub-feedback.netlify.app/v1/feedback` 的 GET 状态和站点控制台是否有函数部署失败、访问保护或额度问题；
+1. 先确认中继域名的 `/v1/feedback` GET 状态和站点控制台是否有函数部署失败、访问保护或额度问题；
 2. 检查 Netlify Production 环境变量 `GITHUB_TOKEN`、`GITHUB_REPO`、`FEEDBACK_PROJECTS`、各项目 token 变量与 `HEALTH_CHECK_TOKEN` 是否存在，GitHub fine-grained token 是否过期或权限仍为 `Issues: Read and write`；
 3. 重新部署 Functions 后重跑 `Service Health` 工作流，确认入口、配置签名和写路径巡检恢复；
 4. 若中继短时不可用，客户端会保留表单并允许复制内容或系统分享；不要通过把 Workers 加入 `relay_urls` 充当应急第二中继，除非已实现跨中继去重并验证国内可达性。

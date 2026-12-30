@@ -90,11 +90,11 @@ def main():
 
     output = {
         "source": "MirrorHub",
-        "source_url": "https://mirrorhub-feedback.netlify.app",
+        "source_url": "https://mihsian77.github.io/MirrorHub/",
         "license": "MIT",
         "attribution_required": True,
         "attribution_text": "节点由 MirrorHub 提供",
-        "attribution_url": "https://mirrorhub-feedback.netlify.app",
+        "attribution_url": "https://mihsian77.github.io/MirrorHub/",
         "usage_policy": "欢迎接入使用，但请在产品 UI 中保留来源声明。二次分发需遵守 MIT 协议并保留版权声明。",
         "updated_at": status.get("checked_at", "未知"),
         "verified_policy": "列表内节点均通过内容校验（拉取真实 GitHub 文件并比对返回内容），仅凭 HTTP 200 的站点不会被收录。具备分段校验结论的节点中，返回伪 Content-Range 或总长不符的不会进入列表；未取得结论的节点保留兼容。",

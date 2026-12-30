@@ -87,11 +87,11 @@ def build_payload(mirrors, status, max_nodes=MAX_BOOTSTRAP_NODES):
     return {
         "schema_version": SCHEMA_VERSION,
         "source": "MirrorHub",
-        "source_url": "https://mirrorhub-feedback.netlify.app",
+        "source_url": "https://mihsian77.github.io/MirrorHub/",
         "license": "MIT",
         "attribution_required": True,
         "attribution_text": "节点由 MirrorHub 提供",
-        "attribution_url": "https://mirrorhub-feedback.netlify.app",
+        "attribution_url": "https://mihsian77.github.io/MirrorHub/",
         "updated_at": (status or {}).get("checked_at", "未知"),
         "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；"
                    "全部失败时回退到安装包内置的数据快照。",
