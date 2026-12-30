@@ -30,7 +30,7 @@ MirrorHub 的 Android 客户端用于浏览 GitHub 开源项目、原生查看 R
 - **仓库与 README**：原生 Compose 渲染标题、列表、表格、代码块、引用、折叠块、相对图片与 SVG，不加载 WebView，也不执行脚本；简介、README 与 Release 说明按需在线翻译。
 - **APK 与更新**：本地读取 APK 包名、版本、SDK、权限、ABI 与签名证书 SHA-256；登记已安装应用，检查关联仓库的正式 Release，校验包名、versionCode 递增与签名连续性后交给系统安装器。
 - **下载与文件**：支持 GitHub 链接、公开 HTTP(S) 直链、多节点加速与 Range 分片、暂停续传、失败重试、下载队列持久化、仅 Wi-Fi 下载、SHA-256 校验和系统分享入口。
-- **GitHub 登录**：使用 GitHub Device Flow（一次性验证码 + 官方验证页），不需要 Client Secret 或自建回调中继；access/refresh token 由 Android Keystore 加密保存，可同步与操作公开星标。
+- **GitHub 登录**：已接入 GitHub Device Flow（一次性验证码 + 官方验证页），不需要 Client Secret 或自建回调中继；当前真机授权停在 GitHub sudo 二次认证，令牌交换、登录状态与星标写入尚未通过端到端验证，登录暂不视为可用功能。收藏页保留「GitHub token（高级 / 手动）」入口。
 - **隐私**：不建账号、不做统计；带 Token 的 API 请求只直连 `api.github.com`，直链只连源站；诊断摘要仅在本机生成并脱敏。详见 [client/README.md](client/README.md)。
 
 ## 下载与构建

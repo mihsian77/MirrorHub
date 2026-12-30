@@ -31,10 +31,10 @@ MirrorHub 是一个面向 Android 的轻量开源应用商店与 GitHub 加速�
 
 ### GitHub 登录与星标
 
-- 原生登录使用 GitHub Device Flow：应用向 `github.com` 申请一次性验证码，通过 Custom Tabs（不可用时回退系统浏览器）打开官方验证页，授权后在后台轮询换取 token；不需要 Client Secret，也不依赖自建回调中继。
-- access / refresh token 与手动 Token 都由 Android Keystore 加密保存，续期直连 GitHub 官方接口。
-- 登录后可同步和操作公开星标；收藏页保留「GitHub token（高级 / 手动）」入口，可在设置页校验。
-- Device Flow 已完成代码与接口验证；真机授权、续期、401 强制续期与星标写入仍待真机验收。
+- 原生登录已接入 GitHub Device Flow：应用向 `github.com` 申请一次性验证码，通过 Custom Tabs（不可用时回退系统浏览器）打开官方验证页，授权后由客户端轮询换取 token；不需要 Client Secret，也不依赖自建回调中继。
+- access / refresh token 与手动 Token 设计为经 Android Keystore 加密保存，续期直连 GitHub 官方接口；该链路尚未通过端到端验证。
+- 收藏页保留「GitHub token（高级 / 手动）」入口，可在设置页校验；登录后同步与操作公开星标尚未完成真机验收。
+- 真机状态：设备码获取、打开官方验证页、到达授权页已验证；点击授权后停在 GitHub sudo 二次认证，令牌交换、登录状态建立、Keystore 存取、refresh 续期、401 强制续期与星标写入仍未验证，登录暂不视为可用功能。
 
 ### 隐私与数据
 
