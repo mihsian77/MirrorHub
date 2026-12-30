@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MirrorHub · GitHub 加速节点</title>
-<meta name="description" content="MirrorHub 是 GitHub 加速节点池：自动发现、校验内容并测速节点，输出可直接接入的 mirrors.json 与 active-nodes.json，并提供网页版加速链接生成。">
+<title>MirrorHub — 在 Android 上浏览和下载 GitHub 开源应用</title>
+<meta name="description" content="MirrorHub 是面向 Android 的开源应用商店：搜索 GitHub 公开项目、看 README 与 Release、测速节点、下载 APK 并核对安装包信息；同时提供经巡检校验的 GitHub 加速节点池。">
 <meta property="og:type" content="website">
-<meta property="og:title" content="MirrorHub · GitHub 加速节点">
-<meta property="og:description" content="GitHub 加速节点池：自动发现、校验内容并测速节点，输出可直接接入的 JSON。">
+<meta property="og:title" content="MirrorHub — Android 上的开源应用商店">
+<meta property="og:description" content="搜索 GitHub 公开项目、看 README 和 Release、测节点、下 APK，再核对安装包信息。">
 <meta property="og:url" content="https://mihsian77.github.io/MirrorHub/">
-<meta property="og:image" content="https://mihsian77.github.io/MirrorHub/assets/icon/social-preview.png">
+<meta property="og:image" content="https://mihsian77.github.io/MirrorHub/assets/site/og-cover.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon/icon-64.png">
 <style>
@@ -185,6 +185,93 @@
   .warn-box{background:var(--warn-box-bg);border:1px solid var(--warn-box-line);
     border-radius:10px;padding:11px 14px;color:var(--warn-soft);font-size:12px;line-height:1.7;margin-top:12px}
 
+
+  /* ===== 产品首页与网页下载 ===== */
+  .product-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:32px;align-items:center;padding:34px 0 30px}
+  .kicker{display:inline-flex;align-items:center;gap:8px;margin:0;padding:5px 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);color:var(--accent-2);font:600 11px/1.2 var(--mono);letter-spacing:.12em}
+  .kicker i{width:7px;height:7px;border-radius:50%;background:var(--accent-2);flex:none}
+  .product-hero h1{margin:16px 0 0;font-size:clamp(31px,4.3vw,48px);line-height:1.16;letter-spacing:-.025em}
+  .product-hero h1 .hl{color:var(--accent-2)}
+  .product-lead{margin:16px 0 0;color:var(--dim);font-size:15px;line-height:1.8;max-width:560px}
+  .product-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+  .btn-lg{min-height:44px;padding:11px 18px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+  .btn-lg:hover{text-decoration:none}
+  .btn-ghost{background:var(--panel);border-color:var(--line);color:var(--txt)}
+  .btn-ghost:hover{border-color:var(--line-strong)}
+  .btn[aria-disabled="true"]{opacity:.55;pointer-events:none}
+  .btn.is-busy{opacity:.85;pointer-events:none}
+  .hero-release{display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;background:var(--panel);font:12px/1.5 var(--mono);color:var(--dim);max-width:100%}
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 4px rgba(56,217,169,.12);flex:none}
+  .hero-facts{display:flex;flex-wrap:wrap;gap:8px 20px;list-style:none;margin:18px 0 0;padding:14px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+  .hero-facts b{color:var(--txt);margin-right:4px}
+  .hero-stage{position:relative;min-height:530px;display:flex;align-items:center;justify-content:center}
+  .phone{position:absolute;background:#10141a;border:1px solid var(--line-strong);border-radius:24px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+  .phone img{display:block;width:100%;height:auto;border-radius:18px}
+  .phone-main{position:relative;z-index:2;width:246px}
+  .phone-left{left:0;top:34px;width:190px;transform:rotate(-5deg);opacity:.92}
+  .phone-right{right:0;bottom:26px;width:190px;transform:rotate(5deg);opacity:.92;z-index:3}
+  .stage-tag{position:absolute;left:50%;bottom:0;transform:translateX(-50%);z-index:5;padding:7px 10px;background:var(--panel);border:1px solid var(--line-strong);border-radius:8px;font:11px/1.4 var(--mono);color:var(--dim);white-space:nowrap}
+  .stage-tag b{color:var(--txt)}
+
+  .download-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:20px;align-items:start}
+  .download-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .dl-top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+  .dl-badge{font:700 10px/1.2 var(--mono);letter-spacing:.12em;color:var(--dim)}
+  .dl-state{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel-2);font:700 10px/1.2 var(--mono);color:var(--accent-2)}
+  .dl-state:empty{display:none}
+  .dl-version{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+  .dl-meta{margin:8px 0 16px;font:12px/1.7 var(--mono);color:var(--dim);white-space:pre-line;overflow-wrap:anywhere}
+  .btn-large{width:100%;min-height:50px;font-size:15px;border-radius:10px}
+  .dl-note{margin:12px 0 0;min-height:21px;font-size:12px;line-height:1.65;color:var(--dim)}
+  .dl-digest{margin-top:14px;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:8px;background:var(--panel-2);font:11px/1.6 var(--mono);color:var(--txt-soft)}
+  .dl-digest b{display:block;margin-bottom:3px;font:700 10px/1.3 var(--mono);letter-spacing:.08em;color:var(--dim)}
+  .dl-digest code{display:block;word-break:break-all;color:var(--txt-code)}
+  .dl-error{margin-top:14px;padding:10px 12px;border:1px solid rgba(255,107,107,.45);border-radius:8px;background:rgba(255,107,107,.08);color:var(--bad);font-size:12px;line-height:1.6}
+  .dl-error button{display:block;margin-top:8px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:600 12px/1.2 var(--sans);padding:6px 10px;cursor:pointer}
+  .dl-error-link{display:inline-block;margin-top:8px;color:var(--txt);font-size:12px;text-decoration:underline}
+  .download-aside{padding-top:4px}
+  .aside-title{font-size:15px;margin-bottom:10px}
+  .checklist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .checklist li{padding:11px 0;border-bottom:1px solid var(--line-soft);font-size:12.5px;line-height:1.7;color:var(--dim)}
+  .checklist b{color:var(--txt)}
+  .download-notice{margin-top:14px;padding:11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:12px;line-height:1.7;color:var(--dim)}
+
+  .shots-section{padding:8px 0 4px}
+  .shots-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+  .shot-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:12px}
+  .shot-phone{background:#0a0d12;border:1px solid var(--line);border-radius:18px;padding:4px;overflow:hidden}
+  .shot-phone img{display:block;width:100%;height:auto;border-radius:14px}
+  .shot-card figcaption{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;color:var(--dim);font-size:12px;line-height:1.65}
+  .shot-card figcaption b{font:700 11px/1.4 var(--mono);color:var(--accent-2);letter-spacing:.06em}
+  .tool-divider{display:flex;align-items:center;gap:12px;margin:38px 0 18px;color:var(--dim);font:11px/1.2 var(--mono);letter-spacing:.08em}
+  .tool-divider::before,.tool-divider::after{content:"";height:1px;background:var(--line);flex:1}
+  .faq-list{border-top:1px solid var(--line)}
+  details{border-bottom:1px solid var(--line-soft)}
+  summary{position:relative;list-style:none;cursor:pointer;padding:15px 36px 15px 0;font-size:13.5px;font-weight:600;line-height:1.5}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";position:absolute;right:0;top:11px;width:24px;height:24px;border:1px solid var(--line);border-radius:7px;display:grid;place-items:center;font:500 17px/1 var(--mono);color:var(--dim);background:var(--panel)}
+  details[open] summary::after{content:"−";color:var(--accent-2);border-color:var(--line-strong)}
+  .faq-body{padding:0 0 16px;color:var(--dim);font-size:12.5px;line-height:1.8;max-width:820px}
+  .faq-body p{margin:0}
+  @media (max-width:900px){
+    .product-hero{grid-template-columns:1fr;gap:16px;padding-top:24px}
+    .product-copy{max-width:700px}
+    .hero-stage{min-height:500px;max-width:560px;width:100%;margin:0 auto}
+    .download-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:760px){
+    .product-hero h1{font-size:30px}
+    .product-lead{font-size:14px}
+    .hero-stage{min-height:450px;max-width:480px}
+    .phone-main{width:210px}
+    .phone-left,.phone-right{width:156px}
+    .phone-left{left:0;top:28px}
+    .phone-right{right:0;bottom:26px}
+    .shots-grid{display:flex;overflow-x:auto;gap:12px;margin:0 -14px;padding:0 14px 8px;scroll-snap-type:x mandatory}
+    .shot-card{min-width:min(72vw,270px);scroll-snap-align:center}
+    .download-card{padding:16px}
+  }
+
   @media (max-width:760px){
     .stats{grid-template-columns:repeat(2,1fr)}
     .head-meta{display:none}
@@ -207,7 +294,7 @@
     <div class="brand">
       <img class="logo" src="assets/icon/icon-64.png" alt="">
       <b>MirrorHub</b>
-      <span class="sub">GitHub 加速节点池 · 内容校验过的才收录</span>
+      <span class="sub">Android 开源应用商店 · GitHub 加速节点池</span>
     </div>
     <div class="head-meta">
       <span><span class="dot"></span>数据更新 <span id="updatedAt">—</span></span>
@@ -218,20 +305,67 @@
 
 <main class="wrap">
 
-  <section class="hero">
-    <img class="hero-icon" src="assets/icon/icon-128.png" alt="MirrorHub">
-    <div class="hero-txt">
-      <h1>MirrorHub</h1>
-      <p>GitHub 加速节点池：巡检脚本自动发现、校验内容、测速，输出可以直接接入的 JSON。</p>
-      <div class="hero-links">
-        <a href="mirrors.json">mirrors.json</a>
-        <a href="active-nodes.json">active-nodes.json</a>
-        <a href="docs/node-format.md">节点字段说明</a>
-        <a href="https://github.com/mihsian77/MirrorHub">仓库</a>
+  <section class="product-hero">
+    <div class="product-copy">
+      <p class="kicker"><i></i> ANDROID · 开源应用商店</p>
+      <h1>GitHub 上的开源应用，<br>在<span class="hl">手机里</span>走完整条路。</h1>
+      <p class="product-lead">搜索公开项目、看 README 和 Release、测速节点、下载 APK，再到安装包信息——MirrorHub 把一个 Android 应用商店该有的链路放进同一个 App。</p>
+      <div class="product-actions">
+        <a class="btn btn-primary btn-lg" href="#download">下载最新版 ↓</a>
+        <a class="btn btn-ghost btn-lg" href="#tools">节点工具</a>
       </div>
+      <div class="hero-release" aria-live="polite"><span class="pulse" aria-hidden="true"></span><span id="heroReleaseText">正在读取最新发布…</span></div>
+      <ul class="hero-facts" aria-label="产品要点">
+        <li><b>免登录</b>浏览公开项目</li>
+        <li><b>本机读取</b>安装包信息</li>
+        <li><b>自动测速</b>切换下载节点</li>
+      </ul>
+    </div>
+    <div class="hero-stage" aria-label="MirrorHub 真机界面预览">
+      <div class="phone phone-left"><img src="assets/site/shot-home.webp" alt="MirrorHub 首页：搜索公开项目和节点状态" width="720" height="1545"></div>
+      <div class="phone phone-main"><img src="assets/site/shot-search.webp" alt="MirrorHub 搜索 GitHub 公开项目的结果页" width="720" height="1545"></div>
+      <div class="phone phone-right"><img src="assets/site/shot-apk.webp" alt="MirrorHub 安装包信息弹窗：版本、SDK、权限与签名" width="720" height="1545"></div>
+      <div class="stage-tag"><b>真机画面</b> · Android 14 · 原始界面</div>
     </div>
   </section>
 
+  <section id="download">
+    <h2>下载最新发布包</h2>
+    <p class="hint">页面直接从 GitHub Release 读取最新构建；点击下载时，浏览器会并发探测支持跨域读取的 Release 镜像节点，各读取前 128 KB 校验状态和 APK 文件头，选择响应最快的一条。探测失败会回退到快照排序或 GitHub 官方地址。测速只反映当前浏览器到节点的表现，不保证下载全程同速。</p>
+    <div class="download-grid">
+      <div class="download-card">
+        <div class="dl-top"><span class="dl-badge">ANDROID · APK</span><span class="dl-state" id="releaseState">读取中</span></div>
+        <div class="dl-version" id="releaseTitle">MirrorHub 最新版</div>
+        <div class="dl-meta" id="releaseMeta">正在获取版本信息…</div>
+        <a class="btn btn-primary btn-large" id="downloadBtn" href="#download" aria-disabled="true">下载最新版</a>
+        <p class="dl-note" id="downloadNote" aria-live="polite">正在确认最新版本，请稍等。</p>
+        <div class="dl-digest" id="releaseDigest" hidden><b>SHA-256 · 来自发布记录</b><code id="releaseDigestValue"></code></div>
+        <div class="dl-error" id="releaseError" hidden><span id="releaseErrorText">最新版本信息暂时读取失败。</span><button type="button" id="retryRelease">重新读取</button><a class="dl-error-link" href="https://github.com/mihsian77/MirrorHub/releases" target="_blank" rel="noopener noreferrer">去 GitHub Releases 手动下载</a></div>
+      </div>
+      <aside class="download-aside">
+        <h2 class="aside-title">下载前知道</h2>
+        <ul class="checklist">
+          <li><b>系统要求</b>：Android 8.0 及以上（API 26+），目标 API 34。</li>
+          <li><b>安装方式</b>：下载完成后交给系统安装器确认；覆盖安装会保留应用数据。</li>
+          <li><b>完整性</b>：发布记录带 SHA-256 摘要时会在下方展示；没有摘要就不显示校验值。</li>
+          <li><b>测速边界</b>：网页在浏览器端做小样本探测，不代表宽带测速，也不保证下载全程同速。</li>
+        </ul>
+        <div class="download-notice" id="prereleaseNotice">正在确认最新发布状态。浏览公开项目、看 Release 和下载不需要登录。</div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="shots-section" id="shots">
+    <h2>真机画面</h2>
+    <p class="hint">画面来自 Android 14 真机；截图保留公开项目内容，系统状态栏已裁掉。</p>
+    <div class="shots-grid">
+      <figure class="shot-card"><div class="shot-phone"><img src="assets/site/shot-repo.webp" alt="MirrorHub 仓库详情页：项目简介、元信息和安装包入口" width="720" height="1545" loading="lazy" decoding="async"></div><figcaption><b>01</b><span>仓库页先给项目信息与最新安装包入口，再往下看 README 和版本。</span></figcaption></figure>
+      <figure class="shot-card"><div class="shot-phone"><img src="assets/site/shot-readme.webp" alt="MirrorHub README 渲染页：正文、图片和表格" width="720" height="1545" loading="lazy" decoding="async"></div><figcaption><b>02</b><span>README 直接渲染，正文、图片和代码块都在应用内。</span></figcaption></figure>
+      <figure class="shot-card"><div class="shot-phone"><img src="assets/site/shot-nodes.webp" alt="MirrorHub 节点池页：本机测速结果和节点排序" width="720" height="1545" loading="lazy" decoding="async"></div><figcaption><b>03</b><span>节点测速记录延迟、速度与分段能力，首选节点标在顶部。</span></figcaption></figure>
+    </div>
+  </section>
+
+  <div class="tool-divider" id="tools">节点工具 · 加速链接与节点状态</div>
   <div class="stale" id="staleBar" hidden></div>
 
   <!-- ===== 链接生成 ===== -->
@@ -287,8 +421,35 @@
     </div>
   </section>
 
+  <section id="faq">
+    <h2>说明</h2>
+    <div class="faq-list">
+      <details open>
+        <summary>网页下载的“自动选最快”是怎么做的？</summary>
+        <div class="faq-body"><p>点击下载时，页面读取当前版本资产，用浏览器对支持跨域探测的 Release 镜像节点发起 Range 请求（前 128 KB），检查 206 响应、非 HTML 类型和 APK 的 ZIP 文件头，再按耗时选择最快的一条。镜像节点不支持跨域或探测失败时，会回退到节点快照排序靠前的候选，最后使用 GitHub 官方地址。</p></div>
+      </details>
+      <details>
+        <summary>现在能直接用 GitHub 登录吗？</summary>
+        <div class="faq-body"><p>目前不能把登录称为已完整验证。已确认的是设备码可以获取、GitHub 授权页可以打开；令牌交换、登录状态、Keystore 存取、刷新和星标写入还没有走完端到端验证。浏览公开项目、看 Release 和下载都不需要登录。</p></div>
+      </details>
+      <details>
+        <summary>安装包信息会上传吗？节点测速是宽带测速吗？</summary>
+        <div class="faq-body"><p>安装包信息只在本机读取和展示，不联网、不上传。应用内的节点测速只代表测试当时这台手机到节点的网络表现；网页下载选择反映的是浏览器到镜像节点的响应。两者都不是宽带测速，也不保证后续全程同速。</p></div>
+      </details>
+      <details>
+        <summary>下载失败或版本对不上怎么办？</summary>
+        <div class="faq-body"><p>自动选择会跳过探测失败的节点，全部探测失败才回退。仍然失败可以稍后再点一次；反馈时请带上机型、Android 版本、发生时间和下载页显示的版本号，不要贴出密码、设备码、令牌或 Cookie。</p></div>
+      </details>
+      <details>
+        <summary>网页下载不列出节点链接，节点数据在哪？</summary>
+        <div class="faq-body"><p>页面下方保留完整的节点榜与链接生成工具，也可以直接下载 <a href="mirrors.json">mirrors.json</a>、<a href="active-nodes.json">active-nodes.json</a> 或查看 <a href="docs/node-format.md">节点字段说明</a>。</p></div>
+      </details>
+    </div>
+  </section>
+
   <footer>
-    <div>数据文件：<a href="mirrors.json">mirrors.json</a>（能力矩阵） · <a href="active-nodes.json">active-nodes.json</a>（最快若干条） · <a href="https://github.com/mihsian77/MirrorHub">仓库</a></div>
+    <div>MirrorHub · 面向 Android 的开源应用商店 · <a href="https://github.com/mihsian77/MirrorHub">GitHub 仓库</a> · <a href="https://github.com/mihsian77/MirrorHub/releases">Releases</a></div>
+    <div>节点数据：<a href="mirrors.json">mirrors.json</a>（能力矩阵） · <a href="active-nodes.json">active-nodes.json</a>（最快若干条） · <a href="docs/node-format.md">节点字段说明</a></div>
     <div>MIT License。节点由社区维护，本仓库只做校验与整理，不保证可用性。接入请保留来源声明。</div>
   </footer>
 </main>
@@ -690,6 +851,213 @@
     }
   }
 
+  // ---- 产品首页：读取最新 Release 并在浏览器端选最快镜像 ----
+  const APP_REPO = {owner:'mihsian77', repo:'MirrorHub'};
+  const PROBE_BYTES = 131072;
+  const PROBE_TIMEOUT = 4500;
+  let latestRelease = null;
+  let downloadBusy = false;
+
+  function nowMs(){
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+
+  function fmtDate(value){
+    const d = new Date(value);
+    if(Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function normalizeDigest(value){
+    if(typeof value !== 'string') return '';
+    const hex = value.trim().replace(/^sha256:/i, '').toLowerCase();
+    return /^[0-9a-f]{64}$/.test(hex) ? hex : '';
+  }
+
+  function parseLatestRelease(releases, owner, repo){
+    if(!Array.isArray(releases)) return null;
+    for(const release of releases){
+      if(!release || release.draft) continue;
+      const tag = String(release.tag_name || '').trim();
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const apk = assets.find(a => a && /\.apk$/i.test(String(a.name || '')));
+      if(!tag || !apk) continue;
+      const name = String(apk.name);
+      const rawUrl = String(apk.browser_download_url || '');
+      const officialUrl = safeHref(rawUrl) ||
+        ('https://github.com/' + owner + '/' + repo + '/releases/download/' + encodeURIComponent(tag) + '/' + encodeURIComponent(name));
+      const pageUrl = safeHref(String(release.html_url || '')) || ('https://github.com/' + owner + '/' + repo + '/releases');
+      return {
+        tag,
+        prerelease: !!release.prerelease,
+        published_at: release.published_at || '',
+        pageUrl,
+        asset: {
+          name,
+          size: Number(apk.size) || 0,
+          officialUrl,
+          digest: normalizeDigest(apk.digest),
+        },
+      };
+    }
+    return null;
+  }
+
+  function releaseViewModel(release){
+    if(!release || !release.asset) throw new Error('发布数据不完整');
+    const sizeText = fmtSize(release.asset.size);
+    const dateText = fmtDate(release.published_at);
+    return {
+      title: 'MirrorHub ' + release.tag,
+      badge: release.prerelease ? '测试预览版' : '最新正式版',
+      meta: release.asset.name + '\n' + sizeText + (dateText ? ' · ' + dateText : ''),
+      heroText: '最新发布 ' + release.tag + ' · ' + release.asset.name + ' · ' + sizeText,
+      digest: release.asset.digest,
+      officialUrl: release.asset.officialUrl,
+      note: '点击后浏览器会并发探测镜像节点并选择最快线路；探测失败会回退其他节点或官方地址。',
+    };
+  }
+
+  async function probeCandidate(candidate, expectedSize, timeout){
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout || PROBE_TIMEOUT);
+    const started = nowMs();
+    try{
+      const res = await fetch(candidate.url, {
+        method: 'GET',
+        headers: {'Range': 'bytes=0-' + (PROBE_BYTES - 1)},
+        signal: ctl.signal,
+        cache: 'no-store',
+      });
+      if(res.status !== 206) return null;
+      const contentType = String(res.headers && res.headers.get ? (res.headers.get('content-type') || '') : '').toLowerCase();
+      if(contentType.includes('text/html')) return null;
+      const contentRange = String(res.headers && res.headers.get ? (res.headers.get('content-range') || '') : '');
+      const m = contentRange.match(/bytes\s+\d+-\d+\/(\d+)/i);
+      if(m && expectedSize && Number(m[1]) !== expectedSize) return null;
+      if(!res.body || !res.body.getReader) return null;
+      const reader = res.body.getReader();
+      const first = await reader.read();
+      try{ await reader.cancel(); }catch(_){}
+      const bytes = first && first.value ? first.value : new Uint8Array(0);
+      if(bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4B) return null;
+      return {url:candidate.url, domain:candidate.domain, ms:Math.round(nowMs() - started)};
+    }catch(_){
+      return null;
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  async function chooseFastestCandidate(release, candidates){
+    const list = Array.isArray(candidates) ? candidates.slice(0, 8) : [];
+    if(!list.length) return {url:release.asset.officialUrl, domain:'github.com', ms:0, probed:0, fallback:true};
+    const probes = await Promise.all(list.map(c => probeCandidate(c, release.asset.size, PROBE_TIMEOUT)));
+    const ok = probes.filter(Boolean).sort((a, b) => a.ms - b.ms);
+    if(ok.length) return {url:ok[0].url, domain:ok[0].domain, ms:ok[0].ms, probed:ok.length, fallback:false};
+    return {url:list[0].url, domain:list[0].domain, ms:0, probed:0, fallback:true};
+  }
+
+  function applyRelease(release){
+    const view = releaseViewModel(release);
+    $('releaseTitle').textContent = view.title;
+    $('releaseState').textContent = view.badge;
+    $('releaseMeta').textContent = view.meta;
+    $('heroReleaseText').textContent = view.heroText;
+    $('prereleaseNotice').textContent = release.prerelease
+      ? '当前最新发布是测试预览版。GitHub 登录仍在验证，设备码和授权页可打开，但令牌交换尚未完成端到端验证；浏览公开项目、看 Release 和下载不需要登录。'
+      : '当前最新发布是正式版。浏览公开项目、看 Release 和下载不需要登录；GitHub 登录状态以应用内为准。';
+    const btn = $('downloadBtn');
+    btn.href = view.officialUrl;
+    btn.dataset.ready = '1';
+    btn.removeAttribute('aria-disabled');
+    btn.textContent = '下载最新版';
+    btn.classList.remove('is-busy');
+    $('downloadNote').textContent = view.note;
+    if(view.digest){
+      $('releaseDigestValue').textContent = view.digest;
+      $('releaseDigest').hidden = false;
+    }else{
+      $('releaseDigest').hidden = true;
+    }
+    $('releaseError').hidden = true;
+  }
+
+  async function loadLatestRelease(){
+    const btn = $('downloadBtn');
+    if(!btn) return;
+    btn.dataset.ready = '0';
+    btn.setAttribute('aria-disabled', 'true');
+    btn.href = '#download';
+    btn.textContent = '下载最新版';
+    $('releaseError').hidden = true;
+    $('releaseState').textContent = '读取中';
+    $('releaseTitle').textContent = 'MirrorHub 最新版';
+    $('releaseMeta').textContent = '正在获取版本信息…';
+    $('downloadNote').textContent = '正在确认最新版本，请稍等。';
+    $('heroReleaseText').textContent = '正在读取最新发布…';
+    try{
+      const res = await fetchApi('repos/' + APP_REPO.owner + '/' + APP_REPO.repo + '/releases?per_page=10');
+      if(!res || !res.json) throw new Error('API 暂不可用');
+      const rel = parseLatestRelease(res.json, APP_REPO.owner, APP_REPO.repo);
+      if(!rel) throw new Error('没有找到可用的 APK 资产');
+      latestRelease = rel;
+      applyRelease(rel);
+    }catch(err){
+      latestRelease = null;
+      const msg = (err && err.message === 'notfound') ? '仓库或 Release 暂时不可用' : ((err && err.message) || '网络错误');
+      $('releaseState').textContent = '暂不可用';
+      $('releaseTitle').textContent = 'MirrorHub 最新版';
+      $('releaseMeta').textContent = '没有拿到最新发布信息';
+      $('downloadNote').textContent = '下载入口暂时不可用，请稍后重试。';
+      $('releaseErrorText').textContent = '最新版本信息读取失败（' + msg + '）。';
+      $('releaseError').hidden = false;
+      $('heroReleaseText').textContent = '最新发布信息读取失败';
+      $('prereleaseNotice').textContent = '发布状态暂时无法确认。浏览公开项目、看 Release 和下载不需要登录。';
+      $('releaseDigest').hidden = true;
+    }
+  }
+
+  async function onDownloadClick(e){
+    if(!latestRelease || e.currentTarget.dataset.ready !== '1'){
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if(downloadBusy) return;
+    downloadBusy = true;
+    const btn = e.currentTarget;
+    btn.classList.add('is-busy');
+    btn.textContent = '正在探测镜像节点…';
+    $('downloadNote').textContent = '正在并发测试支持跨域探测的镜像节点，各读取前 128 KB…';
+    let choice = null;
+    try{
+      const candidates = buildCandidates({
+        cap:'release', owner:APP_REPO.owner, repo:APP_REPO.repo,
+        tag:latestRelease.tag, file:latestRelease.asset.name,
+      });
+      choice = await chooseFastestCandidate(latestRelease, candidates);
+    }catch(_){
+      choice = {url:latestRelease.asset.officialUrl, domain:'github.com', ms:0, probed:0, fallback:true};
+    }
+    downloadBusy = false;
+    btn.classList.remove('is-busy');
+    btn.textContent = '下载最新版';
+    if(choice && choice.url){
+      if(choice.fallback){
+        $('downloadNote').textContent = choice.probed
+          ? '镜像探测均失败，已回退到快照首选节点，开始下载。'
+          : '没有可用镜像节点，已回退到 ' + choice.domain + '，开始下载。';
+      }else{
+        $('downloadNote').textContent = '已选择 ' + choice.domain + '（' + choice.ms + ' ms，读取 128 KB 校验通过），开始下载。';
+      }
+      if(typeof window !== 'undefined' && window.location){
+        window.location.href = choice.url;
+      }
+    }
+  }
+
   // ---- 事件 ----
   function init(){
   $('genBtn').addEventListener('click', function(){
@@ -743,13 +1111,16 @@
     renderTable(currentCap);
     if(!showAll) $('filters').scrollIntoView({block:'nearest'});
   });
-  $('reloadBtn').addEventListener('click', function(){ showAll = false; load(); });
-  load();
+  $('reloadBtn').addEventListener('click', function(){ showAll = false; load().then(loadLatestRelease); });
+  $('retryRelease').addEventListener('click', loadLatestRelease);
+  $('downloadBtn').addEventListener('click', onDownloadClick);
+  load().then(loadLatestRelease);
   }
 
   if (typeof globalThis !== 'undefined') {
     globalThis.__mirrorhub = {
       esc, safeHref, apiError, parseGithubUrl, outputHtml, releasesHtml, fetchApi,
+      normalizeDigest, parseLatestRelease, releaseViewModel, chooseFastestCandidate,
       __setData: function(d){ data = d; },
     };
   }

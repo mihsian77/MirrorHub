@@ -69,6 +69,30 @@ assert.ok(!rel.includes('<script>'), '附件名未转义');
 assert.ok(!rel.includes('javascript:alert'), '危险链接不应进入 href');
 assert.ok(rel.includes('href="https://github.com/owner/repo/releases/download/v1/ok.apk"'), 'GitHub 链接应保留');
 
+// 最新 Release 解析：跳过 draft/无 APK 的版本，摘要格式校验
+assert.strictEqual(api.normalizeDigest('sha256:' + 'A'.repeat(64)), 'a'.repeat(64));
+assert.strictEqual(api.normalizeDigest('sha256:bad'), '');
+assert.strictEqual(api.normalizeDigest(null), '');
+const latest = api.parseLatestRelease([
+  { tag_name: 'v3', draft: true, assets: [{ name: 'a.apk', size: 1, browser_download_url: 'https://github.com/o/r/releases/download/v3/a.apk' }] },
+  { tag_name: 'v2', draft: false, prerelease: false, published_at: '2026-01-02T00:00:00Z', assets: [{ name: 'notes.txt', size: 1, browser_download_url: 'https://github.com/o/r/releases/download/v2/notes.txt' }] },
+  { tag_name: 'v1', draft: false, prerelease: true, published_at: '2026-01-01T00:00:00Z', html_url: 'https://github.com/o/r/releases/tag/v1', assets: [
+    { name: 'app.apk', size: 2048, browser_download_url: 'https://github.com/o/r/releases/download/v1/app.apk', digest: 'sha256:' + 'B'.repeat(64) },
+  ] },
+], 'o', 'r');
+assert.ok(latest, '应找到带 APK 的 Release');
+assert.strictEqual(latest.tag, 'v1');
+assert.strictEqual(latest.prerelease, true);
+assert.strictEqual(latest.asset.name, 'app.apk');
+assert.strictEqual(latest.asset.officialUrl, 'https://github.com/o/r/releases/download/v1/app.apk');
+assert.strictEqual(latest.asset.digest, 'b'.repeat(64));
+assert.strictEqual(api.parseLatestRelease([], 'o', 'r'), null);
+const view = api.releaseViewModel(latest);
+assert.strictEqual(view.title, 'MirrorHub v1');
+assert.strictEqual(view.badge, '测试预览版');
+assert.ok(view.meta.includes('app.apk'));
+assert.ok(view.meta.includes('2 KB'));
+
 // fetchApi：节点返回 GitHub 错误 JSON 时跳过，继续下一个/直连
 const calls = [];
 sandbox.fetch = async (url) => {
