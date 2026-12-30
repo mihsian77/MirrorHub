@@ -6,7 +6,7 @@
   "attribution_required": true,
   "attribution_text": "节点由 MirrorHub 提供",
   "attribution_url": "https://mihsian77.github.io/MirrorHub/",
-  "updated_at": "2026-12-30T13:44:50Z",
+  "updated_at": "2026-12-30T23:18:33Z",
   "purpose": "客户端冷启动引导：用这里的节点拼 fetch_path 拉 mirrors.json；全部失败时回退到安装包内置的数据快照。",
   "fetch_path": "https://mirrorhub-feedback.netlify.app/v1/data/mirrors.json",
   "fallback_policy": "按 latency 升序依次尝试，单个节点超时或内容不符就换下一条；不要只用一个节点，也不要假设直连 GitHub 可用。",
@@ -17,7 +17,7 @@
       "id": "gh-proxy-gdpicp-top",
       "url": "https://gh-proxy.gdpicp.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 130
+      "latency_ms": 138
     },
     {
       "id": "github-cnxiaobai-com",
@@ -29,37 +29,37 @@
       "id": "ghproxy-stevenzxs-cn",
       "url": "https://ghproxy.stevenzxs.cn",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 368
+      "latency_ms": 365
     },
     {
       "id": "gh-dpik-top",
       "url": "https://gh.dpik.top",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 372
+      "latency_ms": 375
     },
     {
       "id": "cdn-crashmc-com",
       "url": "https://cdn.crashmc.com",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 420
+      "latency_ms": 415
     },
     {
       "id": "gitproxy-127731-xyz",
       "url": "https://gitproxy.127731.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 435
+      "latency_ms": 446
     },
     {
       "id": "ghproxy-mirror-skybyte-me",
       "url": "https://ghproxy.mirror.skybyte.me",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 476
+      "latency_ms": 477
     },
     {
       "id": "ghproxy-053000-xyz",
       "url": "https://ghproxy.053000.xyz",
       "url_template": "{node_url}/{github_url}",
-      "latency_ms": 527
+      "latency_ms": 549
     }
   ]
 }
