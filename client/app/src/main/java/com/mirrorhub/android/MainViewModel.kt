@@ -571,8 +571,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (seq != searchSeq) return@launch
-            // 当前版本只展示公开仓库：带 token 的搜索也可能返回私有仓库，这里统一剔除
-            val repoItems = (repos?.items ?: emptyList()).filter { it.isPublic }
+            // 当前版本只展示公开仓库：带 token 的搜索也可能返回私有仓库，这里统一剔除；仓库范围策略同样兜底
+            val repoItems = (repos?.items ?: emptyList()).filter {
+                it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName)
+            }
             val userItems = if (repoOnly) emptyList() else users?.items ?: emptyList()
             val err = when {
                 repos == null && repoOnly ->
@@ -586,6 +588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     searching = false,
                     searchRepos = repoItems,
                     searchUsers = userItems,
+                    searchReposPage = repos?.page ?: 1,
                     searchReposHasMore = repos?.truncated == true,
                     searchUsersHasMore = !repoOnly && users?.truncated == true,
                     searchLoadingMore = false,
@@ -620,10 +623,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     else {
                         val known = cur.searchRepos.map { it.fullName.lowercase() }.toMutableSet()
-                        val merged = cur.searchRepos + page.items.filter { it.isPublic && known.add(it.fullName.lowercase()) }
+                        val merged = cur.searchRepos + page.items.filter {
+                            it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName) && known.add(it.fullName.lowercase())
+                        }
                         cur.copy(
                             searchRepos = merged,
-                            searchReposPage = nextPage,
+                            searchReposPage = page.page,
                             searchReposHasMore = page.truncated,
                             searchLoadingMore = false,
                             searchError = null,
@@ -1095,7 +1100,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> null
             }
         }
-        _state.update { it.copy(downloadQueue = restored) }
+        val blocked = restored.filter { it.isBlockedByPolicy() }
+        blocked.forEach { discardTaskPart(it) }
+        val allowed = restored.filterNot { it in blocked }
+        _state.update { it.copy(downloadQueue = allowed) }
         persistQueue()
     }
 
@@ -1550,12 +1558,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun checkAuthor(fav: Favorite, now: Long): Favorite {
-        val repos = GitHubApi.ownerRepos(fav.name, endpoints, token())
+        val batch = GitHubApi.ownerReposBatch(fav.name, endpoints, token())
+        val repos = batch.items.filter { it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName) }
         if (repos.isEmpty()) {
-            return fav.copy(error = "没拉到仓库列表，接口请求失败或限流", checkedAt = now)
+            return if (batch.failed) {
+                fav.copy(error = "没拉到仓库列表，接口请求失败或限流", checkedAt = now)
+            } else {
+                fav.copy(updates = emptyList(), error = "该作者暂无开放范围内的仓库", checkedAt = now)
+            }
         }
         val since = Instant.ofEpochSecond(fav.baselineAt / 1000).toString()
-        val fresh = repos.filter { it.isPublic }.mapNotNull { r ->
+        val fresh = repos.mapNotNull { r ->
             if (r.isFork) return@mapNotNull null
             val created = r.createdAt ?: return@mapNotNull null
             if (created.compareTo(since) > 0) r.fullName else null
@@ -1564,6 +1577,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun checkRepo(fav: Favorite, now: Long): Favorite {
+        if (RepoAccessPolicy.isBlockedFullName(fav.name)) {
+            return fav.copy(error = RepoAccessPolicy.BLOCKED_MESSAGE, checkedAt = now)
+        }
         val parts = fav.name.split('/', limit = 2)
         if (parts.size < 2) return fav.copy(error = "项目名要写成 owner/repo", checkedAt = now)
         val info = GitHubApi.repoInfo(parts[0], parts[1], endpoints, token())

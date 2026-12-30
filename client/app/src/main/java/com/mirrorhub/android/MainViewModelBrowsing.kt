@@ -62,7 +62,9 @@ internal fun MainViewModel.openAuthor(name: String) {
                     name = name,
                     loading = false,
                     profile = profile,
-                    repos = (page?.items ?: emptyList()).filter { it.isPublic },
+                    repos = (page?.items ?: emptyList()).filter {
+                        it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName)
+                    },
                     error = error,
                     truncated = page?.hasMore ?: false,
                     nextPage = page?.nextPage ?: 1,
@@ -98,7 +100,9 @@ internal fun MainViewModel.loadMoreAuthorRepos() {
             if (batch == null) {
                 s.copy(authorView = v.copy(loadingMore = false, loadMoreError = "加载更多仓库失败，点此重试"))
             } else {
-                val merged = (v.repos + batch.items.filter { it.isPublic }).distinctBy { it.fullName }
+                val merged = (v.repos + batch.items.filter {
+                    it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName)
+                }).distinctBy { it.fullName }
                 s.copy(authorView = v.copy(
                     repos = merged,
                     loadingMore = false,
@@ -121,6 +125,18 @@ internal fun MainViewModel.setAuthorKind(kind: String) {
 
 /** 项目仓库页：拉仓库信息、Release（带资产）和 tag，合成一张完整版本表。 */
 internal fun MainViewModel.openRepo(fullName: String) {
+    if (RepoAccessPolicy.isBlockedFullName(fullName)) {
+        _state.update {
+            it.copy(
+                repoView = RepoView(fullName = fullName, loading = false, policyBlocked = true),
+                authorOnTop = false,
+                repoQuery = "",
+                repoKind = VersionFilter.ALL,
+                repoAssetPlatform = null,
+            )
+        }
+        return
+    }
     _state.update {
         it.copy(
             repoView = RepoView(fullName = fullName, loading = true),

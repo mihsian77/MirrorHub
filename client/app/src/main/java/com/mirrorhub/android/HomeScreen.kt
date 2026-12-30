@@ -297,6 +297,7 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
         val preview = state.directPreview.takeIf { it.url == parsed?.original }
         val previewProbe = preview?.probe
         val previewBlocked = preview?.errorCode == DirectFailure.HTML_PAGE || preview?.errorCode == DirectFailure.BLOCKED_HOST
+        val blockedByPolicy = parsed != null && RepoAccessPolicy.isBlockedTarget(parsed)
         if (parsed != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("识别", color = p.muted, fontSize = 10.sp)
@@ -330,6 +331,15 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (blockedByPolicy) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${RepoAccessPolicy.BLOCKED_MESSAGE}，可在 GitHub 页面查看",
+                    color = p.red,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
             }
             if (isDirect) {
                 Spacer(Modifier.height(4.dp))
@@ -379,6 +389,7 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
             LedgerButton(
                 text = when {
                     unsupported -> "链接暂不支持"
+                    blockedByPolicy -> "仓库未开放"
                     isDirect && (state.directPreparing || preview?.loading == true) -> "探测源站中…"
                     isDirect && previewBlocked -> "不是可下载的直链"
                     parsed != null -> if (state.downloading) "加入下载队列 →" else "开始下载 →"
@@ -388,10 +399,11 @@ internal fun LinkCardContent(state: UiState, vm: MainViewModel, parsed: GitHubUr
                 onClick = {
                     focusManager.clearFocus()
                     keyboard?.hide()
-                    if (parsed != null && !unsupported) vm.download() else if (parsed == null) vm.search()
+                    if (parsed != null && !unsupported && !blockedByPolicy) vm.download()
+                    else if (parsed == null) vm.search()
                 },
                 enabled = state.input.isNotBlank() && !state.searching && !state.directPreparing &&
-                    !unsupported && !(isDirect && (preview?.loading == true || previewBlocked)),
+                    !unsupported && !blockedByPolicy && !(isDirect && (preview?.loading == true || previewBlocked)),
                 modifier = Modifier.weight(0.52f),
             )
             Box(

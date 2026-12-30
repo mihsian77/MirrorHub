@@ -86,7 +86,7 @@ object GitHubApi {
     )
 
     /** 一页一页取回来的结果；truncated 表示后面可能还有没取到的 */
-    data class Paged<T>(val items: List<T>, val truncated: Boolean)
+    data class Paged<T>(val items: List<T>, val truncated: Boolean, val page: Int = 1)
 
     /**
      * 从指定页开始的一批结果。nextPage 是下一批要请求的页号；
@@ -346,7 +346,8 @@ object GitHubApi {
                 null
             }
         }
-        return if (firstFailed) null else paged
+        if (firstFailed) return null
+        return paged.copy(items = RepoAccessPolicy.filterAllowed(paged.items) { it.fullName })
     }
 
     /** 从 startPage 开始拉一批作者仓库，供「加载更多」按需续翻，不设全局总条数上限。 */
@@ -357,12 +358,18 @@ object GitHubApi {
         startPage: Int = 1,
         maxPages: Int = MAX_AUTHOR_PAGES,
         perPage: Int = 100,
-    ): PageBatch<RepoItem> = collectPageBatch(startPage, maxPages, perPage) { page ->
-        fetch(
-            "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
-            endpoints, token,
-        )?.let { el -> runCatching { el.jsonArray.mapNotNull { parseRepoItem(it) } }.getOrNull() }
-    }
+    ): PageBatch<RepoItem> = collectAllowedPageBatch(
+        startPage = startPage,
+        maxPages = maxPages,
+        perPage = perPage,
+        load = { page ->
+            fetch(
+                "users/${enc(owner)}/repos?type=owner&sort=pushed&direction=desc&per_page=$perPage&page=$page",
+                endpoints, token,
+            )?.let { el -> runCatching { el.jsonArray.mapNotNull { parseRepoItem(it) } }.getOrNull() }
+        },
+        allowed = { RepoAccessPolicy.isAllowedFullName(it.fullName) },
+    )
 
     /** 解析一个仓库条目，字段对齐 GitHub /users/{owner}/repos 的返回，抽出来便于单测。 */
     fun parseRepoItem(item: JsonElement): RepoItem? {
@@ -732,6 +739,54 @@ object GitHubApi {
     }
 
     /**
+     * 连续翻页后按策略过滤；如果整批都被过滤且后面还有页，继续往后翻，
+     * 避免返回空列表却仍保留 hasMore，让用户反复点「加载更多」。
+     */
+    fun <T> collectAllowedPageBatch(
+        startPage: Int,
+        maxPages: Int,
+        perPage: Int,
+        maxRuns: Int = 3,
+        load: (Int) -> List<T>?,
+        allowed: (T) -> Boolean,
+    ): PageBatch<T> {
+        var start = startPage.coerceAtLeast(1)
+        var last: PageBatch<T>? = null
+        repeat(maxRuns.coerceAtLeast(1)) {
+            val batch = collectPageBatch(start, maxPages, perPage, load)
+            val kept = batch.items.filter(allowed)
+            val result = batch.copy(items = kept)
+            last = result
+            if (kept.isNotEmpty() || !batch.hasMore || batch.failed) return result
+            start = batch.nextPage
+        }
+        return last ?: PageBatch(emptyList(), start, false)
+    }
+
+    /**
+     * 搜索接口同样按策略过滤；空页且还有后续页时继续翻，直到拿到可见结果或没有下一页。
+     * 返回的 page 是实际取到的页号，调用方下一次加载更多从 page + 1 开始。
+     */
+    fun <T> scanAllowedPages(
+        startPage: Int,
+        maxPages: Int = 5,
+        load: (Int) -> Paged<T>?,
+        allowed: (T) -> Boolean,
+    ): Paged<T>? {
+        var page = startPage.coerceAtLeast(1)
+        var last: Paged<T>? = null
+        repeat(maxPages.coerceAtLeast(1)) {
+            val loaded = load(page) ?: return last ?: return null
+            val kept = loaded.items.filter(allowed)
+            val result = loaded.copy(items = kept, page = page)
+            if (kept.isNotEmpty() || !loaded.truncated) return result
+            last = result
+            page++
+        }
+        return last
+    }
+
+    /**
      * 从 startPage 开始连续翻最多 maxPages 页。中途失败时保留已取到的条目，
      * nextPage 指向失败的那一页，hasMore 保持 true，用户重试不会跳页。
      */
@@ -892,8 +947,10 @@ object GitHubApi {
     ): Paged<RepoItem>? {
         val q = query.trim()
         if (q.isEmpty()) return null
-        val el = fetch("search/repositories?q=${enc(q)}&per_page=$perPage&page=${page.coerceAtLeast(1)}", endpoints, token) ?: return null
-        return parseSearchRepos(el, page, perPage)
+        return scanAllowedPages(page, maxPages = 5, load = { p ->
+            fetch("search/repositories?q=${enc(q)}&per_page=$perPage&page=$p", endpoints, token)
+                ?.let { parseSearchRepos(it, p, perPage) }
+        }) { RepoAccessPolicy.isAllowedFullName(it.fullName) }
     }
 
     /** 按关键词搜作者，默认按相关度排序。 */
@@ -922,7 +979,7 @@ object GitHubApi {
     fun parseSearchRepos(el: JsonElement, page: Int = 1, perPage: Int = 20): Paged<RepoItem>? {
         val root = runCatching { el.jsonObject }.getOrNull() ?: return null
         val items = runCatching { root["items"]?.jsonArray }.getOrNull() ?: return null
-        return Paged(items.mapNotNull { parseRepoItem(it) }, hasMoreSearch(root, items.size, page, perPage))
+        return Paged(items.mapNotNull { parseRepoItem(it) }, hasMoreSearch(root, items.size, page, perPage), page)
     }
 
     fun parseSearchUsers(el: JsonElement, page: Int = 1, perPage: Int = 20): Paged<UserProfile>? {
@@ -938,7 +995,7 @@ object GitHubApi {
                 isOrganization = o["type"]?.jsonPrimitive?.contentOrNull.equals("Organization", ignoreCase = true),
             )
         }
-        return Paged(users, hasMoreSearch(root, items.size, page, perPage))
+        return Paged(users, hasMoreSearch(root, items.size, page, perPage), page)
     }
 
     // ---------- GitHub Device Flow（不需要 Client Secret，直连 github.com） ----------
@@ -1070,7 +1127,7 @@ object GitHubApi {
             val arr = runCatching { json.parseToJsonElement(raw.text).jsonArray }.getOrNull()
                 ?: return AuthApiResult(-1)
             val parsed = arr.mapNotNull { parseRepoItem(it) }
-            items.addAll(parsed)
+            items.addAll(parsed.filter { RepoAccessPolicy.isAllowedFullName(it.fullName) })
             if (parsed.size < perPage) break
             if (page == maxPages) truncated = true
             page++

@@ -1934,6 +1934,7 @@ fun main() {
     runApkInspectorTests()
     runAppUpdatePolicyTests()
     runAppUpdateFixtureTests()
+    runRepoAccessPolicyTests()
     runDirectTests()
     runStoreCollectionTests()
     runGitHubOAuthTests()

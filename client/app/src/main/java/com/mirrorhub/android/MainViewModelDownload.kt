@@ -31,6 +31,8 @@ import org.json.JSONObject
 import java.io.File
 import java.time.Instant
 
+internal fun DownloadTask.isBlockedByPolicy(): Boolean = RepoAccessPolicy.isBlockedUrl(url)
+
 internal fun MainViewModel.download() {
     val s = _state.value
     if (s.input.isBlank()) {
@@ -50,6 +52,10 @@ internal fun MainViewModel.download() {
         }
         // 不是完整链接就按作者 / 项目名搜，用户不必记 URL 格式
         search(s.input)
+        return
+    }
+    if (RepoAccessPolicy.isBlockedTarget(target)) {
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
         return
     }
     when (target.kind) {
@@ -169,6 +175,10 @@ internal fun MainViewModel.handleSharedText(raw: String) {
         emit("暂只支持 HTTP(S) 直链，不支持 ${target.owner} 链接", true)
         return
     }
+    if (RepoAccessPolicy.isBlockedTarget(target)) {
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
+        return
+    }
     emit("已接收分享链接")
     download()
 }
@@ -194,6 +204,12 @@ internal fun MainViewModel.pauseDownload() {
 internal fun MainViewModel.resumeTask(id: Long) {
     val task = _state.value.downloadQueue.firstOrNull { it.id == id } ?: return
     if (task.status != "paused") return
+    if (task.isBlockedByPolicy()) {
+        discardTaskPart(task)
+        removeTask(task.id)
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
+        return
+    }
     if (task.pausedByWifi && _state.value.wifiOnly && !isOnWifi()) {
         emit("当前不是 Wi-Fi，连上后会自动继续", true)
         return
@@ -314,6 +330,11 @@ internal fun MainViewModel.startDownload(
     kind: String = KIND_GITHUB,
     appUpdatePackage: String? = null,
 ) {
+    val parsedTarget = runCatching { GitHubUrl.parse(link) }.getOrNull()
+    if (parsedTarget != null && RepoAccessPolicy.isBlockedTarget(parsedTarget)) {
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
+        return
+    }
     val expectedDigest = FileHash.normalizeSha256(expectedSha256)
     val safeTitle = DownloadFiles.sanitize(fileName)
     val existing = _state.value.downloadQueue.firstOrNull { it.url == link }
@@ -379,8 +400,20 @@ internal fun MainViewModel.spaceErrorFor(task: DownloadTask): String? {
     return "存储空间不足：需要约 $needText，剩余 $leftText。清理空间后重试"
 }
 
+internal fun MainViewModel.dropBlockedQueueTasks(): Int {
+    val blocked = _state.value.downloadQueue.filter { it.status != "running" && it.isBlockedByPolicy() }
+    if (blocked.isEmpty()) return 0
+    blocked.forEach { if (it.status == "paused") discardTaskPart(it) }
+    val ids = blocked.map { it.id }.toSet()
+    _state.update { s -> s.copy(downloadQueue = s.downloadQueue.filterNot { it.id in ids }) }
+    persistQueue()
+    return blocked.size
+}
+
 internal fun MainViewModel.pumpQueue() {
     if (queueRunning) return
+    val dropped = dropBlockedQueueTasks()
+    if (dropped > 0) emit("$dropped 个任务所属仓库不在开放范围内，已移出下载队列", true)
     val s = _state.value
     if (s.wifiOnly && !isOnWifi()) {
         val waiting = s.downloadQueue.any { it.status == "queued" || (it.status == "paused" && it.pausedByWifi) }
@@ -427,6 +460,14 @@ internal fun MainViewModel.pumpQueue() {
 }
 
 internal fun MainViewModel.runTask(task: DownloadTask) {
+    if (task.isBlockedByPolicy()) {
+        discardTaskPart(task)
+        removeTask(task.id)
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
+        queueRunning = false
+        pumpQueue()
+        return
+    }
     activeTaskId = task.id
     pauseRequested = false
     cancelRequested = false
@@ -752,6 +793,7 @@ internal fun MainViewModel.retryAllFailed() {
     val failed = _state.value.history.filter { !it.ok }
     if (failed.isEmpty()) return
     var queued = 0
+    var skippedBlocked = 0
     val queuedUrls = mutableSetOf<String>()
     for (row in failed) {
         val target = runCatching { GitHubUrl.parse(row.url) }.getOrNull() ?: continue
@@ -760,6 +802,10 @@ internal fun MainViewModel.retryAllFailed() {
                 GitHubUrl.Kind.RELEASE_PAGE, GitHubUrl.Kind.UNSUPPORTED,
             )
         ) continue
+        if (RepoAccessPolicy.isBlockedTarget(target)) {
+            skippedBlocked++
+            continue
+        }
         val expected = FileHash.normalizeSha256(row.expectedSha256)
         val existing = _state.value.downloadQueue.firstOrNull { it.url == row.url && it.status != "done" }
         if (existing != null) {
@@ -786,14 +832,16 @@ internal fun MainViewModel.retryAllFailed() {
         queued++
     }
     if (queued == 0) {
-        emit("失败记录都已在队列里，没有新增任务", true)
+        if (skippedBlocked > 0) emit("有 $skippedBlocked 条失败记录属于未开放仓库，未加入队列", true)
+        else emit("失败记录都已在队列里，没有新增任务", true)
         return
     }
     persistQueue()
     val history = _state.value.history.filterNot { !it.ok && it.url in queuedUrls }
     persistHistory(history)
     _state.update { it.copy(history = history) }
-    emit("已把 $queued 个失败任务重新排队")
+    if (skippedBlocked > 0) emit("已把 $queued 个失败任务重新排队，跳过 $skippedBlocked 条未开放仓库记录")
+    else emit("已把 $queued 个失败任务重新排队")
     pumpQueue()
 }
 

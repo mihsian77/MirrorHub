@@ -279,6 +279,8 @@ internal fun MainViewModel.checkAppUpdates(manual: Boolean = true) {
                 val repo = full.substringAfter('/', "")
                 val result = if (owner.isBlank() || repo.isBlank()) {
                     Result.failure<AppUpdatePolicy.UpdateCandidate?>(IllegalArgumentException("仓库名格式不对"))
+                } else if (RepoAccessPolicy.isBlocked(owner, repo)) {
+                    Result.failure<AppUpdatePolicy.UpdateCandidate?>(IllegalArgumentException(RepoAccessPolicy.BLOCKED_MESSAGE))
                 } else {
                     runCatching {
                         val batch = GitHubApi.releasesBatch(
@@ -365,6 +367,10 @@ internal fun MainViewModel.downloadAppUpdate(packageName: String) {
     val entry = s.apps.firstOrNull { it.packageName == packageName }
     if (entry == null || entry.installed != true) {
         emit("确认应用已安装后才能下载更新", true)
+        return
+    }
+    if (RepoAccessPolicy.isBlockedFullName(entry.repoFullName.orEmpty())) {
+        emit(RepoAccessPolicy.BLOCKED_MESSAGE, true)
         return
     }
     val update = s.appUpdates[packageName]

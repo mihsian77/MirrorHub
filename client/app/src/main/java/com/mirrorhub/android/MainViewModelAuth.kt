@@ -490,7 +490,9 @@ fun MainViewModel.refreshStars() {
             }
             return@launch
         }
-        val public = paged.items.filter { it.isPublic }.distinctBy { starKey(it.fullName) }
+        val public = paged.items.filter {
+            it.isPublic && RepoAccessPolicy.isAllowedFullName(it.fullName)
+        }.distinctBy { starKey(it.fullName) }
         _state.update { s ->
             s.copy(
                 starred = public,

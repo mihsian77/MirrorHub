@@ -99,6 +99,17 @@ internal fun RepoScreen(repo: RepoView, state: UiState, vm: MainViewModel, snack
                     "返回",
                 ) { vm.closeRepo() }
             }
+        } else if (repo.policyBlocked) {
+            Box(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LedgerEmpty(
+                    RepoAccessPolicy.BLOCKED_MESSAGE,
+                    "MirrorHub 当前只展示部分仓库，这个仓库不在开放范围内。你仍可在 GitHub 页面查看。",
+                    "返回",
+                ) { vm.closeRepo() }
+            }
         } else {
             val shown = VersionFilter.apply(repo.versions, state.repoQuery, state.repoKind)
             val readmeOwner = repo.fullName.substringBefore('/')
