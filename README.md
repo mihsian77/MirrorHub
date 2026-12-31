@@ -43,7 +43,7 @@ MirrorHub 的 Android 客户端用于浏览 GitHub 开源项目、原生查看 R
 
 MirrorHub 同时维护一套自动巡检的 GitHub 加速节点池，数据继续提供给其他项目接入。
 
-> 数据自动更新于 **2026-12-31T13:58:25Z**。当前公开榜单 ✅ **48** 个在线且通过校验 / ⚠️ **5** 不稳定 / ⚰️ **5454** 已失效归档。
+> 数据自动更新于 **2026-12-31T23:12:25Z**。当前公开榜单 ✅ **43** 个在线且通过校验 / ⚠️ **10** 不稳定 / ⚰️ **5454** 已失效归档。
 
 - **候选规模**：白名单候选节点共 **53** 个，4 大分类；只有通过内容校验的节点进入公开榜单
 - **能力矩阵**：[mirrors.json](mirrors.json) 逐个标出节点支持 raw / release / clone / api 里哪几类，都是巡检实测的
@@ -60,67 +60,67 @@ MirrorHub 同时维护一套自动巡检的 GitHub 加速节点池，数据继�
 
 | # | 延迟 | 名称 | 带宽 | 分段 | 地址 | 分类 |
 |---|------|------|------|------|------|------|
-| 1 | 160ms | Gh-proxy | 1.65 MB/s | 支持 | `https://gh-proxy.gdpicp.top` | 通用代理 |
-| 2 | 162ms | Sina | 0.94 MB/s | 支持 | `https://sina.dev` | 通用代理 |
-| 3 | 202ms | jsDelivr Fastly | - | 支持 | `fastly.jsdelivr.net` | CDN Raw |
-| 4 | 258ms | Github | 0.79 MB/s | 支持 | `https://github.cnxiaobai.com` | 通用代理 |
-| 5 | 271ms | Ghproxy | 0.47 MB/s | 支持 | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
-| 6 | 376ms | Gh | 0.04 MB/s | 支持 | `https://gh.dpik.top` | 通用代理 |
-| 7 | 381ms | Ghproxy | 0.75 MB/s | 支持 | `https://ghproxy.stevenzxs.cn` | 通用代理 |
-| 8 | 536ms | Ghproxy | 0.34 MB/s | 支持 | `https://ghproxy.053000.xyz` | 通用代理 |
-| 9 | 540ms | jsDelivr OriginFastly | - | 支持 | `originfastly.jsdelivr.net` | CDN Raw |
-| 10 | 570ms | GHProxy Net | 0.15 MB/s | 支持 | `https://ghproxy.net` | 通用代理 |
-| 11 | 628ms | Gh | 0.74 MB/s | 支持 | `https://gh.sixyin.com` | 通用代理 |
-| 12 | 842ms | G | 0.05 MB/s | 支持 | `https://g.blfrp.cn` | 通用代理 |
-| 13 | 874ms | Git | 0.22 MB/s | 支持 | `https://git.669966.xyz` | 通用代理 |
-| 14 | 1630ms | Gh | 0.33 MB/s | 支持 | `https://gh.noki.icu` | 通用代理 |
-| 15 | 1996ms | Gh | 0.27 MB/s | 支持 | `https://gh.noki.eu.org` | 通用代理 |
-| 16 | 3185ms | GHProxy MonkeyRay | 0.1 MB/s | 支持 | `https://ghproxy.monkeyray.net` | 通用代理 |
-| 17 | 63ms | jsDelivr CDN | - | 异常 | `cdn.jsdelivr.net` | CDN Raw |
-| 18 | 63ms | Hk | 1.67 MB/s | 异常 | `https://hk.gh-proxy.org` | 通用代理 |
-| 19 | 65ms | V6 | 2.16 MB/s | 异常 | `https://v6.gh-proxy.org` | 通用代理 |
-| 20 | 85ms | Edgeone | 1.46 MB/s | 异常 | `https://edgeone.gh-proxy.org` | 通用代理 |
-| 21 | 87ms | Axisnow | 1.48 MB/s | 异常 | `https://axisnow.gh-proxy.org` | 通用代理 |
-| 22 | 91ms | Cdn | 1.24 MB/s | 异常 | `https://cdn.gh-proxy.org` | 通用代理 |
-| 23 | 104ms | V4 | 1.39 MB/s | 异常 | `https://v4.gh-proxy.org` | 通用代理 |
-| 24 | 113ms | jsDelivr TestingCF | - | 异常 | `testingcf.jsdelivr.net` | CDN Raw |
-| 25 | 113ms | Git | 1.9 MB/s | 异常 | `https://git.820828.xyz` | 通用代理 |
-| 26 | 117ms | jsDelivr GCore | - | 异常 | `gcore.jsdelivr.net` | CDN Raw |
-| 27 | 117ms | Gh | 1.88 MB/s | 异常 | `https://gh.996986.xyz` | 通用代理 |
-| 28 | 119ms | Gp | 2.01 MB/s | 异常 | `https://gp.871201.xyz` | 通用代理 |
-| 29 | 127ms | Hub | 1.72 MB/s | 异常 | `https://hub.ddayh.com` | 通用代理 |
-| 30 | 128ms | Gh | 1.67 MB/s | 异常 | `https://gh.198962.xyz` | 通用代理 |
-| 31 | 128ms | Github | 1.73 MB/s | 异常 | `https://github.788787.xyz` | 通用代理 |
-| 32 | 132ms | Github | 1.71 MB/s | 异常 | `https://github.ihnic.com` | 通用代理 |
-| 33 | 133ms | Git | 1.84 MB/s | 异常 | `https://git.951959483.xyz` | 通用代理 |
-| 34 | 133ms | Edgeone | 0.86 MB/s | 异常 | `https://edgeone.gh-proxy.com` | 通用代理 |
-| 35 | 137ms | Github | 1.65 MB/s | 异常 | `https://github.boringhex.top` | 通用代理 |
-| 36 | 138ms | Gh | 1.94 MB/s | 异常 | `https://gh.404cafe.fun` | 通用代理 |
-| 37 | 143ms | Cdn | 0.98 MB/s | 异常 | `https://cdn.gh-proxy.com` | 通用代理 |
-| 38 | 150ms | Github | 1.94 MB/s | 异常 | `https://github.880824.xyz` | 通用代理 |
-| 39 | 152ms | Github | 1.1 MB/s | 异常 | `https://github.mlmle.cn` | 通用代理 |
-| 40 | 154ms | GH-Proxy Org | 1.31 MB/s | 异常 | `https://gh-proxy.org` | 通用代理 |
-| 41 | 164ms | GH-Proxy | 0.9 MB/s | 异常 | `https://gh-proxy.com` | 通用代理 |
-| 42 | 165ms | Github | 1.68 MB/s | 异常 | `https://github.1ms.xx.kg` | 通用代理 |
-| 43 | 171ms | Github | 1.77 MB/s | 异常 | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
-| 44 | 171ms | Gh | 1.86 MB/s | 异常 | `https://gh.shiina-rimo.cafe` | 通用代理 |
-| 45 | 182ms | Hk | 0.81 MB/s | 异常 | `https://hk.gh-proxy.com` | 通用代理 |
-| 46 | 234ms | V6 | 0.59 MB/s | 异常 | `https://v6.gh-proxy.com` | 通用代理 |
-| 47 | 463ms | Gitproxy | 0.18 MB/s | 异常 | `https://gitproxy.127731.xyz` | 通用代理 |
-| 48 | 497ms | Hub | 0.25 MB/s | 异常 | `https://hub.glowp.xyz` | 通用代理 |
+| 1 | 159ms | Gh-proxy | 2.64 MB/s | 支持 | `https://gh-proxy.gdpicp.top` | 通用代理 |
+| 2 | 186ms | jsDelivr Fastly | - | 支持 | `fastly.jsdelivr.net` | CDN Raw |
+| 3 | 254ms | Github | 1.25 MB/s | 支持 | `https://github.cnxiaobai.com` | 通用代理 |
+| 4 | 277ms | Ghproxy | 0.05 MB/s | 支持 | `https://ghproxy.mirror.skybyte.me` | 通用代理 |
+| 5 | 393ms | Ghproxy | 0.47 MB/s | 支持 | `https://ghproxy.stevenzxs.cn` | 通用代理 |
+| 6 | 407ms | CrashMC CDN | 0.67 MB/s | 支持 | `https://cdn.crashmc.com` | 通用代理 |
+| 7 | 421ms | Gh | 0.42 MB/s | 支持 | `https://gh.dpik.top` | 通用代理 |
+| 8 | 462ms | Gitproxy | 0.38 MB/s | 支持 | `https://gitproxy.127731.xyz` | 通用代理 |
+| 9 | 499ms | GHProxy Net | 0.31 MB/s | 支持 | `https://ghproxy.net` | 通用代理 |
+| 10 | 550ms | Ghproxy | 0.37 MB/s | 支持 | `https://ghproxy.053000.xyz` | 通用代理 |
+| 11 | 560ms | jsDelivr OriginFastly | - | 支持 | `originfastly.jsdelivr.net` | CDN Raw |
+| 12 | 642ms | Gh | 0.65 MB/s | 支持 | `https://gh.sixyin.com` | 通用代理 |
+| 13 | 856ms | G | 0.23 MB/s | 支持 | `https://g.blfrp.cn` | 通用代理 |
+| 14 | 892ms | Git | 0.31 MB/s | 支持 | `https://git.669966.xyz` | 通用代理 |
+| 15 | 1644ms | Gh | 0.56 MB/s | 支持 | `https://gh.noki.icu` | 通用代理 |
+| 16 | 2005ms | Gh | 0.26 MB/s | 支持 | `https://gh.noki.eu.org` | 通用代理 |
+| 17 | 3233ms | GHProxy MonkeyRay | 0.06 MB/s | 支持 | `https://ghproxy.monkeyray.net` | 通用代理 |
+| 18 | 62ms | jsDelivr CDN | - | 异常 | `cdn.jsdelivr.net` | CDN Raw |
+| 19 | 64ms | Hk | 2.62 MB/s | 异常 | `https://hk.gh-proxy.org` | 通用代理 |
+| 20 | 66ms | V6 | 3.51 MB/s | 异常 | `https://v6.gh-proxy.org` | 通用代理 |
+| 21 | 82ms | Axisnow | 2.01 MB/s | 异常 | `https://axisnow.gh-proxy.org` | 通用代理 |
+| 22 | 87ms | Cdn | 2.01 MB/s | 异常 | `https://cdn.gh-proxy.org` | 通用代理 |
+| 23 | 88ms | Edgeone | 2.18 MB/s | 异常 | `https://edgeone.gh-proxy.org` | 通用代理 |
+| 24 | 100ms | V4 | 2.38 MB/s | 异常 | `https://v4.gh-proxy.org` | 通用代理 |
+| 25 | 112ms | jsDelivr TestingCF | - | 异常 | `testingcf.jsdelivr.net` | CDN Raw |
+| 26 | 120ms | jsDelivr GCore | - | 异常 | `gcore.jsdelivr.net` | CDN Raw |
+| 27 | 126ms | Github | 2.83 MB/s | 异常 | `https://github.788787.xyz` | 通用代理 |
+| 28 | 130ms | Git | 2.61 MB/s | 异常 | `https://git.951959483.xyz` | 通用代理 |
+| 29 | 132ms | Edgeone | 1.41 MB/s | 异常 | `https://edgeone.gh-proxy.com` | 通用代理 |
+| 30 | 133ms | Github | 2.65 MB/s | 异常 | `https://github.ihnic.com` | 通用代理 |
+| 31 | 135ms | Gh | 2.32 MB/s | 异常 | `https://gh.404cafe.fun` | 通用代理 |
+| 32 | 137ms | Github | 2.85 MB/s | 异常 | `https://github.boringhex.top` | 通用代理 |
+| 33 | 141ms | Cdn | 1.16 MB/s | 异常 | `https://cdn.gh-proxy.com` | 通用代理 |
+| 34 | 150ms | Github | 2.44 MB/s | 异常 | `https://github.mlmle.cn` | 通用代理 |
+| 35 | 151ms | Github | 2.35 MB/s | 异常 | `https://github.880824.xyz` | 通用代理 |
+| 36 | 154ms | GH-Proxy Org | 0.99 MB/s | 异常 | `https://gh-proxy.org` | 通用代理 |
+| 37 | 163ms | GH-Proxy | 2.02 MB/s | 异常 | `https://gh-proxy.com` | 通用代理 |
+| 38 | 163ms | Github | 2.26 MB/s | 异常 | `https://github.1ms.xx.kg` | 通用代理 |
+| 39 | 168ms | Gh | 2.99 MB/s | 异常 | `https://gh.shiina-rimo.cafe` | 通用代理 |
+| 40 | 172ms | Github | 2.06 MB/s | 异常 | `https://github.lsdfxdk.nyc.mn` | 通用代理 |
+| 41 | 180ms | Hk | 1.15 MB/s | 异常 | `https://hk.gh-proxy.com` | 通用代理 |
+| 42 | 258ms | V6 | 0.5 MB/s | 异常 | `https://v6.gh-proxy.com` | 通用代理 |
+| 43 | 500ms | Hub | 0.28 MB/s | 异常 | `https://hub.glowp.xyz` | 通用代理 |
 
 
-### ⚠️ 不稳定节点（5 个）
+### ⚠️ 不稳定节点（10 个）
 
 最近连续失败（含内容校验未通过），暂时不进榜单；后续任一次校验通过会自动回榜。
 
 | 节点 | 连续失败 |
 |------|---------|
-| Gh (`gh-qninq-cn`) | 11 次 |
-| Github (`github-dpik-top`) | 7 次 |
-| Proxy (`proxy-baguoyuyan-com`) | 6 次 |
-| CrashMC CDN (`cdn-crashmc-com`) | 1 次 |
-| Gh (`gh-idayer-com`) | 1 次 |
+| Gh (`gh-qninq-cn`) | 12 次 |
+| Github (`github-dpik-top`) | 8 次 |
+| Proxy (`proxy-baguoyuyan-com`) | 7 次 |
+| Gh (`gh-idayer-com`) | 2 次 |
+| Gh (`gh-198962-xyz`) | 1 次 |
+| Gh (`gh-996986-xyz`) | 1 次 |
+| Git (`git-820828-xyz`) | 1 次 |
+| Gp (`gp-871201-xyz`) | 1 次 |
+| Sina (`sina-dev`) | 1 次 |
+| Hub (`hub-ddayh-com`) | 1 次 |
 
 
 </details>
